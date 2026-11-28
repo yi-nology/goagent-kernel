@@ -1,8 +1,7 @@
 // Package invocation —— 工具调用账本（Tool Invocation Journal）的跨进程契约。
 //
-// 生命周期: Experimental（v0.75.0 定级）——本包仍会改、删、拆，不承诺任何
-// 兼容，升级风险自负；定级理由见 api-lifecycle.yaml，分级规则见
-// docs/api-compat.md。
+// 生命周期: Stable（v0.75.0 定级）——只允许 additive 变更（新增导出符号 /
+// 新增方法且给零值默认实现 / 新增错误值），判据规则见 docs/api-compat.md。
 //
 // # 它补的是哪一段
 //
