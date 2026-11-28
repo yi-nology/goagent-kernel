@@ -209,6 +209,7 @@ type Result struct {
 // Run 执行一段 PTC 程序：program 作 async 函数体（顶层 await/return 可用）。
 // ctx 取消=中断（ErrorKind=runtime 包 ctx 错误语义）；deadline 到点=中断。
 // 恒返回 Result 不 panic——失控循环由墙钟闸治理（spec §5）。
+// 同程序重跑免重复编译见 Compile / RunCompiled（issue #553）。
 //
 // # ⚠️ 本函数是**裸执行入口**：它不经 `sandbox` 登记簿
 //
@@ -244,6 +245,13 @@ type Result struct {
 // error 痕），程序随后被 Interrupt 收口。审批挂起=终止+已执行步骤留痕（spec §4 P2
 // 取舍：暂停恢复复杂度不值）。
 func Run(ctx context.Context, program string, bindings []Binding, opts Options) (res Result) {
+	return runAny(ctx, nil, program, bindings, opts)
+}
+
+// runAny 双形态执行面：p 非 nil 走句柄（免编译），否则从 program 源码现编译。
+// Run 与 RunCompiled 的装配期预检与收口**只此一份**——两种入口不许各写一遍
+// （两份预检必然漂移，漂移掉的往往是安全语义）。
+func runAny(ctx context.Context, p *Program, program string, bindings []Binding, opts Options) (res Result) {
 	// 三项上限的缺省口径只此一份（三处入口共用，见 limits.go）。
 	lim := normalizeLimits(opts.Timeout, opts.MaxCalls, opts.MaxBytes)
 
@@ -339,34 +347,11 @@ func Run(ctx context.Context, program string, bindings []Binding, opts Options) 
 		}
 	}
 
-	return execute(ctx, program, bindings, lim.timeout, lim.maxCalls, lim.maxBytes, opts.Discover, opts.Stages, localCaller(bindings), &res)
-}
-
-// failFrom 执行期错误分类：中断哨兵→预算/超时 kind；ctx 取消→runtime（带原文）；
-// 其余 JS 异常→runtime，并尽力带上程序内位置。
-func failFrom(res Result, err error) Result {
-	switch {
-	case errors.Is(err, errDeadline):
-		res.Error, res.ErrorKind = errDeadline.Error(), ErrorKindDeadline
-	case errors.Is(err, errBudgetCall):
-		res.Error, res.ErrorKind = errBudgetCall.Error(), ErrorKindBudgetCalls
-	case errors.Is(err, errBudgetByte):
-		res.Error, res.ErrorKind = errBudgetByte.Error(), ErrorKindBudgetBytes
-	default:
-		var intErr *goja.InterruptedError
-		if errors.As(err, &intErr) {
-			res.Error, res.ErrorKind = fmt.Sprintf("执行被中断: %v", intErr.Value()), ErrorKindRuntime
-			return res
-		}
-		if loc := locationOfException(err, wrapLines); loc.Valid() {
-			res.Location = loc
-			res.Error = fmt.Sprintf("程序异常%s: %v", describePosition(loc), err)
-		} else {
-			res.Error = err.Error()
-		}
-		res.ErrorKind = ErrorKindRuntime
+	if p != nil {
+		return executeProgram(ctx, p.prog, bindings, lim.timeout, lim.maxCalls, lim.maxBytes,
+			opts.Discover, opts.Stages, localCaller(bindings), &res)
 	}
-	return res
+	return execute(ctx, program, bindings, lim.timeout, lim.maxCalls, lim.maxBytes, opts.Discover, opts.Stages, localCaller(bindings), &res)
 }
 
 // argString 绑定参数归一：字符串原样（JSON 文本契约）；对象/数组等 json.Marshal 序列化

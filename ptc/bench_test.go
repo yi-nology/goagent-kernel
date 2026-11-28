@@ -69,3 +69,26 @@ func BenchmarkPTCRunInProcess(b *testing.B) {
 		})
 	}
 }
+
+// BenchmarkPTCRunCompiled 同程序重跑的句柄路径（issue #553）：编译一次、
+// 执行 N 次。与 BenchmarkPTCRunInProcess 的差值即每次执行的编译成本
+// （基线剖析里 parse/compile 占 ~15–21% 分配）。
+func BenchmarkPTCRunCompiled(b *testing.B) {
+	for _, calls := range []int{1, 10, 50} {
+		b.Run(fmt.Sprintf("calls=%d", calls), func(b *testing.B) {
+			ctx := context.Background()
+			bindings := []ptc.Binding{benchPingBinding()}
+			opts := ptc.Options{Stages: []invoke.Stage{benchAllowStage()}}
+			p, err := ptc.Compile(benchCallProgram(calls))
+			if err != nil {
+				b.Fatalf("编译失败: %v", err)
+			}
+			for b.Loop() {
+				res := ptc.RunCompiled(ctx, p, bindings, opts)
+				if !res.OK {
+					b.Fatalf("程序执行失败：%s %s", res.ErrorKind, res.Error)
+				}
+			}
+		})
+	}
+}
