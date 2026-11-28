@@ -96,3 +96,16 @@ stages:
       钉判重归一/首现/环下游/5 截断）；BENCH-BASELINE 数字随录并记档回退根因
       （演进纪律第 2 条）；USAGE 七包（steer/cost/handoff/eval/reconcile/
       finalize/metrics）接入节清欠、MATURITY 教学面欠账清单归零。
+
+  # L6 · 深度优化二波（2026-11-28 基准对账续波；总纲 #547 复用）
+  #
+  # L5 治「判据链分配回退 + 教学面」，L6 治「设计成本 + 成熟度动作」——
+  # 基线里剩下的两个大头（PTC 编译重复、Checkpoint 写放大）与三包晋级。
+  - id: L6
+    title: 深度优化二波（编译句柄 + 快照契约 + 晋级动作）
+    issues: [553, 554, 555]
+    exit_criteria: >-
+      PTC 编译句柄（Compile/RunCompiled）同程序重跑免重复编译且源码路径 allocs
+      零回退、VM 隔离语义不变；Checkpoint Store 拷贝义务按持引用分界成文 +
+      三改写面边界用例 + 基线写放大记档；invocation/invocationtest/boardtest
+      三包复核通过后晋级 Stable（apilifecheck 绿、MATURITY 撤行）。
