@@ -75,8 +75,25 @@ type Snapshot struct {
 	Fields map[string]string
 }
 
-// Clone 深拷贝快照。宿主实现 Store 时**必须**拷贝而非持引用：
-// 快照若被调用方在落库后继续改动，恢复判定的依据就不再可信。
+// Clone 深拷贝快照——**保留引用**的 Store 实现的防御面（issue #554）。
+//
+// Store 的拷贝义务按「是否持引用」分界，不一刀切：
+//
+//   - **同步消费**（Save 内序列化/写线即弃，不保留 s 或其任何别名）：
+//     **无需拷贝**——落库事实在 Save 返回那一刻已定，调用方后续改动无从
+//     影响它。这类实现每步省一次 Done 深拷贝（100 步 ~1.8KB，BENCH-BASELINE
+//     Checkpoint 段记档的写放大就是这份防御拷贝）。
+//   - **保留引用**（内存表、延迟序列化等持有 s / Done / Fields 别名）：
+//     **必须 Clone**——快照若被调用方在落库后继续改动，恢复判定的依据就
+//     不再可信。
+//
+// Clone 全防三个改写面（缺一即静默别名 bug，改动本函数先读这三条）：
+//
+//  1. Done 元素改写（done[i] = "x"）——切片头共享时直接写穿 ⇒ 整段复制；
+//  2. Done 追加写穿（append 打穿共享底层数组的空闲位）⇒ 复制到独立数组；
+//  3. Fields 键值写穿（map 引用共享）⇒ 整表复制。
+//
+// 字符串值本身不可变（复制的是头），map 值同为 string——不需要逐字符深挖。
 func (s Snapshot) Clone() Snapshot {
 	out := s
 	if s.Done != nil {
@@ -96,7 +113,10 @@ func (s Snapshot) Clone() Snapshot {
 // 实现须保证：
 //   - Save 对同一 (RunID, Seq) 重复调用**幂等**，不得产生第二份记录；
 //   - Load 无记录时返回 ErrNotFound，不得返回 (零值, nil)；
-//   - 并发安全（编排可能从多个环节同时落库）。
+//   - 并发安全（编排可能从多个环节同时落库）；
+//   - **不持未拷贝的引用**：同步消费（序列化即弃）无需拷贝；保留 s 及其
+//     切片/map 别名的实现必须先 Clone（分界与三改写面见 Clone 的文档，
+//     issue #554）。
 type Store interface {
 	Save(ctx context.Context, s Snapshot) error
 	Load(ctx context.Context, runID string) (Snapshot, error)
