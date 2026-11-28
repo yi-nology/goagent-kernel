@@ -274,6 +274,9 @@
 | #547 | 【演进·总纲】深度优化阶段：分配回退治理 + 教学面清欠（2026-11-28 基准对账开波） | 全程 | 路线成员逐条在台账里已合入（`make routecheck` 机判，见 `docs/ROUTE-LEDGER.yaml` L5 段） | 🔴 仍开着（总纲单按设计保持 open；与 #279/#529 同口径） |
 | #548 | 【深度优化·P1】taskboard.Check 分配回退治理：索引驻留 + 邻接表 CSR 化 + 基线更新 | L5 | TaskBoard 两形态 allocs 显著下降（886→17，较回退前基线亦降 40×）+ 语义零变化（判重归一/首现/环下游/5 截断四组等价性断言）+ BENCH-BASELINE 数字随录并记档回退根因（租户二元身份键改造未随录） | ✅ 已合入 (#551) |
 | #549 | 【深度优化·P2】USAGE 教学面清欠 7 包（steer/cost/handoff/eval/reconcile/finalize/metrics） | L5 | 7 包 USAGE 各补接入节（HOST-SURFACE 六步口径）+ MATURITY「教学面欠账」清单归零 | ✅ 已合入 (#550) |
+| #553 | 【深度优化·P1】ptc 编译句柄：同程序重跑免重复编译——Program 面 + 基线补行 | L6 | Compile/RunCompiled 句柄入口（129 allocs/8.6KB 省在 parse/compile）+ 语法错误 Compile 即报带定位 + 源码路径 allocs 零回退 + VM 隔离不变（池化不做） | ✅ 已合入 (#557) |
+| #554 | 【深度优化·P3】checkpoint 快照写放大记档治理：Store 契约同步消费免拷贝 + Clone 三改写面成文 | L6 | 拷贝义务按「是否持引用」分界成文 + 三改写面（元素/追加/map）边界用例（含反证）+ 基线写放大构成记档 | ✅ 已合入 (#558) |
+| #555 | 【深度优化·P2】MATURITY 晋级动作：invocation / invocationtest / boardtest 三包转 Stable | L6 | 两条晋级前复核（invocation 词表 additive 未过期 / boardtest v0.33 TTL 口径已吸收）+ api-lifecycle 三包 Stable + MATURITY 撤行 + apilifecheck 绿 | ✅ 已合入 (#556) |
 
 > 台账里的「判据形态」写的是**该单落地时要交的东西**，不是实现方案——
 > 方案可替换，判据不可。
@@ -284,6 +287,12 @@
 > #279 是路线总览，**按设计保持 open**（它不是待办项，是持续增补的路线载体）。
 > 逐条落地位置见第 4 节「落地位置」列，收口核对见第 12 节。
 > 单号链接：`https://github.com/yi-nology/goagent-kernel/issues/<单号>`。
+>
+> **增补（2026-11-28，深度优化二波收口）**：本表新增 **L6 阶段** 三条登记行
+> （#553–#555，基准对账续波）：三条**全部已合入并关闭**（PR #557 / #558 / #556）。
+> 路线登记面见 `docs/ROUTE-LEDGER.yaml` 的 L6 段（`make routecheck` 持续核验）。
+> 本波产出：PTC 编译句柄（重跑省 129 allocs）、Checkpoint 拷贝义务分界成文、
+> 三包晋级 Stable（Stable 计 18→21）。
 >
 > **增补（2026-11-28，深度优化阶段收口）**：本表新增 **L5 阶段** 三条登记行
 > （#547–#549，基准对账开波）：#548/#549 **全部已合入并关闭**（PR #551 / #550）；
