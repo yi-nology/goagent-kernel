@@ -54,9 +54,6 @@ updated: 2026-11-28
 
 | pkg | 分类 | breaking 窗口 | 宿主接入 | 故障测试 | 依据 |
 |---|---|---|---|---|---|
-| invocation | 晋级候选 | 一个 minor 内仅加法（v0.75.1 词表 7→8，明文零符号消失零签名变更） | runtime/pgstore 真实 import（HOST-SURFACE 地面真相 15 包之一） | invocationtest 变异负对照 + 恢复族 + 并发单赢家（入 make contract） | 三维齐；reason 的「还会反向调整」指词表/场景扩容（additive），非接口 breaking——晋级动作时复核该句是否已过期 |
-| invocation/invocationtest | 晋级候选 | 场景只增不删（套件自身无 breaking 面） | runtime 测试侧真实 import（pgstore 跑套件） | 本体即负对照套件（mutation + 14 场景，坏实现必红） | 与 invocation 同批晋级；套件的 Stable 承诺 = 场景只增不删 |
-| taskboard/boardtest | 晋级候选 | 场景只增不删（taskboard 本体是 Stable，套件吸收其历史变更） | runtime 测试侧真实 import（pgstore/reference-runtime） | 本体即竞争负对照套件（mutation + 认领/令牌/租约接管） | 与 taskboard 同批；晋级动作前复核 v0.33 TTL 口径已全部吸收进场景 |
 | trajectory | 维持演进 | — | — | — | 轮次模型明文未冻结、投影字段随上游事件流扩充（11-24 仍在改） |
 | ptc | 维持演进 | 两轮 BREAKING 落本包（v0.31/v0.33 缺省即拒绝、内存上限） | — | SIGKILL/OOM 注入、预算耗尽回收（非 TestFault 名但为真注入） | 71 条提交高频仍在动，VM 编排面未定型 |
 | egress | 维持演进 | — | — | — | 兑现强度判据两端仍空、P0 未关（11-26 仍在对齐强度） |

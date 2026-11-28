@@ -59,13 +59,13 @@ packages:
     since: v0.33.0
     reason: 环节终态独占提交闸。判据（凭证放闸/令牌释放）已定型，2026-10-19 后仅注释级改动。
   - pkg: invocation
-    level: Experimental
+    level: Stable
     since: v0.75.0
-    reason: 工具调用账本契约：新机制，判据面（状态机 / 存储契约 / 恢复处置）还会随宿主实现的需求反向调整，先按 Experimental 定级——不定 Stable 是因为一旦宿主按 Stable 接了，改状态机就是 breaking。
+    reason: 工具调用账本契约（状态机 / 存储契约 / 恢复处置）。三维证据齐：一个 minor 内仅加法（v0.75.1 词表 7→8，零符号消失零签名变更）、runtime/pgstore 真实 import、invocationtest 变异负对照+恢复族+并发单赢家。
   - pkg: invocation/invocationtest
-    level: Experimental
+    level: Stable
     since: v0.75.0
-    reason: invocation.Store 共享契约套件：场景集随判据面演进，套件本身不承诺兼容（与 boardtest 同级）。
+    reason: invocation.Store 共享契约套件。三维证据齐：场景只增不删、runtime 测试侧真实 import、本体即负对照套件（mutation + 14 场景，坏实现必红）。Stable 承诺=场景只增不删。
   - pkg: sidetest
     level: Stable
     since: v0.33.0
@@ -182,9 +182,9 @@ packages:
     since: v0.81.0
     reason: internal 内部件，Go 可见性规则已挡住外部引用，无对外承诺；登记只为「清单覆盖全部生产包」判据不留暗角。它派生的「接入面分类覆盖没覆盖、文档 import 白名单过没过」只服务本仓的 #524 对账门禁，不是宿主面。
   - pkg: taskboard/boardtest
-    level: Experimental
+    level: Stable
     since: v0.33.0
-    reason: 任务板竞争测试场景集，随场景扩展；不是宿主依赖面。
+    reason: taskboard.Board 共享契约套件。三维证据齐：场景只增不删（v0.33 TTL 口径已全部吸收）、runtime 测试侧真实 import、本体即竞争负对照套件（mutation + 认领/令牌/租约接管）。
   # ── 2026-11-13 清零轮新增（issue #109 / #110 / #111）──
   - pkg: backend
     level: Experimental
