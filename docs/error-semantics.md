@@ -326,6 +326,7 @@
 |---|---|---|
 | `commitgate.AlreadyCommittedError` | 终态重复提交的现场：先前提交者（`Prev`）、`PrevSeq`、双方状态与分支 | `As` 后读字段对账谁是赢家；`Unwrap` 回 `ErrAlreadyCommitted` 可统一 Is 判定 |
 | `ptc.ExecutionAborted` | 子进程执行域异常终止：退出状态 `Exit` 与**已脱敏**的 `Stderr` 尾部 | `As` 后读 `Stderr` 判死因（内核兜底 vs 自身 fatal）；与 `ErrMemoryLimitUnsupported` 分开处置 |
+| `ptc.SyntaxError` | 预编译期语法错误的现场（issue #553）：程序内定位 `Location` 与 goja 原始错（`Unwrap`） | `As` 后读 `Location` 做定位展示；`Error()` 文案与 Run 的 syntax kind 结果同形，按文案展示的路径零感知 |
 | `tooldisclose.GateError` | 门禁拒绝的结构化形态：工具名、拒绝类别、是否可重试、是否已激活 | `As` 后按字段分派处置；模型侧指引走链上 `Reason`，不要自己拼文案 |
 
 ## 维护纪律

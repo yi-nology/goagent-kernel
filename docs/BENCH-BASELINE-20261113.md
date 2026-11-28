@@ -14,7 +14,7 @@
 | 机器 | Apple M6（darwin/arm64），GOMAXPROCS=12 |
 | 工具链 | go 1.27.4 |
 | 构建口径 | `CGO_ENABLED=0`（Makefile GOENV 同款），`GOWORK=off` |
-| 跑法 | `go test -run '^$' -bench 'BenchmarkPTCRunInProcess\|BenchmarkGuardSet\|BenchmarkCheckpoint\|BenchmarkTaskBoard\|BenchmarkSideEffect' -benchmem -count=1 ./ptc/ ./guardset/ ./checkpoint/ ./taskboard/ ./sideeffect/`（= `make bench`） |
+| 跑法 | `go test -run '^$' -bench 'BenchmarkPTCRun(InProcess|Compiled)\|BenchmarkGuardSet\|BenchmarkCheckpoint\|BenchmarkTaskBoard\|BenchmarkSideEffect' -benchmem -count=1 ./ptc/ ./guardset/ ./checkpoint/ ./taskboard/ ./sideeffect/`（= `make bench`） |
 
 复跑入口：**`make bench`**。它是独立目标，**不在 `make check` 里**——基线是
 记录与量级参照，不是每次 PR 都要真跑的提交前门禁（见 issue #101 验收）。
@@ -54,9 +54,20 @@ acceptance-path-conclusion: pass
 | `BenchmarkPTCRunInProcess/calls=1` | 1 次绑定调用 | 38,542 | 57,082 | 757 |
 | `BenchmarkPTCRunInProcess/calls=10` | 10 次 | 82,414 | 94,243 | 1,329 |
 | `BenchmarkPTCRunInProcess/calls=50` | 50 次（缺省 MaxCalls 上限） | 212,675 | 257,495 | 3,851 |
+| `BenchmarkPTCRunCompiled/calls=1` | 同上，编译一次（issue #553） | 22,473 | 48,425 | 628 |
+| `BenchmarkPTCRunCompiled/calls=10` | 同上，编译一次 | 42,153 | 85,591 | 1,200 |
+| `BenchmarkPTCRunCompiled/calls=50` | 同上，编译一次 | 112,611 | 248,813 | 3,722 |
 
 量级结论：VM 构造占大头（calls=1 与 calls=10 差值远小于线性），每次绑定调用的
 边际成本 ~3µs。子进程路径的往返延迟另有基线（`ptc/subprocess_bench_test.go`）。
+
+> **编译句柄记档（issue #553，2026-11-28 随录）**：`RunCompiled`（`ptc.Compile`
+> 一次、执行 N 次）三形态稳定省 **129 allocs / ~8.6KB**——即每次执行的
+> parse/compile 成本（剖析里占 ~15–21% 分配）。同程序重跑的宿主走句柄入口；
+> `Run`（每次现编译）保持不变，源码路径 allocs 与基线**逐格持平**（757/1,329/3,851，
+> 零回退）。VM 隔离语义不变：每次执行仍建全新 VM（池化会开原型污染跨 run
+> 泄漏面，刻意不做）。Compiled 行的 ns 取 -count=3 中位（本机 ns 抖动 ±30%+，
+> allocs/B 为准绳）；InProcess 三行保留首录值（allocs 无变化不强制刷新）。
 
 ### GuardSet（判定环守卫求值）
 

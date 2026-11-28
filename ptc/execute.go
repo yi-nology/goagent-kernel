@@ -13,7 +13,7 @@ import (
 	"github.com/oekit/concurrency/async"
 )
 
-// execute 执行一段程序的**共同执行面**：语法预检 → 建 VM → 挂绑定 → 跑 → 收口。
+// execute 执行一段程序源码的**共同执行面**：语法预检 → 建 VM → 挂绑定 → 跑 → 收口。
 //
 // # 为什么抽出来（两种执行形态必须共用同一份）
 //
@@ -26,6 +26,9 @@ import (
 // 的路径反而更不安全」）。
 //
 // callIt 是唯一的差异点：进程内传 localCaller，子进程传 remoteCaller（远程请求）。
+//
+// 源码入口（每次编译）与句柄入口（issue #553，编译一次）共用 executeProgram——
+// 差异只在编译这一步落在谁身上。
 func execute(
 	ctx context.Context,
 	program string,
@@ -39,16 +42,35 @@ func execute(
 ) Result {
 	// 语法预检（批三百零七）：先编译后建 VM——语法错误带 goja 行号在 syntax kind 里
 	// 如实回包，不烧预算不进 VM（运行期 RunString 的同类错误混在 runtime kind 里
-	// 面目不清）。编译产物直接 RunProgram，不二次编译。
-	// 包裹源码抽成变量：诊断折算行号必须用与编译**同一份**字符串。
-	wrapped := wrapProgram(program)
-	prog, cerr := goja.Compile(programSourceName, wrapped, false)
+	// 面目不清）。编译产物直接 RunProgram，不二次编译。编译点单源在 Compile
+	// （句柄壳值类型，热路径零额外分配），错误文案经 SyntaxError 同形。
+	p, cerr := Compile(program)
 	if cerr != nil {
-		res.Location = locationOfSyntax(cerr, wrapLines)
-		res.Error, res.ErrorKind = fmt.Sprintf("程序语法错误%s: %v", describePosition(res.Location), cerr), ErrorKindSyntax
+		se := new(SyntaxError)
+		if !errors.As(cerr, &se) {
+			se = &SyntaxError{Err: cerr}
+		}
+		res.Location = se.Location
+		res.Error, res.ErrorKind = se.Error(), ErrorKindSyntax
 		return *res
 	}
+	return executeProgram(ctx, p.prog, bindings, timeout, maxCalls, maxBytes,
+		discover, stages, callIt, res)
+}
 
+// executeProgram 以**已编译产物**执行的共同执行面（issue #553）：建 VM →
+// 挂绑定 → 跑 → 收口。语法预检已在编译步完成，这里不重复。
+func executeProgram(
+	ctx context.Context,
+	prog *goja.Program,
+	bindings []Binding,
+	timeout time.Duration,
+	maxCalls, maxBytes int,
+	discover Discoverer,
+	stages []invoke.Stage,
+	callIt bindingCaller,
+	res *Result,
+) Result {
 	vm := goja.New()
 
 	// 运行期 ctx：deadline/ctx 取消先断阻塞中的绑定调用（见头注），再 Interrupt 收口。
@@ -139,4 +161,31 @@ func execute(
 		res.Error, res.ErrorKind = "await 永不落定的 Promise（VM 无定时器，绑定均为同步调用）", ErrorKindPending
 	}
 	return *res
+}
+
+// failFrom 执行期错误分类：中断哨兵→预算/超时 kind；ctx 取消→runtime（带原文）；
+// 其余 JS 异常→runtime，并尽力带上程序内位置。
+func failFrom(res Result, err error) Result {
+	switch {
+	case errors.Is(err, errDeadline):
+		res.Error, res.ErrorKind = errDeadline.Error(), ErrorKindDeadline
+	case errors.Is(err, errBudgetCall):
+		res.Error, res.ErrorKind = errBudgetCall.Error(), ErrorKindBudgetCalls
+	case errors.Is(err, errBudgetByte):
+		res.Error, res.ErrorKind = errBudgetByte.Error(), ErrorKindBudgetBytes
+	default:
+		var intErr *goja.InterruptedError
+		if errors.As(err, &intErr) {
+			res.Error, res.ErrorKind = fmt.Sprintf("执行被中断: %v", intErr.Value()), ErrorKindRuntime
+			return res
+		}
+		if loc := locationOfException(err, wrapLines); loc.Valid() {
+			res.Location = loc
+			res.Error = fmt.Sprintf("程序异常%s: %v", describePosition(loc), err)
+		} else {
+			res.Error = err.Error()
+		}
+		res.ErrorKind = ErrorKindRuntime
+	}
+	return res
 }
