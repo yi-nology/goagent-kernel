@@ -39,7 +39,7 @@
 #   acceptance-path-conclusion: <pass|fail>
 #
 # 正文里「提到这条路径」不算证据——那是本判据要挡的假绿。
-updated: 2026-11-28
+updated: 2026-11-29
 
 paths:
   # 真集群类验收（本 issue 点名的形态）。判据体与可复跑入口已随边界迁移到
@@ -63,6 +63,19 @@ paths:
     owner: goagent-runtime
     evidence: docs/HOST-SURFACE-LOOP-20261128.md
     ran_at: 2026-11-28
+    conclusion: pass
+
+  # 真服务类验收：第三份参考实现（OpenSandbox 沙箱服务形态）的线上契约字节面。
+  # 判据体（containerbackend/opensandbox_real_test.go）与可复跑入口（make
+  # osb-e2e）都在 goagent-runtime ⇒ owner 写那个仓；结论存档留内核仓（理由
+  # 同上两条）。抓过的两处 spec↔实现差异（NDJSON 帧、端点无 scheme/headers）
+  # 记在证据文件里——这正是这条路径存在的理由。
+  - id: opensandbox-wire-contract
+    scope: 真服务上 OpenSandbox 后端线上契约三面——金线执行（argv/envs/收流/清理）、非零退出走 error.exit_code、禁网下发+策略读回
+    command: make osb-e2e
+    owner: goagent-runtime
+    evidence: docs/OPEN-SANDBOX-WIRE-20261129.md
+    ran_at: 2026-11-29
     conclusion: pass
 
   # 本仓自有的验收路径（owner 留空）⇒ 门禁核验它的入口：Makefile 里必须有
