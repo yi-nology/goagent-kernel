@@ -36,9 +36,9 @@ require (
 	github.com/oagentkit/runtime v0.14.0
 	github.com/oagentkit/toolgate v0.17.5
 	github.com/oagentkit/toolname v0.2.1
-	github.com/oekit/concurrency v0.40.0
-	github.com/oekit/logx v0.12.1
-	github.com/oekit/pkg v0.61.5
+	github.com/oekit/concurrency v0.43.0
+	github.com/oekit/logx v0.14.0
+	github.com/oekit/pkg v0.68.2
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	golang.org/x/tools v0.52.1-0.20261106145633-d407941a339a
 	gopkg.in/yaml.v3 v3.0.1
