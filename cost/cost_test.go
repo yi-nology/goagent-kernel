@@ -350,3 +350,49 @@ func TestLedgerReset(t *testing.T) {
 		t.Fatalf("Reset 后新入账计数应为 1，实得 %d", got)
 	}
 }
+
+// TestCanonicalVocabulary 钉住规范词表锚点（issue #562）：规范 Kind/Dims 的
+// 键值是跨宿主对账的公共词表，改值即断对账——锚点漂移必须红；新增规范
+// 锚点也必须在此登记（防「加常量不进词表」的漏账）。
+func TestCanonicalVocabulary(t *testing.T) {
+	for _, tc := range []struct {
+		kind Kind
+		want string
+	}{
+		{KindInputTokens, "input_tokens"},
+		{KindOutputTokens, "output_tokens"},
+		{KindToolCalls, "tool_calls"},
+		{KindWallTime, "wall_time"},
+		{KindConcurrency, "concurrency"},
+		{KindMoney, "money"},
+	} {
+		if tc.kind == "" {
+			t.Errorf("规范 Kind 不得为空：%q", tc.want)
+			continue
+		}
+		if tc.kind != Kind(tc.want) {
+			t.Errorf("规范 Kind 锚点漂移：应为 %q，实为 %q", tc.want, string(tc.kind))
+		}
+	}
+	for _, tc := range []struct {
+		dim  string
+		want string
+	}{
+		{DimTenant, "tenant"},
+		{DimRun, "run"},
+		{DimTask, "task"},
+		{DimStep, "step"},
+		{DimAgent, "agent"},
+		{DimModel, "model"},
+		{DimTime, "time"},
+		{DimOwner, "owner"},
+	} {
+		if tc.dim == "" {
+			t.Errorf("规范 Dim 不得为空：%q", tc.want)
+			continue
+		}
+		if tc.dim != tc.want {
+			t.Errorf("规范 Dim 锚点漂移：应为 %q，实为 %q", tc.want, tc.dim)
+		}
+	}
+}

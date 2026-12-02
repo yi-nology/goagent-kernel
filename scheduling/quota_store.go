@@ -12,11 +12,11 @@
 //
 // # 词表对齐
 //
-// budget 包的计量词表是上下文 token（Segment / Meter / Report），**没有
-// Budget 这一类型**；因此这里不硬造第二套预算字段，而是复用本包 Quota
-// 的账本语义：Limit（上限）/ Used（已占用）/ Remaining（余额）、整单占用
-// 不做部分占用、超释放显式拒（ErrQuotaExhausted / ErrOverRelease）。
-// 与 Quota 的唯一区别是账本放在存储侧、可跨副本共享。
+// 上游 budget（已上抛至 github.com/oagentkit/textx/budget）的计量词表是上下文
+// token（Segment / Meter / Report），**没有 Budget 这一类型**；因此这里不硬造
+// 第二套预算字段，而是复用本包 Quota 的账本语义：Limit（上限）/ Used（已占用）/
+// Remaining（余额）、整单占用不做部分占用、超释放显式拒（ErrQuotaExhausted /
+// ErrOverRelease）。与 Quota 的唯一区别是账本放在存储侧、可跨副本共享。
 //
 // # 为什么释放要凭租约
 //
