@@ -74,9 +74,12 @@ func legacyPlan(graph []StepDef, snap *Snapshot) Plan {
 	}
 
 	// 旧口径快照里的终态判定：与被替换的实现逐字相同（contract.IsTerminalStatus）。
+	// 文案随 issue #561 改为指向显式决定出口（BuildPlanWithOptions 的
+	// Reopen/ForceRun）——语义（报异常 + 计划整体作废）与旧口径逐字相同，
+	// 只有 Detail 里「找谁表态」的指路信息变了。
 	if contract.IsTerminalStatus(snap.Status) && len(p.Run) > 0 {
 		p.addAnomaly(AnomalyCompleteWithPending, "",
-			"快照标记运行已终结但仍有未完成步骤，内核不自动重开，需宿主显式决定")
+			"快照标记运行已终结但仍有未完成步骤，内核不自动重开；确需重开/重跑指定步骤，用 BuildPlanWithOptions 声明 Reopen/ForceRun")
 		p.Skip, p.Run = nil, nil
 	}
 

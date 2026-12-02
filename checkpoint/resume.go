@@ -1,7 +1,5 @@
 package checkpoint
 
-import "github.com/yi-nology/goagent-kernel/contract"
-
 // StepDef 编排图中的一个步骤。
 //
 // 内核只认 **ID、图内顺序与依赖声明**，不认语义：Label 是给宿主/用户看的，
@@ -63,6 +61,13 @@ const (
 	// 阻塞侧处理：不自动续跑（issue #219，与 Reconcile 对未知闸态同一条口径：
 	// 判不了不是放行的理由）。
 	AnomalyUnknownStatus AnomalyKind = "unknown_status"
+	// AnomalyDeclarationNotInGraph 宿主显式重开/重跑声明（BuildPlanWithOptions
+	// 的 Reopen / ForceRun，issue #561）指向了当前编排图里不存在的步骤（含空 ID）。
+	// 该条声明**不生效**——不静默忽略：「宿主声明了重开却什么都没发生」必须
+	// 显形，否则宿主以为已经重开，实际这次运行原样续跑。该异常**不阻断**：
+	// 计划照常给出，无效声明按不存在处理（终态闸也不因它豁免——只有图内
+	// 的有效声明才算宿主表过态）。
+	AnomalyDeclarationNotInGraph AnomalyKind = "declaration_not_in_graph"
 )
 
 // Anomaly 一条不一致报告。
@@ -84,6 +89,14 @@ type Plan struct {
 	// 图里没人声明依赖时按**编排图顺序**；声明过依赖时按**依赖拓扑序**
 	// （显式依赖先满足，同层保持编排图顺序）——图顺序本就与依赖一致时两者相同。
 	Run []string
+	// Reopened 因宿主显式重开（BuildPlanWithOptions 的 Reopen 声明，issue #561）
+	// 而丢弃可信完成记录、改判为待执行的步骤：含被声明的步骤本身与被级联重开的
+	// 后继，按编排图顺序。供观测面显形——「哪些完成记录被这次决定作废」一目
+	// 了然，宿主不必自己重算级联。ForceRun 的目标不在此列（它的完成记录仍算
+	// 可信，只是重跑；它显形在 Run 里）。
+	//
+	// 零值 = 本次没有重开发生；经 BuildPlan（旧 API）算出的计划恒为零值。
+	Reopened []string
 	// Anomalies 编排图与快照的不一致，按检出顺序。
 	Anomalies []Anomaly
 }
@@ -93,7 +106,8 @@ type Plan struct {
 // 三种：
 //
 //   - AnomalyCompleteWithPending：快照说这次运行已终结，图里却还有未完成步骤。
-//     内核不会擅自重开一个已终结的运行——是否重开是宿主的决定。
+//     内核不会擅自重开一个已终结的运行——是否重开是宿主的决定
+//     （决定出口：BuildPlanWithOptions 的 Reopen / ForceRun，issue #561）。
 //   - AnomalySideEffectConflict（v0.33.0，issue #90）：快照说某步已完成，
 //     闸侧却说该步的副作用未结算——快照不可信，先对账再重建（Reconcile）。
 //   - AnomalyUnknownStatus（issue #219）：快照状态不在已知词表内、图里却还有
@@ -181,108 +195,12 @@ func (p *Plan) addAnomaly(kind AnomalyKind, step, detail string) {
 //
 // 快照标记运行已终结、图里却有未完成步骤时，计划置为 Blocked 且 Run/Skip 均留空：
 // 内核拒绝替宿主决定是否重开，也不给一个「看起来能跑」的半截计划。
+// 宿主确需重开/重跑指定步骤时，走 BuildPlanWithOptions 显式声明
+// （Reopen / ForceRun，issue #561）——那是唯一的决定出口，本函数不提供。
 // 词表外状态（既非已知终态也非已知过程态）按同一方向处置（issue #219）：
 // 它可能是宿主自定义的终态，「判不了」按阻塞侧，不按「可续跑」放行。
 func BuildPlan(graph []StepDef, snap *Snapshot) Plan {
-	var p Plan
-
-	// 净化编排图：剔空 ID、去重（保留首次出现处 → 保证同一图必得同一计划）。
-	seen := make(map[string]bool, len(graph))
-	ids := make([]string, 0, len(graph))
-	steps := make([]StepDef, 0, len(graph))
-	for _, s := range graph {
-		switch {
-		case s.ID == "":
-			p.addAnomaly(AnomalyEmptyStepID, "", "步骤 ID 为空，已从编排图剔除")
-		case seen[s.ID]:
-			p.addAnomaly(AnomalyDuplicateStep, s.ID, "编排图内步骤 ID 重复，只保留首次出现处")
-		default:
-			seen[s.ID] = true
-			ids = append(ids, s.ID)
-			steps = append(steps, s)
-		}
-	}
-
-	if snap == nil {
-		p.Run = ids
-		return p
-	}
-
-	done := make(map[string]bool, len(snap.Done))
-	for _, id := range snap.Done {
-		if id != "" {
-			done[id] = true
-		}
-	}
-	for _, id := range snap.Done {
-		if id != "" && !seen[id] {
-			p.addAnomaly(AnomalyDoneNotInGraph, id, "快照记为已完成，但当前编排图无此步骤")
-		}
-	}
-
-	specs := make([]depSpec, len(steps))
-	for i, s := range steps {
-		specs[i] = resolveSpec(s)
-	}
-	index := make(map[string]int, len(ids))
-	for i, id := range ids {
-		index[id] = i
-	}
-
-	// 可信完成集。未声明依赖时它就是「连续已完成的前缀」，与旧口径逐字等价。
-	satisfied := computeSatisfied(ids, specs, done)
-
-	skip := make([]string, 0, len(ids))
-	run := make([]string, 0, len(ids))
-	for _, id := range ids {
-		if satisfied[id] {
-			skip = append(skip, id)
-		} else {
-			run = append(run, id)
-		}
-	}
-	p.Skip, p.Run = skip, run
-
-	if anyDeclared(specs) {
-		// 声明过依赖：逐点点名——谁完成了但前驱没满足。
-		for i, id := range ids {
-			if !done[id] || satisfied[id] {
-				continue
-			}
-			pred, status := firstUnsatisfiedPred(i, ids, specs, satisfied, done, index)
-			p.addAnomaly(AnomalyDoneOutOfOrder, id, untrustedDetail(id, pred, status))
-		}
-		// 待执行顺序：依赖拓扑序。图顺序本就与依赖一致时，与图顺序逐字相同。
-		p.Run = topoRun(specs, index, run)
-	} else {
-		// 纯有序链：旧口径——一条异常、不点名、文案逐字不变。
-		for _, id := range ids {
-			if done[id] && !satisfied[id] {
-				p.addAnomaly(AnomalyDoneOutOfOrder, "",
-					"已完成步骤不是编排图的前缀，其后的完成记录不采信")
-				break
-			}
-		}
-	}
-
-	// 已终结的运行不被自动重开：把已算出的计划作废，交给宿主显式决定。
-	// 词表外状态同宽处理（issue #219）：它可能是宿主自定义的终态，「判不了」
-	// 不是放行的理由——按阻塞侧处理（与 Reconcile 对未登记闸态同一条口径），
-	// 而不是 fail-open 成「可续跑」。
-	switch contract.ClassifyStatus(snap.Status) {
-	case contract.StatusTerminal:
-		if len(p.Run) > 0 {
-			p.addAnomaly(AnomalyCompleteWithPending, "",
-				"快照标记运行已终结但仍有未完成步骤，内核不自动重开，需宿主显式决定")
-			p.Skip, p.Run = nil, nil
-		}
-	case contract.StatusUnknown:
-		if len(p.Run) > 0 {
-			p.addAnomaly(AnomalyUnknownStatus, "",
-				"快照状态 "+snap.Status+" 不在已知词表内（可能是宿主自定义终态），内核不自动续跑，需宿主显式决定")
-			p.Skip, p.Run = nil, nil
-		}
-	}
-
-	return p
+	// 零值 opts = 旧口径逐字不变：本函数是 WithOptions 的零值特例，
+	// 两条路不可能漂（同一份函数体）。
+	return BuildPlanWithOptions(graph, snap, BuildPlanOptions{})
 }

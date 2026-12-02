@@ -148,13 +148,15 @@ func Reconcile(p Plan, views []GateView) Plan {
 	return p
 }
 
-// clonePlan 复制 Plan 的三个引用字段，其余字段值语义。
+// clonePlan 复制 Plan 的全部引用字段，其余字段值语义。
 //
 // addAnomaly 的 append 只有在 Anomalies 有余量时才会原地写；入口先克隆，
-// 「有没有余量」就不再取决于调用方的分配形态（issue #380）。
+// 「有没有余量」就不再取决于调用方的分配形态（issue #380）。新增引用字段
+// 必须同步进这张清单——漏一项就是一条静默别名（Reopened 随 issue #561 补入）。
 func clonePlan(p Plan) Plan {
 	p.Skip = slices.Clone(p.Skip)
 	p.Run = slices.Clone(p.Run)
+	p.Reopened = slices.Clone(p.Reopened)
 	p.Anomalies = slices.Clone(p.Anomalies)
 	return p
 }
