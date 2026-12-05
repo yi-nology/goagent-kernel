@@ -286,3 +286,84 @@ func TestCheckTenantCycleCapPinned(t *testing.T) {
 		t.Fatalf("环报文 5 截断口径被改：\n 实得 %q\n 应为 %q", text, want)
 	}
 }
+
+// TestCheckMultiTenantInterleavedCyclesPinned 多租户 + 租户任务**交错**排布
+// （issue #566）：局部序 scratch 跨租户复用时，每个租户的环必须独立判定——
+// 既不得把 A 租户的成员算进 B 租户的图，也不得漏掉各自的环。夹具把三个
+// 租户的任务按全局索引交替摆放，专打「局部序按租户分组后才正确」这一面。
+func TestCheckMultiTenantInterleavedCyclesPinned(t *testing.T) {
+	tasks := []Task{
+		{Tenant: "tenant-a", ID: "a1", State: StateOpen, Deps: []TaskID{"a3"}},
+		{Tenant: "tenant-b", ID: "b1", State: StateOpen, Deps: []TaskID{"b2"}},
+		{Tenant: "tenant-c", ID: "c1", State: StateOpen},
+		{Tenant: "tenant-a", ID: "a2", State: StateOpen, Deps: []TaskID{"a1"}},
+		{Tenant: "tenant-b", ID: "b2", State: StateOpen, Deps: []TaskID{"b1"}},
+		{Tenant: "tenant-c", ID: "c2", State: StateOpen, Deps: []TaskID{"c1"}},
+		{Tenant: "tenant-a", ID: "a3", State: StateOpen, Deps: []TaskID{"a2"}},
+	}
+	var got []string
+	for _, p := range Check(tasks) {
+		if p.Code == CodeCycle {
+			got = append(got, p.Tenant+" / "+p.Text)
+		}
+	}
+	want := []string{
+		"tenant-a / 依赖成环（含 a1, a2, a3）：环上的任务永远不会就绪",
+		"tenant-b / 依赖成环（含 b1, b2）：环上的任务永远不会就绪",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("环条数不符（tenant-c 无环，不得被相邻租户的 scratch 污染）: %v", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("第 %d 条环不符:\n 实得 %q\n 应为 %q", i, got[i], want[i])
+		}
+	}
+}
+
+// TestDetectCycleScratchIsReturnedClean 钉住跨租户复用 scratch 的归还契约
+// （issue #566）：detectCycle 的两条返回路径（有环 / 无环）都必须把本租户
+// 成员的格子复位为 -1，且不得改动非成员格子——否则下一个租户看到的是一张
+// 混着上一个租户局部序的映射表。
+//
+// 这是**白盒**契约：跨租户串读在当前算法下读不到（依赖按 (tenant, id) 解析，
+// 命中的一定是本租户成员），所以端到端用例观察不到「没复位」——必须直接
+// 钉住 helper 的返回态，否则这条义务可以被静默删掉。
+func TestDetectCycleScratchIsReturnedClean(t *testing.T) {
+	tasks := []Task{
+		{ID: "a", State: StateOpen, Deps: []TaskID{"b"}},
+		{ID: "b", State: StateOpen, Deps: []TaskID{"a"}},
+		{ID: "c", State: StateOpen},
+	}
+	idx := make(map[taskRef]int32, len(tasks))
+	for i := range tasks {
+		idx[refOf(tasks[i])] = int32(i)
+	}
+	local := make([]int32, len(tasks))
+	for i := range local {
+		local[i] = -1
+	}
+
+	// 有环路径：a ↔ b。
+	members := []int32{0, 1}
+	if cyc := detectCycle(tasks, members, idx, local); len(cyc) == 0 {
+		t.Fatal("夹具必须成环，否则有环路径没被覆盖")
+	}
+	for _, g := range members {
+		if local[g] != -1 {
+			t.Fatalf("有环路径返回后 local[%d]=%d，未复位为 -1", g, local[g])
+		}
+	}
+	if local[2] != -1 {
+		t.Fatalf("非成员格子被改动: local[2]=%d", local[2])
+	}
+
+	// 无环路径：单节点。
+	members = []int32{2}
+	if cyc := detectCycle(tasks, members, idx, local); len(cyc) != 0 {
+		t.Fatalf("单节点租户不该成环: %v", cyc)
+	}
+	if local[2] != -1 {
+		t.Fatalf("无环路径返回后 local[2]=%d，未复位为 -1", local[2])
+	}
+}

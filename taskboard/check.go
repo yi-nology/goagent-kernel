@@ -8,7 +8,7 @@
 //
 // 判定语义是判据，分配是成本——两者分开记：语义面由 taskboard_test 的
 // 用例集钉住（不变量逐条 / 判重 / 租户隔离 / 环 / 确定性），本文件只动
-// **数据形状**。三条取舍：
+// **数据形状**。四条取舍：
 //
 //   - **索引驻留**：身份 → int32 索引一次驻留（瘦值 map），Task 值只住
 //     输入切片——旧形 map[taskRef]Task 把胖值（Deps/Lease/Tenant）拷进
@@ -16,7 +16,10 @@
 //   - **CSR 邻接**：环检测的邻接表两遍成形（head+to 扁平数组），旧形
 //     map[TaskID][]TaskID 逐边 append ~500 次增长分配（基线即有热点）；
 //   - **单遍分组**：租户成员集在首轮收集，不再全量重扫重建（旧形逐租户
-//     O(T×N) 重扫 + 胖值二拷）。
+//     O(T×N) 重扫 + 胖值二拷）；
+//   - **scratch 复用**：环检测的「全局索引 → 局部序」表跨租户复用，检测完
+//     一个租户只复位它的成员——按全部任务逐租户重建是 O(T×N) 分配
+//     （issue #566）。
 package taskboard
 
 import (
@@ -160,8 +163,19 @@ func Check(tasks []Task) []Problem {
 		tenants = append(tenants, name)
 	}
 	slices.Sort(tenants)
+	// 局部序 scratch 按租户复用（issue #566）：按全部任务开尺寸、逐租户重建
+	// 是 O(T×N)（100 租户 × 10,000 任务 = 4MB/次）；这里只分配一次，检测完
+	// 一个租户由 detectCycle 把该租户成员的格子复位为 -1，跨租户总量 O(N)。
+	var local []int32
 	for _, tenant := range tenants {
-		if cycle := detectCycle(tasks, members[tenant], idx); len(cycle) > 0 {
+		// members 的键只来自首轮 append ⇒ 每个租户至少一个成员，无需空判。
+		if local == nil {
+			local = make([]int32, len(tasks))
+			for i := range local {
+				local[i] = -1
+			}
+		}
+		if cycle := detectCycle(tasks, members[tenant], idx, local); len(cycle) > 0 {
 			out = append(out, Problem{Tenant: tenant, Code: CodeCycle,
 				Text: "依赖成环（含 " + joinIDs(cycle) + "）：环上的任务永远不会就绪"})
 		}
@@ -180,15 +194,14 @@ func Check(tasks []Task) []Problem {
 // 基线里的最大热点（issue #548），两遍换一次分配。
 // 参与环 = Kahn 后仍入度 >0 的任务（含环的下游——它们永远不会就绪，
 // 与旧形同集）；返回值按 TaskID 排序、至多 5 个。
-func detectCycle(tasks []Task, members []int32, idx map[taskRef]int32) []TaskID {
+//
+// local 是**跨租户复用**的「全局索引 → 局部序」scratch（issue #566）：进入时
+// 所有格子必须是 -1，返回前只把本租户成员复位回 -1——单次 Check 里跨租户的
+// 写入量因此是 O(N)，而不是每个租户都按全部任务重建一遍的 O(T×N)。
+func detectCycle(tasks []Task, members []int32, idx map[taskRef]int32, local []int32) []TaskID {
 	k := len(members)
 	if k == 0 {
 		return nil
-	}
-	// 全局索引 → 局部序（0..k-1），-1 = 非本租户成员。
-	local := make([]int32, len(tasks))
-	for i := range local {
-		local[i] = -1
 	}
 	for li, g := range members {
 		local[g] = int32(li)
@@ -262,6 +275,7 @@ func detectCycle(tasks []Task, members []int32, idx map[taskRef]int32) []TaskID 
 		}
 	}
 	if done == k {
+		resetLocal(local, members)
 		return nil
 	}
 	var left []TaskID
@@ -271,7 +285,20 @@ func detectCycle(tasks []Task, members []int32, idx map[taskRef]int32) []TaskID 
 		}
 	}
 	slices.Sort(left)
+	resetLocal(local, members)
 	return left[:min(len(left), 5)]
+}
+
+// resetLocal 把本租户成员在局部序 scratch 里的格子复位为 -1。
+//
+// 这是复用 scratch 的归还义务：detectCycle 的进入态约定是「全 -1」。
+// 当前读路径按 (tenant, id) 解析、只会读到本租户成员（陈旧格子踩不到），
+// 但约定必须真实成立——否则下一个改动（比如跨租户索引面）会把旧局部序
+// 静默变成合法输入。契约由 TestDetectCycleScratchIsReturnedClean 钉住。
+func resetLocal(local []int32, members []int32) {
+	for _, g := range members {
+		local[g] = -1
+	}
 }
 
 // joinIDs 把 id 列表拼成一段可读文本。
