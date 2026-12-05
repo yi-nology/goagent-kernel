@@ -13,7 +13,9 @@
 
 ## 怎么读这份文档
 
-**按需跳读，不必全接。** 本文覆盖 32 个能力包，分 10 组彼此独立的能力，典型接入顺序如下：
+**按需跳读，不必全接。** 本文覆盖 38 个 kernel import 包（README/USAGE 代码块
+import 去重；`make hostsurfacecheck` 的报告行同口径），分 10 组彼此独立的能力，
+典型接入顺序如下：
 
 ```
 ① 契约面        contract + statemachine    ← 你的状态长什么样（必接）
@@ -41,12 +43,13 @@
 >
 > | 口径 | 数字 | 是什么 |
 > |---|---|---|
-> | 本文覆盖 | 28 个能力包 | 各接入节里逐个讲过的机制包——**文档取舍**，由本文决定 |
-> | 仓里有什么 | **50** 个包 | README 包表口径（机器校验，`make docsync` 判）|
+> | 本文覆盖 | **38** 个 kernel import 包 | README/USAGE 代码块 import 去重（`make hostsurfacecheck` 的报告行同口径；另含上游包接入节，不计入此数）|
+> | 仓里有什么 | **43** 个包 | README 包表口径（机器校验，`make docsync` 判）|
 > | policy 登记 | **49** 个 module id | `architecture-policy.yaml` 的 `modules` 段（机器校验，`make docsync` 判）|
 > | 生命周期登记 | **50** 个包 | `api-lifecycle.yaml` 的 `packages` 段（机器校验，`make apilifecheck` 判）|
-> 后三个数是**仓库事实**（机器判，漂了即红）；第一个数是**文档取舍**
-> （机器判不了「该不该讲某个包」，故只由本文负责）。
+> 后三个数是**仓库事实**（机器判，漂了即红）；第一个数是**文档取舍的投影**——
+> import 条数由 `hostsurfacecheck` 报（当前 38），但「该不该讲某个包」仍是文档
+> 取舍，机器判不了。
 >
 > **包数口径（机器校验，`make docsync` 判）**：本仓共 **43** 个包（README 包表口径）；
 > `architecture-policy.yaml` 的 `modules` 段登记 **49** 个 module id（49 数的是 `modules` 段的 `- id:` 条目；这些 id 覆盖的 root 目录共 **51** 个——`taskboard`
@@ -3413,6 +3416,492 @@ if mem.Bad != 0 {
   执行失败」就得由谁回答，那不该出现在内核里）。
 - **宿主自有指标**不挤进内核登记表：`DefaultSpecs().Register` 得到一份 `SpecSet`，
   复用同一套 `Validate` 与基数门（包级表不被篡改）。
+
+### 3.26 任务式执行后端：`backend`
+
+#### 是什么与何时用
+
+宿主要把「一个完整作业」交给容器 / 集群跑（镜像 + 参数 + 挂载 + 资源上限），
+而不是在进程内解释一段程序时接它。`backend` 定的是**任务式执行**的契约面：
+后端自报能强制的隔离档位与能力（预算 / 出站），登记簿按**要求**选后端，
+要求无满足者时**拒绝，不降级**。
+
+与 `ptc`（程序式执行：JS 子集 + 预算）是两条并行的执行面：请求形状不同，
+纪律相同（能力自报、沉默按最弱、无满足者即拒绝）。
+
+#### 最小接入片段
+
+```go
+import (
+	"github.com/yi-nology/goagent-kernel/backend"
+	"github.com/oagentkit/guardx/sandbox"
+)
+
+var reg backend.Registry
+if err := reg.Register(myBackend); err != nil { // ID 非空且唯一；Isolation 必须自报
+	return err
+}
+
+b, err := reg.Resolve(backend.Spec{
+	MinIsolation: backend.IsolationContainer,
+	Egress:       sandbox.EgressDenied, // 后端未声明 ⇒ ErrSilent（沉默按最弱）
+	Budget:       sandbox.Budget{MaxMemory: 512 << 20},
+})
+if err != nil {
+	return err // ErrNoBackend：没有满足者——换后端或降要求，不挑「差不多的」
+}
+
+res, err := b.Exec(ctx, backend.Job{
+	Image:       "registry.example/worker@sha256:…", // digest 原样携带，不许换浮动 tag
+	Args:        []string{"run"},
+	Env:         []string{"MODE=batch"},             // 白名单：由宿主构造，后端不补全
+	Budget:      sandbox.Budget{MaxMemory: 512 << 20},
+	ExecutionID: "run-42/step-7",                    // 幂等键：重试必须同 ID
+})
+if err != nil {
+	return err // 后端基础设施故障：作业没跑起来
+}
+if !res.OK {
+	return fmt.Errorf("作业失败 exit=%d stderr=%s", res.ExitCode, res.Stderr)
+}
+```
+
+#### 判据红线
+
+- **档位是「能强制」，不是「期望」**：`Isolation()` 说的是作业真在这个边界内跑；
+  零值 `IsolationNone` 只会被「要求=none」选中——漏声明拿到最弱一档，不是最强豁免。
+- **无满足者即拒绝**（`ErrNoBackend`），多个满足者取**最弱**（同档按 ID 字典序）——
+  按登记顺序取第一个，一次无关的配置重排就会换掉执行方。
+- **沉默按最弱**：不实现 `Capable` / `EgressEnforcer` 的后端对预算 / 出站「没说过话」
+  ⇒ 判据当它兜不住（`ErrSilent` 与 `ErrNotSatisfied` 分开归因：补声明 vs 换后端）。
+- **两层失败不混**：`Exec` 的 `error` = 基础设施故障（换后端 / 修复引擎）；
+  `Result.OK == false` = 作业自己失败（看 `ExitCode` / `Stderr`）。
+- `Inline` 只是**进程内兜底**（`IsolationNone`、无出站强制面、内存兜不住）——
+  契约可满足性与单进程最小执行件；真实容器隔离在 goagent-runtime 的
+  `containerbackend`，抄它、不 import 它。
+
+#### 相邻包分工
+
+- **vs `ptc`**：ptc 跑「程序源码 + 预算」的 JS 子集（进程内 / 子进程）；backend 跑
+  「镜像 + 参数 + 挂载」的完整作业。请求形状不同，不互相替代。
+- **vs 上游 `sandbox`**：`sandbox.Level` 是程序式执行的隔离轴（冻结枚举）；
+  backend 的任务式隔离轴另立（`Isolation`，容器档无法插进上游枚举而不破坏强弱序），
+  对应关系只写在注释里。
+- **vs `egress`**：egress 管出站**声明与兑现证据**；backend 的 `EgressEnforcer`
+  是「这个执行后端能强制哪一档」的问询面，词表复用 `sandbox.EgressMode`。
+- **vs `gatecheck`**：gatecheck 合成「审批 × 沙箱档位」的放行结论；backend 是
+  执行后端的登记与选路。一个判「能不能跑」，一个答「用谁跑」。
+
+### 3.27 控制面：`controlplane`
+
+#### 是什么与何时用
+
+宿主需要**人工介入**正在跑的编排（强制释放、裁决未知结果、终止运行）或查询
+任务 / 运行状态时接它。`Plane` 是控制面契约（查询 + 三类介入）；`StorePlane` 是
+存储中立实现（Store 契约 + 版本锚）；`MemPlane` 是单进程参考实现；`Handler` 是
+net/http JSON 适配面。
+
+控制面不是绕过运行时：强制释放是**经闸换持有者**（旧令牌当场作废，迟到提交被
+`taskboard.ErrLeaseLost` 拒），裁决走 `sideeffect` 的对账语义，终止凭运行代次
+（`ExpectedGen` 不匹配即 `ErrStaleRun`）。
+
+#### 最小接入片段
+
+```go
+import "github.com/yi-nology/goagent-kernel/controlplane"
+
+aud := &controlplane.MemAuditor{}      // 生产：宿主 Auditor（留痕与状态同事务）
+plane := controlplane.NewMemPlane(aud) // 生产：NewStorePlane(宿主 Store, aud) / NewAuthoritativeStorePlane(...)
+
+// ctx 必须已注入租户（tenant.Require fail-closed）；Operator 与 Basis 必填。
+if err := plane.ForceRelease(ctx, controlplane.ForceRelease{
+	TaskID:   "task-1",
+	Operator: "ops-42",
+	Basis:    "incident-1234: worker lost",
+}); err != nil {
+	return err
+}
+
+// 终止凭运行代次：先查视图，再把 Gen 原样带回。
+v, err := plane.RunView(ctx, "run-42")
+if err != nil {
+	return err
+}
+_ = plane.Terminate(ctx, controlplane.Termination{
+	RunID:       v.RunID,
+	ExpectedGen: v.Gen,
+	Operator:    "ops-42",
+	Basis:       "operator stop",
+})
+
+// HTTP：鉴权钩子由宿主注入（内核不鉴权）；介入只收 application/json + Authorization 头。
+_ = &http.Server{Handler: controlplane.NewHandler(plane, myAuthorizer)}
+```
+
+#### 判据红线
+
+- **留痕与状态同事务**：`Auditor` 缺位 ⇒ 一切介入拒绝（`ErrNoAuditor`）；
+  `Store.Commit*` 留痕失败 ⇒ 状态一字不动。不允许「先介入、留痕以后补」。
+- **介入可归责**：`Operator` / `Basis` 必填（各请求的 `Validate` 判）；留痕时刻由
+  实现侧补（介入方的时钟不可信）。
+- **走运行时同一套判据**：强释凭令牌、终止凭代次、裁决凭下游事实——控制面不构造
+  第二份可写任务 / 效果状态（权威模式结构上没有第二份）。
+- **读写同一道租户闸**：`TaskView` / `RunView` 与介入一样对未注入租户的请求
+  fail-closed（`tenant.ErrNoContext`）；匿名只读必须在实现里**显式**放开。
+- **HTTP 面三层防线**：Authorization 头（禁 Cookie 会话）、`application/json`
+  Content-Type 闸（415 挡跨站简单请求）、宿主 Authorizer 注入判定过的租户上下文。
+
+#### 相邻包分工
+
+- **vs `taskboard`**：taskboard 是运行时任务板契约（认领 / 租约 / 令牌）；
+  controlplane 的强释直接调用同一份 `TaskAuthority`（必须就是 Worker 用的那块板）。
+- **vs `sideeffect`**：裁决（`Adjudicate`）与 `sideeffect.Reconcile` 同口径——
+  凭下游事实不凭持有权；控制面只做介入入口与留痕，不如闸重判。
+- **vs `tenant`**：控制面的每个读写入口都经 `tenant.Require`（fail-closed）；
+  租户体系与鉴权词表归宿主。
+- **vs `handler` / UI**：`Handler` 只是 JSON 适配面，不是 UI；界面与鉴权归宿主。
+
+### 3.28 工具调用账本：`invocation`
+
+#### 是什么与何时用
+
+崩溃恢复后**不再问模型要那次调用**：执行外部工具之前，把调用的不可变身份
+（`SessionID` + `CallID` + 工具名 + 参数摘要）落到持久账本；恢复时按账本续跑。
+`sideeffect` 判「这个动作至多施加一次」，本包判「这次调用是谁、走到哪一步了」——
+两者合成才闭合「模型重新生成调用 ⇒ 幂等键变化 ⇒ 重复施加」的窗口。
+
+宿主实现 `Store`（PostgreSQL / SQLite / etcd 皆可）；内核只给判据与状态机。
+
+#### 最小接入片段
+
+```go
+import (
+	"github.com/yi-nology/goagent-kernel/invocation"
+	"github.com/yi-nology/goagent-kernel/invocation/invocationtest"
+)
+
+args := []byte(`{"path":"/tmp/x"}`)
+if err := store.Plan(ctx, invocation.Entry{
+	SessionID:  "sess-1",
+	CallID:     "call-42", // ★ 恢复后必须同 ID——它是副作用幂等键的原材料
+	Tool:       "deploy",
+	ArgsDigest: invocation.Digest(args),
+	Args:       args,
+	State:      invocation.StatePlanned,
+}); err != nil {
+	return err
+}
+
+// 审批放行 / 开始执行 / 结果回填：存储侧原子校验「当前状态允许该转移」。
+e, err := store.Advance(ctx, "sess-1", "call-42", invocation.StateExecuting, invocation.Update{})
+if err != nil {
+	return err // 非法转移 ⇒ ErrIllegalTransition；身份不一致 ⇒ ErrIdentityConflict
+}
+_ = e
+
+// 共享契约套件（含并发推进一档）；显式接入 = 声明实现要满足契约，跳过硬失败。
+func TestStoreContract(t *testing.T) {
+	invocationtest.Run(t, func(t *testing.T) invocation.Store { return newMyStore(t) })
+}
+```
+
+#### 判据红线
+
+- **身份不可变**：`SessionID` + `CallID` + 工具名 + `ArgsDigest` 一经落账不得改
+  （改了就是另一个动作）；`Plan` 幂等（同身份重复计划 = 无操作，身份冲突 = 报错）。
+- **状态机单源**：`planned → approved / executing / rejected`、`executing →
+  applied / uncertain / failed`、`applied → result_recorded`；`rejected` / `failed` /
+  `result_recorded` 是终态。词表外取值 fail-closed（`Known` / `CanTransition` 恒 false）。
+- **`executing` 是合法的崩溃形态**，`uncertain` 是合法的未知形态：前者据账本续跑，
+  后者先对账裁决、禁止盲目重试。
+- **`Plan` / `Advance` 必须是存储侧原子操作**；`Seq` 由存储铸造（调用方自带序号
+  等于没有序号）。
+- **`rejected` 与 `failed` 不合并**：前者是审批拒绝，后者是执行面判失败——两者
+  都「确定未施加」，但复盘与补偿口径不同。
+
+#### 相邻包分工
+
+- **vs `sideeffect`**：账本保身份（键不变），闸保至多一次（取回既有结果）；
+  只有闸 ⇒ 键随模型重生成而变；只有账本 ⇒ 不知道远端做没做。
+- **vs `trajectory`**：trajectory 是**配对轴**（调用有没有配上结果）；本包是
+  **执行轴**（这次调用走到哪一步）。两根轴可各自成立，不互相替代。
+- **vs `checkpoint`**：checkpoint 管会话级进度快照；本包管**单次调用**的身份与
+  状态。恢复时先读账本决定「要不要重做」，再读快照决定「从哪一步接着跑」。
+
+### 3.29 多租户判据：`tenant`
+
+#### 是什么与何时用
+
+内核不认识任何租户体系，但机制面必须能回答三个问题：**这个动作有没有租户上下文**
+（`Require` fail-closed）、**这个主体有没有这个 scope**（`Can` 精确子集）、
+**这个租户的用量有没有超配额**（`Quota.Judge` / `Enforce`）。宿主有多个租户、
+需要把隔离与计费判据统一时接它。
+
+数据面（租户是谁、RLS、权限词表）归宿主；本包只给判据与传递契约（ctx 单通道 +
+不可变值）。
+
+#### 最小接入片段
+
+```go
+import "github.com/yi-nology/goagent-kernel/tenant"
+
+ctx = tenant.WithContext(ctx, tenant.Context{
+	Tenant:  "acme",
+	Subject: "u-42",
+	Scopes:  []string{"task:write", "task:read"},
+})
+
+// 写路径 fail-closed：缺上下文 → ErrNoContext；授权不足 → ErrUnauthorized。
+c, err := tenant.Require(ctx, "task:write")
+if err != nil {
+	return err
+}
+_ = c // 通过时拿到注入 Context 的副本（WithContext/From 都克隆，改写副本改不穿）
+
+// 读路径用 From：未注入返回零值（宽容），不因缺上下文崩。
+if !tenant.From(ctx).Present() {
+	// 按匿名/默认命名空间处理（是否允许由宿主判）。
+}
+
+// 配额：用量来自 cost.Aggregate，声明来自宿主 QuotaSource；窗口语义归宿主。
+if err := tenant.Enforce(quotaSrc, c, used); err != nil {
+	return err // 超限错误包装 ErrQuotaExceeded，消息带每条 Kind/Used/Max
+}
+```
+
+#### 判据红线
+
+- **写路径 fail-closed**：`Require` 对未注入上下文的请求返回 `ErrNoContext`——
+  静默放行的后果是「隔离判据各机制各判一套」，漏判的那个机制就是越权入口。
+- **授权只判精确子集**：`Can` 只认「Scopes 里有没有这一项」，不做通配 / 层级 / 排序 /
+  去重——更强的表达力宿主在词表层实现，判定面只有「子集」一个真相。
+- **Context 是不可变值**：`WithContext` 注入时克隆 `Scopes`，`From` / `Require`
+  交出时再克隆——注入后改写宿主原切片或副本元素都改不穿机制面。
+- **配额的「不设限」与「归零」是两种声明**：`Quota.Max` 键缺失 = 不设限；
+  值为 0 = 归零（用量 > 0 即超限）。不能共用一个零值。
+- **数据面落点**：`taskboard.Task.Tenant`（身份 = (Tenant, ID)）、
+  `coord.NewTenantBoardAdapter`（键按租户作用域生成、缺租户 fail-closed）、
+  `boardtest.RunTenant`（跨租户不可见 / 不可领的契约套件）。不接套件不算声明
+  支持租户隔离。
+
+#### 相邻包分工
+
+- **vs `cost`**：cost 记「花了多少」并按维度聚合；tenant 的 `Quota` 判「有没有超」——
+  配额是聚合的下游，本包不做记账。
+- **vs `controlplane`**：控制面的每个读写入口都经 `tenant.Require`；租户上下文由
+  宿主 Authorizer 注入，内核不鉴权。
+- **vs `coord` / `taskboard`**：租户进存储键与领取条件（数据面落点）由
+  `coord.NewTenantBoardAdapter` + `boardtest.RunTenant` 判；事件面 / 审计面 / RLS
+  仍归宿主。
+
+### 3.30 驱动循环与接管：`worker`
+
+#### 是什么与何时用
+
+宿主需要一个**多副本可部署的驱动循环**：从任务板领取 → 执行 → 提交，租约续期、
+失格取消、崩溃后接管过期认领。`worker.Loop` 是六段生命周期的驱动（Run 之外的
+可见状态一律经任务板与注册表读取——派生状态只有一个真相）；
+`worker.ManagedExecutor` 是可组合的受管执行器（租约会话 + 进度提交 + 副作用闸）；
+`worker.Recover` 是崩溃恢复入口。
+
+#### 最小接入片段
+
+```go
+import "github.com/yi-nology/goagent-kernel/worker"
+
+loop, err := worker.NewLoop(board, worker.NewMemRegistry(), // 生产：宿主 Registry（原子心跳）
+	worker.HandlerFunc(func(ctx context.Context, t taskboard.Task) error {
+		// ctx 在「租约易主」「外层停机」时被取消：施加副作用之前先检查它。
+		return executeTask(ctx, t)
+	}),
+	worker.Config{
+		Agent:       "worker-a",
+		TTL:         30 * time.Second,
+		Concurrency: 4, // >1：领取与执行解耦；在途租约按任务独立续期
+	})
+if err != nil {
+	return err // 装配期校验（TTL / 心跳 / 续期余量 / 并发等）
+}
+
+// 崩溃恢复：只接管「认领态且租约已过期」的任务；仍活着的前任不抢。
+taken, err := worker.Recover(ctx, board, "worker-a", 30*time.Second)
+if err != nil {
+	return err
+}
+_ = taken
+
+// 驱动循环阻塞到 ctx 取消：停止领取、等在途收场（handler 无视取消时排水无上界）。
+if err := loop.Run(ctx); err != nil {
+	return err
+}
+```
+
+#### 判据红线
+
+- **执行体先看 ctx**：租约易主 / 停机时 handler 的 ctx 已被取消；不看就施加副作用，
+  下游可能双份。
+- **租约是资格容忍窗，不是免死金牌**：TTL 不覆盖整个任务耗时；续期断档跨满 TTL
+  仍可被接管，旧持有者的迟到提交由存储端条件提交与令牌校验拒收。
+- **连续续期失败到阈值 = 资格无法确认**（`ErrLeaseUnconfirmed`）：取消在途执行并
+  停止领取，不是继续赌。
+- **`OnLeaseLost` 三触发点都是「结果已作废」的事实**（续期被拒 / 续期失联到阈值 /
+  收场被拒）；回调在锁外、panic 隔离，但仍要求快返回。
+- **`Recover` 不抢活**：只接管已过期的认领；`ErrTaken` / `ErrBlocked` 等竞争性失败是
+  「这次没轮上」的正常结论，不是 error。
+- **注册表心跳凭令牌认人**：`Register` / `Heartbeat` 的资格校验与写入必须原子
+  （拆两步就是假心跳：顶替者已在位，原持有者延长的却是别人的注册）。
+
+#### 相邻包分工
+
+- **vs `taskboard`**：worker 消费 `taskboard.RenewingBoard`（认领 / 续期 / 完成契约），
+  不拥有任务状态；板里是什么，外面看到的就是什么。
+- **vs `reconcile`**：worker.Recover 接管**任务板**上过期认领并重跑；reconcile
+  收敛**编排在途会话**（deny-by-default，不重放）。对象与动作不同。
+- **vs `scheduling`**：`Config.Pick` 是挑选钩子的换装点；优先级 / 公平性判据在
+  scheduling，本驱动不内嵌第二份。
+- **vs `coord`**：后端适配器（BoardAdapter）提供 Board 实现；worker 只驱动，
+  不关心存储形态。
+
+### 3.31 协调后端适配：`coord`
+
+#### 是什么与何时用
+
+宿主要把 `taskboard.Board` / `sideeffect.Store` 接到 Redis / etcd / 单机存储等
+**非关系型后端**时接它：本包把「一次原子操作」收成四个原语（`Snapshot` / `Txn` /
+`ScanSnapshot` / `Keys`），适配器把三判合一、资格联查、执行意图等**全部判定逻辑**
+落在原语之上——判定逻辑只有这一份，宿主的后端只负责让四个原语真的原子。
+
+#### 最小接入片段
+
+```go
+import "github.com/yi-nology/goagent-kernel/coord"
+
+// 生产：实现 coord.Backend 的四个原语（Redis Lua / etcd txn / PG 条件更新）。
+// MemoryBackend 只用于测试与演示——跨进程原子性不存在，不得上生产。
+be := coord.NewMemoryBackend()
+
+board, err := coord.NewBoardAdapter(be) // taskboard.Board + RenewingBoard
+if err != nil {
+	return err
+}
+store, err := coord.NewStoreAdapter(be) // sideeffect.Store
+if err != nil {
+	return err
+}
+
+// 多租户：键按 ctx 租户作用域生成（coord/t/<escaped-tenant>/...），缺租户即
+// tenant.ErrNoContext；他租户任务不可见（不可见 = 不存在，不泄露存在性）。
+tenantBoard, err := coord.NewTenantBoardAdapter(be)
+if err != nil {
+	return err
+}
+_, _, _ = board, store, tenantBoard
+
+// 接入自检：对后端实现跑两条契约判据（并发原子性 / 版本不复用）。
+if err := coord.ConcurrentTxn(ctx, be, "probe", 2); err != nil {
+	return err
+}
+if err := coord.VersionNotReused(ctx, be, "probe"); err != nil {
+	return err
+}
+```
+
+#### 判据红线
+
+- **四个原语，不多不少**：快照读（一致视图）、条件事务（断言全成立才写，否则
+  一个都不执行）、前缀扫描（键 + 值同刻）、前缀列键（只给宿主枚举用）。缺一个就有
+  一致性窗口；多一个（锁 / watch）就是第二份真相。
+- **版本是断言的锚点**：版本随每次成功写入 +1（含删除），不回退、不复用——
+  值相等断言在 ABA 下误判「没动过」。
+- **`ScanSnapshot` 不许用 `Keys + Snapshot` 拼**：两次调用之间键集可以增删，
+  拼出来的既不是全量也不是任一时刻的视图。
+- **`MemoryBackend` 不得上生产**：原子性来自进程内互斥锁；拿它当生产协调存储，
+  两个进程各持一把锁，`sideeffect` 的判据全绿而去重已经失效。
+- **租户 fail-closed**：租户作用域适配器缺租户 / 空租户一律 `tenant.ErrNoContext`；
+  跨租户 `Claim` / `Release` / `Complete` / `Renew` 一律 `taskboard.ErrNotFound`。
+
+#### 相邻包分工
+
+- **vs `taskboard` / `sideeffect`**：两者是**存储中立契约**；coord 是「把契约接到
+  新后端」的适配形态，不新增判据、不改契约。
+- **vs `storagecheck`**：storagecheck 判「场景该选哪类存储」（能力 / 写者数），
+  coord 判「选定后端后怎么接才不丢原子性」。
+- **vs 参考实现**：PostgreSQL / SQLite 的参考适配器在 goagent-runtime
+  （`pgstore` / `sqliteadapter`），本仓不给生产存储实现——与「契约测试套件不给
+  参考实现」同一条纪律。
+
+### 3.32 会话墙钟：`deadline`
+
+#### 是什么与何时用
+
+会话跨多轮（自动续跑 / 排队续跑）时，**总时限不能因续跑轮重置**。`deadline` 给
+会话级墙钟：首轮认领成功后写一次锚点，续跑轮沿用同一锚点（`Shared` 模式），
+轮内 ctx 只拿剩余时长并携带专属 cause（`ErrSessionDeadline`）；`Route` 是五路
+收尾路由的**唯一判据**（`finalize.Route` 只是它的投影）。
+
+#### 最小接入片段
+
+```go
+import "github.com/yi-nology/goagent-kernel/deadline"
+
+cfg := deadline.Config{Timeout: 30 * time.Minute, Shared: true}
+
+// 续跑轮先读锚点（未写返回 nil, nil）；首轮认领成功后 Persist 只写一次。
+anchor, err := deadline.Restore(ctx, store)
+if err != nil {
+	return err
+}
+anchor, err = deadline.Persist(ctx, store, cfg, anchor, time.Now())
+if err != nil {
+	return err // 需要写但 Store 缺位 ⇒ ErrNoStore（fail-closed）
+}
+
+// 轮内 ctx：剩余时长 + 专属 cause；三态（关闭直通 / 受约束 / 已过期）各有名字。
+rctx, cancel, c := cfg.Begin(ctx, anchor, time.Now())
+defer cancel()
+if c.Expired() {
+	// 认领迁移成功后立即按 timed_out 收敛，不进编排（进去了也只是白跑一段）。
+}
+
+// 收尾：五路路由的唯一判据。timed_out 臂必须先于停机臂（次序写反，超时被判成
+// 停机、不落终态，会话永久滞留 running）。
+switch deadline.Route(rctx, hostUserCancel) {
+case deadline.OutcomeTakeover:
+	// 不落终态，回 created（steer.Run 续跑）
+case deadline.OutcomeTimedOut:
+	// 落 timed_out（deny-by-default：超时产出不可信）
+case deadline.OutcomeCancelled:
+	// 落 cancelled
+case deadline.OutcomeShutdown:
+	// 不落终态，留给恢复循环 / 启动对账
+case deadline.OutcomeNone:
+	// ctx 未取消，无收敛动作
+}
+```
+
+#### 判据红线
+
+- **锚点只写一次、绝不刷新**：续跑轮刷新锚点 = 总时限重新计时，会话可以无限续跑。
+- **`timed_out` 臂必须先于停机臂**：墙钟到点的 ctx 同样已取消；次序写反，每次超时
+  都被判成停机、不落终态。
+- **五路前提是各有自己的 cause**：墙钟用 `WithCause` / `WithTimeoutCause`，用户取消用
+  `contract.ErrUserCancelled`，接管用 `steer.ErrSteered`，停机是父 ctx 传播；裸 cancel
+  与停机在 Cause 上不可分。
+- **过期锚点立即收敛**：认领排队窗口把余量耗完的续跑轮，迁移成功后立即 timed_out，
+  不进编排。
+- **路由表只有一份**：`finalize.Route` 只做 Outcome→Action 投影，不再另写 cause 判定
+  与臂序。
+
+#### 相邻包分工
+
+- **vs `finalize`**：deadline 判「该收去哪条臂」（唯一判据）；finalize 做投影与
+  收敛执行（多起点条件迁移）。
+- **vs `drain`**：drain 是**进程**生命周期的停机排水；deadline 是**会话**生命周期的
+  总时限。`drain.ErrDeadline` 与 `ErrSessionDeadline` 是两个 Cause。
+- **vs `steer`**：接管臂的 Cause 是 `steer.ErrSteered`；deadline 只判路由，载荷与
+  续跑语义在 steer。
+- **vs `watchdog`**：watchdog 监视不变量（超时 / 无进展的观察），不做时限强制；
+  deadline 是墙钟轴。
 
 ## 4. 门禁与提交前检查
 

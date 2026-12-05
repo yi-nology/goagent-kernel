@@ -13,7 +13,7 @@
 > 本文档管**演进阶段**（离 Stable 还差什么、还该不该活着）。等级由清单定，阶段在
 > 这里盘；晋级动作发生在清单，前提先落在这里。
 
-updated: 2026-11-28
+updated: 2026-12-06
 
 ## 一、晋级三维判据（Experimental → Stable）
 
@@ -82,13 +82,13 @@ updated: 2026-11-28
 | scheduling | 维持演进 | — | — | — | v0.43.0 唯一编译期 breaking 就在此包（QuotaStore 扩三方法），刚 breaking 即晋级不成立 |
 | dispatch | 维持演进 | — | — | — | 三档词表与改派环刻度未定型；与上游 agent/dispatch 是分工非重叠 |
 | reconcile | 维持演进 | — | — | TestFinalizeOutboxNoLossNoDuplicate + boot 孤儿回收族（INVARIANTS 指针） | 适配器未接线、三阈值未定型；故障/不变量证据真实 |
-| deadline | 维持演进 | — | — | — | **书面保留（三问 C2）**：包内两半——墙钟锚点机制宿主直用（finalize 完全不碰）、Route 单源被 finalize 只做投影（#355，route_cross_test 钉一致非双表）；`import_test.go` 已把「至少一个非测试 import」钉成机器判据；USAGE 无节是教学欠账 |
+| deadline | 维持演进 | — | — | — | **书面保留（三问 C2）**：包内两半——墙钟锚点机制宿主直用（finalize 完全不碰）、Route 单源被 finalize 只做投影（#355，route_cross_test 钉一致非双表）；`import_test.go` 已把「至少一个非测试 import」钉成机器判据；USAGE §3.32 已补（2026-12-06） |
 | finalize | 维持演进 | — | — | — | 链顶收尾入口，宿主直接调用（4 测试独立可观察），仓内无消费方属预期；接缝形状待首个宿主打磨；与 deadline 是投影关系非重叠 |
-| steer | 维持演进 | — | — | — | **书面保留（三问 C3）**：唯一仓内方 deadline 只读 `ErrSteered` 哨兵（不驱动导出面），五件套由宿主驱动；`finalize → deadline → steer` 单向依赖是 policy 明文；USAGE 0 提及是 45 包最极端教学欠账（非降级理由） |
+| steer | 维持演进 | — | — | — | **书面保留（三问 C3）**：唯一仓内方 deadline 只读 `ErrSteered` 哨兵（不驱动导出面），五件套由宿主驱动；`finalize → deadline → steer` 单向依赖是 policy 明文；USAGE §3.19 已补（非降级理由） |
 | raceprobe | 维持演进 | — | — | — | **书面保留（三问 C5）+ 口径已消解**：纯函数判定层留公开路径是为跨仓复用（Go internal 会挡外仓 import）——HOST-SURFACE 已同步改「可选」，两份文档不再打架 |
 
-<!-- 待三问审计裁决的疑点行（5）：deadline / finalize / steer / internal 五件是否
-     转「待合并 / 待降级」——裁决后覆盖上方对应行。 -->
+<!-- 三问审计已裁决（见 §四 C1–C5，五项全部书面保留）；本注释保留审计前的疑点
+     清单作为历史，不再是待办。 -->
 
 ## 四、调用顺序依赖三问审计处置记录（2026-11-28）
 
@@ -96,20 +96,22 @@ updated: 2026-11-28
 
 | 项 | 命中 | 保留理由（摘要） |
 |---|---|---|
-| C1 cost | 仓内唯一消费方 tenant，USAGE 无节 | 口径面主场景是宿主出账单/配额，降 internal 会堵死宿主直接记账 |
+| C1 cost | 仓内唯一消费方 tenant | 口径面主场景是宿主出账单/配额，降 internal 会堵死宿主直接记账；USAGE §3.20 已补 |
 | C2 deadline | Route 半边只被 finalize 投影 | 两半分治：墙钟锚点宿主直用 + Route 单源投影（#355）；机器判据已钉非测试消费方 |
-| C3 steer | 唯一仓内方只读哨兵 | 五件套由宿主驱动；依赖方向 policy 明文；USAGE 欠账另记 |
-| C4 handoff | USAGE 无节 | 契约 + LocalDesk 参考实现独立可跑，宿主跨进程交接直连面 |
+| C3 steer | 唯一仓内方只读哨兵 | 五件套由宿主驱动；依赖方向 policy 明文；USAGE §3.19 已补 |
+| C4 handoff | USAGE §3.21 已补 | 契约 + LocalDesk 参考实现独立可跑，宿主跨进程交接直连面 |
 | C5 raceprobe | 唯一消费方是自家 cmd | **口径冲突已消解**：HOST-SURFACE 内部件 → 可选（与 api-lifecycle「跨仓复用」对齐，与 archcheck 同物种） |
 
 **反例锚点**（不算调用顺序依赖）：`taskboard/boardtest` / `sidetest` / `invocation/invocationtest`
 是宿主要接的契约套件——套件被固定顺序调用恰恰是它的工作方式。
 
-**教学面欠账**（与 HOST-SURFACE §二六包合并记）：`steer`（曾 0 提及，45 包最极端）、
-`cost`、`handoff`、`eval`、`reconcile`、`finalize`、`metrics` 七包 USAGE 接入节
-已补清（issue #549）——**本轮欠账清单清零**。HOST-SURFACE §二地面真相节另记的六包
-（`backend` / `controlplane` / `invocation` / `tenant` / `worker` / `coord`，
-宿主真在用但 USAGE 无接入节）仍待补，不属本轮范围。
+**教学面欠账（2026-12-06 归零）**：`steer` / `cost` / `handoff` / `eval` /
+`reconcile` / `finalize` / `metrics` 七包已于 issue #549 补清；本轮补齐
+HOST-SURFACE §二地面真相节另记的六包（`backend` / `controlplane` / `invocation` /
+`tenant` / `worker` / `coord`，USAGE §3.26–§3.31）与本表点名的 `deadline`
+（USAGE §3.32）。按现登记口径（README/USAGE 代码块的 kernel import 去重），
+goagent-runtime 真用的 15 个 kernel import 在 USAGE 全部有接入节 / import——
+**教学面欠账清单归零**；新包新增宿主面时按同一条纪律随包补节。
 
 **待合并观察（不转分类）**：internal/* 五件结构同构（登记面解析 + 纯判据 + cmd），
 但归并会耦合五个门禁的演进节奏（改一个门禁的形状连坐四个）——本轮判「维持演进 +
