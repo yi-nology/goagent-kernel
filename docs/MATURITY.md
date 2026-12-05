@@ -65,7 +65,7 @@ updated: 2026-12-06
 | worktree | 维持演进 | — | — | — | 冲突判据刚落，挂载/隔离的宿主侧语义未补全 |
 | metrics | 维持演进 | — | — | — | 五类运营量口径刚立（名称/维度随看板增补）；零 Go 消费方但 USAGE 有埋点教学——最接近待废弃者，复盘时重点看 |
 | cost | 维持演进 | — | — | — | 刚立包（11-13），事件种类与维度是开放键未收口；有 tenant 生产消费方 |
-| tenant | 维持演进 | — | runtime 真实 import | 弱（声明源故障上抛 1 条，无 TestFault） | 存储键/领取条件仍在扩面（11-16 改过键面），故障证据薄 |
+| tenant | 维持演进 | — | runtime 真实 import | TestFaultNegativeQuotaLimitNeverGrantsHeadroom（坏声明 fail-closed）+ 声明源故障上抛用例 | 存储键/领取条件仍在扩面（11-16 改过键面）；故障路径已有负配额与声明源两类注入 |
 | controlplane | 维持演进 | — | runtime 真实 import | TestFaultCreateReceiptLostRetryNoDuplicate + brokenAuditor 故障替身 | 宿主+故障证据俱强（最接近晋级），但 11-22/28 仍在改权威原子接缝与绑定面——接口未定型 |
 | archcheck | 维持演进 | — | — | — | 门禁执行体：规则随 policy 增删（55 条提交），判据面天生开放不晋级 |
 | internal/ledgerstatus | 维持演进 | — | — | — | 内部件（Go 可见性挡外），随台账门禁演进 |
@@ -73,11 +73,11 @@ updated: 2026-12-06
 | internal/routeledger | 维持演进 | — | — | — | 内部件，路线对账门禁专用 |
 | internal/invariantledger | 维持演进 | — | — | — | 内部件，#523 对账门禁专用（11-28 立包） |
 | internal/hostsurface | 维持演进 | — | — | — | 内部件，#524 接入面门禁专用（11-28 立包） |
-| backend | 维持演进 | — | runtime 真实 import | 弱（基础设施故障与作业失败分层 1 条） | 执行后端契约刚立，Docker/K8s 接入形态待真实引擎磨合，故障证据薄 |
+| backend | 维持演进 | — | runtime 真实 import | TestFaultSilentBudgetCannotWinOnWeakestIsolation（沉默预算不得被最弱档选中）+ 基础设施故障与作业失败分层用例 | 执行后端契约刚立，Docker/K8s 接入形态待真实引擎磨合；故障路径已有选路与失败分层两类注入 |
 | handoff | 维持演进 | — | — | — | 四问契约草案刚落，跨进程存储形态未定 |
 | ownership | 维持演进 | — | — | — | 单提交新件（11-17），落库形态与真实多区域接入未验证 |
 | eval | 维持演进 | — | — | — | 录制/重放判项词表开放未收；零消费方，叠在 trajectory 之上非重叠 |
-| coord | 维持演进 | — | runtime 真实 import | 无本包 TestFault（降级窗口单测 + faultmatrix 间接压） | Backend 三原语形状待 Redis/etcd 真实接入反馈；宿主证据强但本包无独立故障套件 |
+| coord | 维持演进 | — | runtime 真实 import | TestFaultMalformedRecordIsRejected + TestFaultConcurrentTxnInfraErrorIsNotLoser（+ 坏实现 CAS 判据 ConcurrentTxnRedOnBrokenBackend） | Backend 三原语形状待 Redis/etcd 真实接入反馈；故障路径已有存储损坏 / infra 错误 / 非原子实现三类注入 |
 | worker | 维持演进 | 窗口内无接口 breaking（近期 30 条为缺陷修复与测试补齐） | runtime 必接 import（HOST-SURFACE 必须接） | 全仓最厚：faultmatrix 14 类 + TestFaultClaimedWorkerDies + TestFaultLeaseExpired | 三维客观证据全仓最齐，但本包 reason 自述「Registry 接口与 Loop 六段边界还要随宿主反馈调整」= 判据面未定型——边界收敛后**首批转晋级候选** |
 | scheduling | 维持演进 | — | — | — | v0.43.0 唯一编译期 breaking 就在此包（QuotaStore 扩三方法），刚 breaking 即晋级不成立 |
 | dispatch | 维持演进 | — | — | — | 三档词表与改派环刻度未定型；与上游 agent/dispatch 是分工非重叠 |
