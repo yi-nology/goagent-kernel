@@ -114,7 +114,7 @@ packages:
   - pkg: egress
     level: Experimental
     since: v0.33.0
-    reason: 三档单调可比已定，但兑现强度（Env/Verify 判据）两端仍空——P0 开着，定 Stable 为时过早。
+    reason: 三档单调可比已定，兑现判据（Env/Verify + SatisfiedVerdict 四档强度 + e2e 三条真请求）已落地；仍定 Experimental 是因为强制件在上游 guardx/egressproxy、宿主部署形态随上游演进，本仓无法单独冻结语义。
   - pkg: gatecheck
     level: Experimental
     since: v0.33.0
