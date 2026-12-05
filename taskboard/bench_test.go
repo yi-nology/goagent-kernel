@@ -86,3 +86,31 @@ func BenchmarkTaskBoardCheckChain(b *testing.B) {
 		}
 	}
 }
+
+// BenchmarkTaskBoardCheckMultiTenant 多租户形态（issue #566）：100 个租户
+// × 100 任务，租户内串成链。环检测的「全局索引 → 局部序」scratch 若按全部
+// 任务开尺寸，成本是 O(T×N)（100 × 10,000 × 4B = 4MB/次）；复用后只按单
+// 租户成员数变化。
+func BenchmarkTaskBoardCheckMultiTenant(b *testing.B) {
+	const tenants, perTenant = 100, 100
+	tasks := make([]taskboard.Task, 0, tenants*perTenant)
+	for ti := range tenants {
+		for i := range perTenant {
+			var deps []taskboard.TaskID
+			if i > 0 {
+				deps = []taskboard.TaskID{taskboard.TaskID(fmt.Sprintf("t-%d", i-1))}
+			}
+			tasks = append(tasks, taskboard.Task{
+				Tenant: fmt.Sprintf("tenant-%03d", ti),
+				ID:     taskboard.TaskID(fmt.Sprintf("t-%d", i)),
+				State:  taskboard.StateOpen,
+				Deps:   deps,
+			})
+		}
+	}
+	for b.Loop() {
+		if problems := taskboard.Check(tasks); len(problems) != 0 {
+			b.Fatalf("夹具应无问题，实得 %d 条", len(problems))
+		}
+	}
+}
