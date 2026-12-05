@@ -16,7 +16,7 @@
 > USAGE §3 开篇 SVG 的「六段机制」是**接入分段轴**（按能力依赖顺序教学）。前者回答
 > 「链的每一步谁提供什么」，后者回答「按什么顺序学」。
 
-updated: 2026-11-28
+updated: 2026-12-06
 
 ## 一、主链六步对照（宿主提供 / kernel 兑现）
 
@@ -45,11 +45,15 @@ updated: 2026-11-28
 - **内部件**：本仓门禁执行体与 `internal/*` 判据包——Go 可见性或本仓 CI 已挡住，
   **宿主不该直接 import**，文档教到即红。
 
-**地面真相（如实登记，2026-11-28 勘察）**：USAGE 教 23 个包的 import，goagent-runtime
-参考实现真用 15 个，交集 12；`backend` / `controlplane` / `invocation` / `tenant` /
-`worker` / `coord` 是**宿主真在用但 USAGE 没有接入节**的六个包（本文先给分类定性，
-USAGE 补节是教学面欠账，不阻塞本清单）；反向「教了但参考实现没用」的 14 个是判定环 /
-门禁面——参考 runtime 是存储编排层，不跑模型侧工具环，属正常差异而非文档说谎。
+**地面真相（如实登记，2026-12-06 复勘）**：按 **README / USAGE 代码块里的 kernel
+import 去重**（`make hostsurfacecheck` 报告行的「N 条文档 import」即此口径，当前 38；
+运行时的 15 个为跨仓人工统计），USAGE 教 38 个包的 import，goagent-runtime 参考实现
+真用 15 个，**交集 15（全覆盖）**；
+`backend` / `controlplane` / `invocation` / `tenant` / `worker` / `coord` 六包曾有
+「宿主真在用但 USAGE 没有接入节」的教学欠账，已于 2026-12-06 补齐（USAGE
+§3.26–§3.31），另补了 MATURITY 点名的 `deadline`（§3.32）。反向「教了但参考实现
+没用」的 23 个是判定环 / 门禁面——参考 runtime 是存储编排层，不跑模型侧工具环，
+属正常差异而非文档说谎。
 
 | pkg | 分类 | 职责 |
 |---|---|---|
@@ -111,8 +115,10 @@ USAGE 补节是教学面欠账，不阻塞本清单）；反向「教了但参�
   ——那是接入策略的演进判断，改分类是人维护登记面的动作（改完门禁照样核覆盖与白名单）。
 - 文档 import 白名单只看 README 与 USAGE 的**代码块 import 声明**（单行与分组两形态）；
   正文提到的包名、`go get` 命令行、CHANGELOG 历史快照都不算「教宿主 import」。
-- 「USAGE 没教但宿主真在用」的六个包（见 §二地面真相）是**教学面欠账**：本清单先给
-  定性，USAGE 补节另计——清单的存在恰恰让这类欠账有了对账的基准。
+- 「USAGE 没教但宿主真在用」的六个包（见 §二地面真相）曾是**教学面欠账**；2026-12-06
+  已补节（USAGE §3.26–§3.31，另补 `deadline` §3.32）——按代码块 import 口径，
+  参考运行时的 15 个 kernel import 与 USAGE 的交集为 **15/15**。本清单仍给分类定性，
+  教学面的正文单源在 USAGE 各节。
 - **两种装配形态（2026-11-28 实跑对账补记，见 docs/HOST-SURFACE-LOOP-20261128.md）**：
   「必须接」指**默认机制面**——embedded 形态（宿主 runner 直驱 taskboard + checkpoint
   计划，reference-runtime 即此形态）六步各自成链，create/intervene 走宿主 store 与
