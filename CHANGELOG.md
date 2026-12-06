@@ -2,6 +2,16 @@
 
 > 本文件由 `matrix-tools/scripts/gen_changelogs.py` 从 git 历史生成，按 tag 切段、取每段内的 conventional commit 渲染。
 
+## [v0.85.0] — 2026-12-06
+
+### 新增(sop)：版本化 SOP 执行契约 + 局部重跑失效一致性（K-01/K-03 #577 #579）
+
+- 新包 sop：Definition/Version/Run/Step+Attempt 四层身份、五类节点公共契约、确定性计划（复用 checkpoint.BuildPlanWithOptions）
+- 条件未选中=确定性跳过；Skipped 与 Done 分开记，下游自动跳过只认跳过前驱
+- K-03：StepRecord 产物引用 + Invalidate 按摘要级联失效（并行分支保留/无记录 fail-closed）、InputDigest + ApprovalBinding + CheckApproval、ExternalSideEffect + CheckRerun 授权/对账边界
+- 登记 api-lifecycle/README/PLANES/HOST-SURFACE/MATURITY/error-semantics/ADR-0013/ADR-0017
+- worker 注册失败 kv 键 agent->agent_id（判定词表同形手抄门禁）
+
 ## [v0.84.0] — 2026-12-06
 
 ### 新增(runner)：执行权转移判据（K-05 / #581）
