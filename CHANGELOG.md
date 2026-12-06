@@ -2,6 +2,49 @@
 
 > 本文件由 `matrix-tools/scripts/gen_changelogs.py` 从 git 历史生成，按 tag 切段、取每段内的 conventional commit 渲染。
 
+## [v0.82.0] — 2026-12-06
+
+### 新增(artifact)：工作区与产物完整性契约（K-04 / #580）
+
+新增 Experimental 包 `artifact`（只给契约与判据，不存内容）：
+
+- `Digest` / `Ref`：不可变引用（ID + 内容摘要），摘要单源 `encoding.Sha256Hex`
+  （与 `sideeffect.HashPayload` 同一实现）；内容不符 `ErrDigestMismatch`、
+  同 ID 旧摘要 `ErrStaleRef`、不同 ID `ErrRefMismatch`
+- `WorkspaceRef` / `WorkspaceRevision`：身份 + 代次 + 摘要；旧代次
+  `ErrStaleRevision`、同代次两摘要 `ErrRevisionConflict`、身份不同
+  `ErrWorkspaceMismatch`
+- `Manifest`：条目 + 规范化总摘要（Path 排序 + 固定字段序，顺序无关）；
+  绝对路径 / `..` / 重复条目 / 空清单拒收
+- `Lineage`：生产者（执行 + 尝试）与输入引用，支持从产物反查来源；
+  `RegisteredEvent` 与 `eventbus.artifact_registered` 字段对齐
+- `artifact/artifacttest`：内容解析器共享契约套件（摘要不符 / 未知引用
+  fail-closed），只判语义、不给存储实现
+- 登记面：architecture-policy / api-lifecycle / README / HOST-SURFACE /
+  MATURITY / PLANES / error-semantics / DELIVERY-SEMANTICS / seam 基线 /
+  Makefile contract；ADR-0014 与索引
+
+### 新增(controlplane)：执行干预指令契约（K-02 / #578）
+
+九类执行干预指令（Pause / Resume / Cancel / Steer / Queue / Takeover /
+Retry / Reopen / RerunFrom）与既有三类破坏性动作**共用一份留痕词表**，
+不新建第二套审计面：
+
+- `Command{ID, Type, Target, ExpectedGeneration, Operator, Basis}`：
+  ID 是幂等键；期望代次承担乐观并发闸；步骤级指令必须带 `StepID`
+- `CommandSupport` 九位能力声明，零值全不支持（fail-closed）；
+  执行体未声明支持 ⇒ `rejected_unsupported`，不允许「尽力而为」
+- `Decide` 固定裁决次序：围栏 → 已取消 → 已终局 → 重复 → 过期 →
+  不支持 → 安全点延后 → 接受；`DecisionOutcome` 8 值判定词表
+- `Command.AuditEntry()` 投影到既有 `AuditEntry`，审计与指令共用同一判据
+- 登记面：`interventionActions` 3 → 12 值、新增 `DecisionOutcome` 判定词表
+  （枚举出口 + 谓词 + family）、api-lifecycle / HOST-SURFACE / USAGE §3.27 /
+  ADR-0015 与索引 / README 计数
+
+执行侧（安全点收敛、恢复点续跑、终态独占、队列感知）仍由宿主接线
+`taskboard` / `checkpoint` / `steer` / `deadline` / `finalize`；
+Runtime 控制面消费见 goagent-runtime #81。
+
 ## [v0.81.1] — 2026-12-06
 
 ### 修复(delegate)：Completeness 与 Lifecycle 正交（超时/取消/失败可 partial）
