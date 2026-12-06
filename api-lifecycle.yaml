@@ -134,7 +134,11 @@ packages:
   - pkg: delegate
     level: Experimental
     since: v0.33.0
-    reason: 异构委托契约三条刚立（2026-11-06），ACP 一类上游的线格式与能力语义仍在动。
+    reason: 异构委托契约三条刚立（2026-11-06），ACP 一类上游的线格式与能力语义仍在动。v0.81.0 加法：执行身份四元组 / 结果三轴 / 续跑声明 / 终态接纳面（issue #575，ADR-0012）；三值回执语义未动。
+  - pkg: delegate/delegatetest
+    level: Experimental
+    since: v0.81.0
+    reason: delegate 执行契约的共享套件（RunSink + RunHarness + 两类 Fake Harness，issue #575）。场景只增不删；契约面定级前不承诺兼容。
   - pkg: worktree
     level: Experimental
     since: v0.33.0

@@ -119,6 +119,13 @@
 |---|---|---|
 | `ErrUnsupported` | 被选中的执行方不提供所需能力 | 换执行方（最小能力原则选出的这一个接不了） |
 | `ErrNoRunner` | 没有任何 offer 能满足请求 | 放弃或扩 offer 集合；重试无意义 |
+| `ErrStaleAttempt` | 提交身份不是当前 Attempt（已被接管，或令牌不匹配） | 停手：这次提交不得落终态、不得施加副作用；用当前身份重新提交或放弃 |
+| `ErrResumeUnsupported` | 执行体声明不支持续跑，调用方仍要求续跑 | 不要改成「重跑一遍」（会重复施加副作用）；要么换支持续跑的执行体，要么新建 ExecutionID |
+| `ErrUncertain` | 结果未知且未对账；未知期间禁止落终态、禁止换代重试 | 先对账（`Sink.Reconcile`）；对账未命中就保持未知，不猜成功也不猜失败 |
+| `ErrSealed` | 终态已封口：第二次终态写或终态后的取消 | 幂等收手：视为首次终态已生效，不要再试一次 |
+| `ErrNotFound` | 该 ExecutionID 没有 Begin 过（或已清理） | 修声明：核对 ExecutionID；对不存在的执行重试无意义 |
+| `ErrNotTerminal` | 结果尚未终局（Pending / Running），不能投影成报告词 | 继续查询 / 等待终态；不要拿中间态当结论 |
+| `ErrNegativeUsage` | 实际用量出现负值（记账缺陷） | 修报数侧；拒收留痕，不得静默归零或反向抹账 |
 
 ### drain
 

@@ -330,8 +330,8 @@ modules:
       非阻塞 hook 不参与裁决但失败必须留痕——它一旦能影响裁决，就只是「慢的阻塞 hook」。
 
   - id: delegate
-    roots: [delegate]
-    requires: ["ext:github.com/oekit/pkg"]
+    roots: [delegate, delegate/delegatetest]
+    requires: ["ext:github.com/oekit/concurrency", "ext:github.com/oekit/pkg"]
     owner: harness
     managed: true
     notes: |
@@ -342,6 +342,14 @@ modules:
       「没做到」与「本来就没要求」）；② **最小能力原则**选执行方（多个都能接时取能力
       最少者；按顺序取第一个会让一次无关的配置重排换掉执行方）；③ 回执状态**三值**
       （把「被拒绝执行」混进「执行失败」会让委托方去修一个不存在的 bug）。
+
+      2026-12-06 新增执行契约面（issue #575 / ADR-0012）：身份四元组
+      （ExecutionID / AttemptID / SessionID / ExternalSessionID，Attempt 与围栏
+      同源铸造）、结果三轴（Lifecycle / Completeness / Certainty）与七值报告词
+      投影、续跑声明（不支持也必须显式 unsupported）、终态接纳面 Sink（陈旧 /
+      封口 / 未知态三条同一次原子判定）。共享契约套件在 `delegate/delegatetest`
+      （RunSink + RunHarness + 两类 Fake Harness），与 sidetest / boardtest 同
+      纪律：只给判据，不给能上生产的实现。
 
   - id: worktree
     roots: [worktree]
@@ -2507,7 +2515,7 @@ thresholds:
   # 耦合提醒（删包时必须同做）：modules 段与 scan_roots 段必须**同步**——
   # 只摘一边，policy 自校验当天即红（「登记在 modules 段却不在 thresholds.scan_roots
   # 段」/「thresholds.scan_roots 项 %q 不存在或无法读取」）。
-  scan_roots: [protocol, statemachine, eventbus, ptc, watchdog, delta, drain, reconcile, contract, checkpoint, commitgate, tooldisclose, guardset, sideeffect, sidetest, retryplan, egress, preset, taskboard, taskboard/boardtest, invocation, invocation/invocationtest, skilldisclose, hookengine, delegate, worktree, gatecheck, trajectory, archcheck, internal/ledgerstatus, internal/acceptancepath, internal/routeledger, internal/invariantledger, internal/hostsurface, cmd, backend, handoff, ownership, eval, coord, worker, scheduling, cost, tenant, controlplane, metrics, finalize, steer, dispatch, deadline, raceprobe]
+  scan_roots: [protocol, statemachine, eventbus, ptc, watchdog, delta, drain, reconcile, contract, checkpoint, commitgate, tooldisclose, guardset, sideeffect, sidetest, retryplan, egress, preset, taskboard, taskboard/boardtest, invocation, invocation/invocationtest, skilldisclose, hookengine, delegate, delegate/delegatetest, worktree, gatecheck, trajectory, archcheck, internal/ledgerstatus, internal/acceptancepath, internal/routeledger, internal/invariantledger, internal/hostsurface, cmd, backend, handoff, ownership, eval, coord, worker, scheduling, cost, tenant, controlplane, metrics, finalize, steer, dispatch, deadline, raceprobe]
   enforce: true
   # enforce=true 时超阈值即非零退出。切换条件（两条均已满足，2026-10-18 切换）：
   #   1) 现存超限项清零或显式登记为债；

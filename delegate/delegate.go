@@ -21,6 +21,14 @@
 //  3. **回来算不算完成**：回执的状态是**三值**（completed / failed / refused），
 //     且失败必须带原因。把「被拒绝执行」混进「执行失败」会让委托方
 //     去修一个不存在的 bug。
+//
+// # 异步执行的结果契约（v0.81.0，ADR-0012）
+//
+// 同步回执回答「执行方有没有尝试」；异步执行还要回答「交出去的是哪一次、
+// 回来的是不是完整、未知时向谁对账」。故本包另给一层**加法**：身份四元组
+// （ExecutionID / AttemptID / SessionID / ExternalSessionID）、结果三轴
+// （Lifecycle / Completeness / Certainty）与终态接纳面 Sink。三值回执语义
+// 不变——回执是同步调用的答复，Result 是可恢复执行的读面，两层并存。
 package delegate
 
 import (

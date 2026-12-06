@@ -13,7 +13,7 @@
 
 ## 怎么读这份文档
 
-**按需跳读，不必全接。** 本文覆盖 38 个 kernel import 包（README/USAGE 代码块
+**按需跳读，不必全接。** 本文覆盖 40 个 kernel import 包（README/USAGE 代码块
 import 去重；`make hostsurfacecheck` 的报告行同口径），分 10 组彼此独立的能力，
 典型接入顺序如下：
 
@@ -35,7 +35,7 @@ import 去重；`make hostsurfacecheck` 的报告行同口径），分 10 组彼
 > **接入面的全量分类与六步对照见 [HOST-SURFACE.md](HOST-SURFACE.md)**：上面 10 组是
 > **接入分段轴**（按能力依赖顺序教学），HOST-SURFACE 的六步（创建 → 领取 → 执行 → 提交 →
 > 恢复 → 介入）是**运行步骤轴**（链的每一步谁提供什么）——两个「六」不是一回事。
-> 全量 50 包三分类（必须接 / 可选 / 内部件）由 `make hostsurfacecheck` 机器判定：
+> 全量 51 包三分类（必须接 / 可选 / 内部件）由 `make hostsurfacecheck` 机器判定：
 > 本文与 README 代码块里的 import 只许落在「必须接 / 可选」。
 最后一节 [§6 坑速查表](#6-坑速查表) 是全文浓缩，接线完成后拿它自查一遍。
 
@@ -43,17 +43,17 @@ import 去重；`make hostsurfacecheck` 的报告行同口径），分 10 组彼
 >
 > | 口径 | 数字 | 是什么 |
 > |---|---|---|
-> | 本文覆盖 | **38** 个 kernel import 包 | README/USAGE 代码块 import 去重（`make hostsurfacecheck` 的报告行同口径；另含上游包接入节，不计入此数）|
+> | 本文覆盖 | **40** 个 kernel import 包 | README/USAGE 代码块 import 去重（`make hostsurfacecheck` 的报告行同口径；另含上游包接入节，不计入此数）|
 > | 仓里有什么 | **43** 个包 | README 包表口径（机器校验，`make docsync` 判）|
 > | policy 登记 | **49** 个 module id | `architecture-policy.yaml` 的 `modules` 段（机器校验，`make docsync` 判）|
-> | 生命周期登记 | **50** 个包 | `api-lifecycle.yaml` 的 `packages` 段（机器校验，`make apilifecheck` 判）|
+> | 生命周期登记 | **51** 个包 | `api-lifecycle.yaml` 的 `packages` 段（机器校验，`make apilifecheck` 判）|
 > 后三个数是**仓库事实**（机器判，漂了即红）；第一个数是**文档取舍的投影**——
-> import 条数由 `hostsurfacecheck` 报（当前 38），但「该不该讲某个包」仍是文档
+> import 条数由 `hostsurfacecheck` 报（当前 40），但「该不该讲某个包」仍是文档
 > 取舍，机器判不了。
 >
 > **包数口径（机器校验，`make docsync` 判）**：本仓共 **43** 个包（README 包表口径）；
-> `architecture-policy.yaml` 的 `modules` 段登记 **49** 个 module id（49 数的是 `modules` 段的 `- id:` 条目；这些 id 覆盖的 root 目录共 **51** 个——`taskboard`
-> 有两个 root（含子包 `taskboard/boardtest`），`invocation` 也有两个（`invocation/invocationtest`）。**两个数不是同一种量**：49 数 module id，51 数
+> `architecture-policy.yaml` 的 `modules` 段登记 **49** 个 module id（49 数的是 `modules` 段的 `- id:` 条目；这些 id 覆盖的 root 目录共 **52** 个——`taskboard`
+> 有两个 root（含子包 `taskboard/boardtest`），`invocation` 也有两个（`invocation/invocationtest`），`delegate` 也有两个（`delegate/delegatetest`）。**两个数不是同一种量**：49 数 module id，52 数
 > root 目录）。
 >
 > 三个数不一样是对的：本文没讲的那些包里，有门禁工具（`archcheck`）、
@@ -3902,6 +3902,88 @@ case deadline.OutcomeNone:
   续跑语义在 steer。
 - **vs `watchdog`**：watchdog 监视不变量（超时 / 无进展的观察），不做时限强制；
   deadline 是墙钟轴。
+
+### 3.33 外部执行体委派：`delegate` + `delegate/delegatetest`
+
+#### 是什么与何时用
+
+要把一次执行交给异构外部执行体（Coding Harness 一类），并且需要回答三个问题：
+**交出去的是哪一次**（身份四元组）、**回来的是不是完整**（生命周期 / 完整性 /
+可知性三轴）、**结果未知时向谁对账**（`Sink.Reconcile`）。传输与线格式归上游；
+内核只给这三件事的契约与判据。
+
+#### 最小接入片段
+
+```go
+import (
+	"github.com/yi-nology/goagent-kernel/delegate"
+	"github.com/yi-nology/goagent-kernel/delegate/delegatetest"
+)
+
+// ① 能力声明：Resume 必须显式（不支持也写 Unsupported，空值不合法）。
+caps := delegate.Capabilities{
+	StructuredOutput: true,
+	Cancellation:     true,
+	Resume:           delegate.ResumeUnsupported,
+	UsageReporting:   false, // 不回报用量合法；结果里不得补零
+}
+if err := caps.Validate(); err != nil {
+	return err
+}
+
+// ② 续跑门：宿主在执行体声明 Unsupported 时不得用「重跑」冒充「续跑」。
+if err := delegate.CheckResume(caps.Resume); errors.Is(err, delegate.ErrResumeUnsupported) {
+	// 换支持续跑的执行体，或新建 ExecutionID（重跑 = 重复副作用）。
+}
+
+// ③ 结果：三轴各自声明，报告层只做投影。
+res := delegate.Result{
+	Lifecycle:    delegate.LifecycleCompleted,
+	Completeness: delegate.CompletenessPartial,
+	Certainty:    delegate.CertaintyKnown,
+	Summary:      "完成了请求范围的一半",
+	Missing:      []string{"未覆盖的字段 / 产物 / 范围"},
+}
+report, err := res.Project() // PARTIAL；Unknown 优先，未知结果永远投影不成 COMPLETED
+
+// ④ 终态接纳：宿主实现 delegate.Sink（用 taskboard / commitgate / sideeffect
+// 在存储侧做一次原子判定），把「陈旧 / 封口 / 未知」三条交给它。
+// 自己的测试里先接套件：
+delegatetest.RunSink(t, func(t *testing.T) delegate.Sink {
+	return delegatetest.NewFakeSink()
+})
+delegatetest.RunHarness(t, func(t *testing.T) delegatetest.Harness {
+	return delegatetest.NewNonResumableHarness(delegatetest.Script{
+		Outcomes: []delegate.Result{res},
+	})
+})
+```
+
+#### 判据红线
+
+- **身份四元组不许压成一个**：`ExecutionID` 跨 Attempt 稳定，`AttemptID` 与围栏
+  令牌**同源铸造**；结果提交必须带 `(ExecutionID, AttemptID, Token)` 三元组。
+- **`Completed` 不等于完整成功**：完整性看 `Completeness`，可知性看 `Certainty`。
+  `Partial` 必须带缺失面；`Uncertain` 优先投影成 `UNCERTAIN`，不得判成完成。
+- **`Rejected` / `Unsupported` / `Failed` 三种可辨**：拒绝是「判定不该做」，能力缺失
+  是「没执行」，失败是「尝试了没成」——三种处置完全不同，禁止合并。
+- **未知态只走对账**：`Certainty=Uncertain` 时不得落终态、不得换代重试；对账命中
+  落一次终态，未命中保持未知，不猜。
+- **取消与完成竞争恰好一个终态**：输家拿到 `ErrSealed` / `ErrStaleAttempt`，
+  不是笼统失败。
+- **不承诺外部执行体 exactly-once**：本契约的上界是「终态恰好一次 + 副作用至多
+  一次」，事件仍是 at-least-once（见 `docs/DELIVERY-SEMANTICS.md`）。
+
+#### 相邻包分工
+
+- **vs `handoff`**：handoff 管跨进程**交接单**（负责人改写、回执寻址）；delegate
+  管执行**结果**的身份与完整性。两者都要求令牌/代次同源，但管的对象不同。
+- **vs `taskboard`**：taskboard 铸造租约与 `Fence`；delegate 的 `AttemptID` 直接
+  取同一枚代次（宿主转换 `delegate.AttemptID(fence)`），不另开计数器。
+- **vs `sideeffect`**：未知结果的**可否重试**判据在 sideeffect；delegate 只规定
+  「未知态必须进对账」并把结果送进 `Sink.Reconcile`。
+- **vs `delegatetest`**：套件只给判据与 Fake，不给能上生产的存储实现——跨进程
+  原子性由宿主实现保证（与 `sidetest` 的分工同一条纪律）。
 
 ## 4. 门禁与提交前检查
 

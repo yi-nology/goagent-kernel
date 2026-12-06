@@ -46,8 +46,8 @@ updated: 2026-12-06
   **宿主不该直接 import**，文档教到即红。
 
 **地面真相（如实登记，2026-12-06 复勘）**：按 **README / USAGE 代码块里的 kernel
-import 去重**（`make hostsurfacecheck` 报告行的「N 条文档 import」即此口径，当前 38；
-运行时的 15 个为跨仓人工统计），USAGE 教 38 个包的 import，goagent-runtime 参考实现
+import 去重**（`make hostsurfacecheck` 报告行的「N 条文档 import」即此口径，当前 40；
+运行时的 15 个为跨仓人工统计），USAGE 教 40 个包的 import，goagent-runtime 参考实现
 真用 15 个，**交集 15（全覆盖）**；
 `backend` / `controlplane` / `invocation` / `tenant` / `worker` / `coord` 六包曾有
 「宿主真在用但 USAGE 没有接入节」的教学欠账，已于 2026-12-06 补齐（USAGE
@@ -84,7 +84,8 @@ import 去重**（`make hostsurfacecheck` 报告行的「N 条文档 import」�
 | preset | 可选 | 预设装配（档位 / 策略包的打包面） |
 | skilldisclose | 可选 | 技能披露面（skill 对模型的可见性） |
 | hookengine | 可选 | 钩子裁决引擎（宿主回调的编排序次） |
-| delegate | 可选 | 改派委托骨架（跨域兜底的执行步） |
+| delegate | 可选 | 委托契约：能力 / 回执 / 执行结果三面（身份四元组、三轴结果、续跑声明、终态接纳） |
+| delegate/delegatetest | 可选 | delegate 的共享契约套件（RunSink + RunHarness + 两类 Fake Harness，宿主实现接进来跑） |
 | worktree | 可选 | 工作区隔离原语 |
 | metrics | 可选 | 指标登记与对齐（防重复注册） |
 | cost | 可选 | 成本计量判据（任务级归账） |

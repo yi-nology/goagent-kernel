@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "declarations": 90,
-  "callsites": 470,
+  "declarations": 94,
+  "callsites": 543,
   "fully_written": 5,
   "seams": [
     {
@@ -192,6 +192,26 @@
       "id": "deadline.Store",
       "kind": "interface",
       "callsites": 2
+    },
+    {
+      "id": "delegate.Sink",
+      "kind": "interface",
+      "callsites": 53
+    },
+    {
+      "id": "delegate/delegatetest.Harness",
+      "kind": "interface",
+      "callsites": 18
+    },
+    {
+      "id": "delegate/delegatetest.HarnessFactory",
+      "kind": "func",
+      "callsites": 1
+    },
+    {
+      "id": "delegate/delegatetest.SinkFactory",
+      "kind": "func",
+      "callsites": 1
     },
     {
       "id": "dispatch.AttemptFunc",
