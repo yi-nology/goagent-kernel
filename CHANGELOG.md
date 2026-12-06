@@ -2,6 +2,42 @@
 
 > 本文件由 `matrix-tools/scripts/gen_changelogs.py` 从 git 历史生成，按 tag 切段、取每段内的 conventional commit 渲染。
 
+## [v0.86.0] — 2026-12-07
+
+### 新增(runner/runnertest)：执行体选择器共享契约套件（K-05 / #581）
+
+补 K-05 的共享套件与判定链证据：
+- runner/runnertest：宿主调度侧接入即验收的共享契约套件——四类拒绝
+  原因 / 亲和命中 / 无候选可判 / 同一输入选择确定；只判语义、不提供实现，
+  每格新 harness，Install/Select 缺失即硬失败
+- 套件自测用一个基于 runner.Select 的测试替身跑通全部场景
+- runner 验收用例：
+  - TestHeartbeatRecoveryChain：心跳未知→对账→裁决→直接转移，
+    并经 ownership 两阶段换代后旧代提交 ErrStaleEpoch
+  - TestQuotaSnapshotDrivesMatch：scheduling.QuotaStore 余额耗尽 ⇒
+    配额不足拒绝；归还后恢复可匹配
+- 登记/文档：architecture-policy（runner roots 扩子包）、api-lifecycle、
+  HOST-SURFACE、MATURITY、PLANES、USAGE、ADR-0016、README 包表与工程底座
+验证：make check 全绿（EXIT 0，含 race / 交叉构建 / hygiene / 逐包覆盖率）；
+runner 与 runnertest -race 通过；golangci-lint 0 issues。
+Refs #581
+
+- 测试(runner)：执行权转移栅栏联调证据（K-05 / #581）
+
+补 K-05「执行权转移后旧执行体提交被栅栏拒绝（并发用例）」的联调证据：
+- PlanTransfer 判 transfer_direct + RequiresFence 后，走 ownership 两阶段
+  转移（BeginTransfer / ConfirmTransfer），确认换代后旧代 Commit 被
+  ErrStaleEpoch 拒绝、新代 Commit 放行
+- 并发用例（32 路旧/新代交替提交）：旧代全部按陈旧拒绝、新代全部放行，
+  栅栏判定不随时序漂移
+- 测试面 import ownership 是刻意：生产代码不 import（三平面 C→R 禁止），
+  联调证据放测试，不把恢复面拉进控制面依赖图
+- README 测试文件数 445 → 446
+验证：make check 全绿（EXIT 0，含 race / 交叉构建 / hygiene / 逐包覆盖率）；
+runner -race 通过。
+Refs #581
+
+
 ## [v0.85.0] — 2026-12-06
 
 ### 新增(sop)：版本化 SOP 执行契约 + 局部重跑失效一致性（K-01/K-03 #577 #579）
