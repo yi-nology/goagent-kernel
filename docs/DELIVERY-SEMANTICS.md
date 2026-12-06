@@ -30,7 +30,7 @@ updated: 2026-11-28
 
 ## 二、逐能力面语义表
 
-交付行 **8 行**（≥6 达标）+ 非交付行 12 行（Stable 契约面零遗漏——判据面本身不移动
+交付行 **8 行**（≥6 达标）+ 非交付行 13 行（Stable 契约面零遗漏——判据面本身不移动
 任何交付，如实标「不适用」而不是硬安一个档位）。包列覆盖全部 18 个 Stable 包。
 
 | 能力面 | 包 | 承诺档位 | 判定机制 | 现有判据 |
@@ -43,6 +43,7 @@ updated: 2026-11-28
 | 配额扣减与回收 | scheduling、tenant | at-most-once（整单占用不部分占用、超释放显式拒；凭租约全额归账不虚增） | `QuotaStore.Reserve/Release` 存储侧原子扣减 | `scheduling.TestMemQuotaStoreNoOversell`<br>`scheduling.TestMemQuotaStoreReleaseByLease`<br>`scheduling.TestQuotaReclaimAfterWorkerLost` |
 | 委派执行结果接纳 | delegate、delegate/delegatetest | at-most-once（终态写恰好一次；取消与完成竞争唯一赢家；陈旧 Attempt 提交零写入；未知态不落终态） | `Sink` 的 Begin/Accept/Cancel/Reconcile 在一次原子操作里判三件事；宿主用 commitgate / sideeffect 装配 | `delegate/delegatetest.TestFakeSinkContract`<br>`delegate/delegatetest.TestScenarioMatrix` |
 | 外部执行用量 | delegate | 不适用（非交付面） | 未回报用量时 `UsageReporting=false`（不补零、不写假金额），配额凭租约回收 | `delegate/delegatetest.TestScenarioMatrix` |
+| 产物完整性契约 | artifact | 不适用（非交付面） | Digest/Ref/Revision/Manifest 是引用与判据面，不移动字节；存储由 runtime Artifact Store 负责 | `artifact.TestCheckContent`<br>`artifact.TestNewManifest` |
 | 重试路径裁决 | retryplan | idempotent-execution（幂等失败直连重试；非幂等必须走幂等键重放；无键不许猜着重试） | 三档路径（PathReplayed / PathNone / 原样重发） | `retryplan.TestIdempotentFailureRetriesDirectly`<br>`retryplan.TestNonIdempotentFailureNeedsReplay` |
 | 编排运行契约 | contract | 不适用（非交付面） | 接口框架本身——交付语义由各面实现兑现，本包不移动任何交付 | — |
 | 状态迁移判定 | statemachine | 不适用（非交付面） | 合法迁移表是纯函数判定面，不移动交付 | — |

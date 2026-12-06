@@ -17,6 +17,7 @@
 | ADR-0010 | [对话域上抛与org归属](ADR-0010-对话域上抛与org归属.md) | 概念域分派第三轮：对话域七包（roundguard/budget/spill/offload/pending/sessionref/memorypipe）判据主语不是编排，全部上抛；kernel/runtime 归 oagentkit org。 | 已采纳 |
 | ADR-0011 | [Kernel不等于Framework五项边界](ADR-0011-Kernel不等于Framework五项边界.md) | 评审 §3.3-5：专家角色/Prompt/工具实现/领域判断/模型调用五项归宿主，内核只收可判定的状态与操作；补 prompt 模板与模型 client 两条门禁。 | 已采纳 |
 | ADR-0012 | [外部Harness委派执行契约](ADR-0012-外部Harness委派执行契约.md) | 外部 Harness 的执行不进内核，但身份、完整性与对账三问必须由内核给判据——身份与围栏同源、生命周期与完整性分轴、未知态只走对账。 | 已采纳 |
+| ADR-0014 | [工作区与产物完整性契约](ADR-0014-工作区与产物完整性契约.md) | 审批/重跑绑定的必须是「哪一版内容」——引用带摘要、修订带代次、清单有总摘要、血缘有生产者与输入；内核只给判据，不存一个字节。 | 已采纳 |
 
 ## 写法约定
 
