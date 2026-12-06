@@ -54,6 +54,10 @@ packages:
     level: Stable
     since: v0.33.0
     reason: 编排续跑契约（进度快照 + 跨进程 CAS）。「续跑而非重放」三条不变量已定型；零值 = 旧口径逐字不变是明文承诺。
+  - pkg: sop
+    level: Experimental
+    since: v0.83.0
+    reason: 版本化 SOP 执行契约（K-01 / #577 + K-03 / #579）——四层身份、五类节点、确定性计划、条件/失败判据，以及产物摘要驱动的失效传播、审批版本绑定与重跑授权边界；不实现引擎与存储，接缝形状会随 runtime 真实消费调整。
   - pkg: artifact
     level: Experimental
     since: v0.82.0

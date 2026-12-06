@@ -283,6 +283,23 @@
 |---|---|---|
 | `errSinkBoom`（包内） | 栅栏契约套件 `write_error_no_partial_write` 场景注入的写入体故障——断言「写入体报错 ⇒ 预占与部分写一起回滚」 | 套件内部判据用：断言错误经 `WriteFenced` 原样透出且零落地；宿主无需处置 |
 
+### sop
+
+| 哨兵 | 触发条件 | 调用方处置 |
+|---|---|---|
+| `ErrVersionMismatch` | 运行状态绑定的 Definition/Version/Digest 与传入版本不一致（换图或同名版本内容变了） | 用运行绑定的**原版本**重判；升级图不得作用到在跑实例，确需新图就新开 Run |
+| `ErrStaleAttempt` | 结果所属 Attempt 不是该步骤的当前 Attempt（迟到/旧尝试） | 丢弃该结果，不落完成集；以当前 Attempt 的结果为准（副作用仍由 `sideeffect` 闸兜底） |
+| `ErrAttemptNotMonotonic` | 新 AttemptID 没有严格大于已记录值 | 修铸造：AttemptID 由宿主存储按围栏口径铸造（taskboard.Fence / handoff.Epoch），调用方不得自增/补号 |
+| `ErrStepDone` | 步骤已完成仍提交结果 / 未重开就再次尝试 | 先 `RunState.Reopen`（或 `checkpoint.BuildPlanWithOptions` 的 Reopen）再换代尝试；重复结果直接丢弃 |
+| `ErrUnknownStep` | 步骤 ID 不在版本内 | 修声明或版本：步骤必须存在于该 Version；不得按未知步骤静默放行 |
+| `ErrConditionUnresolved` | 执行前没有给出某个 `When` 步骤的条件判定 | 由宿主解析条件引用后补判定；不得默认选中 |
+| `ErrUnexpectedCondition` | 给没有 `When` 的步骤提供了条件判定 | 修宿主解析器：判定只能落在声明了 `When` 的步骤上 |
+| `ErrPlanBlocked` | 对 kernel 判为阻断的计划应用条件 | 先处理阻断原因（终态闸 / 词表外状态 / 副作用冲突），再重算计划 |
+| `ErrMissingInput` | 失效判定/输入摘要计算时 current 集里缺少某前驱的产物引用 | 补全 current（按步骤 ID 提供当前产物引用）；补不全就按失效处理，不猜 |
+| `ErrApprovalStale` | 审批绑定的 Attempt 不是 Gate 当前 Attempt，或 Gate 已完成 | 重新走当前 Attempt 的审批；旧审批不得放行新一次挂起 |
+| `ErrApprovalInputChanged` | 审批绑定的输入摘要与当前输入集不一致 | 重新审批；旧审批只对被审批的那版输入有效 |
+| `ErrRerunUnauthorized` | 带外部副作用的步骤重跑没有授权或对账 | 先显式授权，或按幂等键/外部会话对账确认旧副作用状态后再重跑 |
+
 ### statemachine
 
 | 哨兵 | 触发条件 | 调用方处置 |

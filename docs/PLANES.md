@@ -59,6 +59,7 @@ updated: 2026-11-28
 | `delegate` | C | 改派委托骨架（跨域兜底的判定与执行步） |
 | `delegate/delegatetest` | X | delegate 共享契约测试套件（Executor + 终态接纳 Sink） |
 | `runner` | C | 执行体能力声明与确定性匹配（决定谁来做：能力 / 隔离 / 配额 / 亲和四类可判原因） |
+| `sop` | E | 版本化 SOP 契约：版本绑定 / 步骤尝试归属 / 确定性计划（不实现引擎） |
 | `artifact` | X | 工作区与产物完整性契约（引用 / 摘要 / 修订 / 血缘） |
 | `artifact/artifacttest` | X | artifact 内容解析器共享套件 |
 | `worktree` | E | 工作区隔离原语 |

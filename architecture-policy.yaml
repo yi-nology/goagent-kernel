@@ -114,6 +114,16 @@ modules:
   # 为什么单独成包而不是并进 worktree/backend：worktree 管「路径声明与可写区
   # 冲突」，backend.Mount 管「挂载声明」，它们都不携带内容版本；审批/重跑要绑
   # 定的是「哪一版内容」，这个引用面不属于任何一方的判据。
+  - id: sop
+    roots: [sop]
+    requires: [artifact, checkpoint, contract, "ext:github.com/oekit/pkg"]
+    owner: harness
+    managed: true
+    notes: |
+      版本化 SOP 执行契约（K-01，issue #577）：定义/版本/运行/步骤尝试四层身份 +
+      五类节点公共契约 + 确定性计划（引用式输入输出、条件引用、失败策略）。
+      不实现执行引擎与存储；依赖闭包、终态闸与重开/重跑级联全部复用 checkpoint，
+      条件/失败传播只做纯函数判据。
   - id: artifact
     roots: [artifact, artifact/artifacttest]
     requires: ["ext:github.com/oekit/pkg"]
@@ -2245,6 +2255,21 @@ word_tables:
     # （StatusCreated = contract.StatusCreated），取值解析必须能跨包追——
     # 这正是本段执行体的难点，也是「派生不出取值」必须报红的原因：
     # 派生不出若被当成「没有手抄」，门禁就是静默空转。
+    - pkg: sop
+      backing: nodeKindAll
+      enum: AllNodeKinds
+      predicate: NodeKind.Valid
+      desc: SOP 节点类别词表（5 值）
+    - pkg: sop
+      backing: failurePolicyAll
+      enum: AllFailurePolicies
+      predicate: FailurePolicy.Valid
+      desc: SOP 失败策略词表（4 值）
+    - pkg: sop
+      backing: failureActionAll
+      enum: AllFailureActions
+      predicate: FailureAction.Valid
+      desc: SOP 失败处置动作词表（4 值）
     - pkg: statemachine
       backing: stepStatusAll
       enum: AllStepStatuses
@@ -2440,6 +2465,17 @@ word_tables:
     - a: {pkg: contract, enum: AllStatuses}
       b: {pkg: protocol, enum: AllDecisions}
       relation: distinct
+    # SOP 失败策略与裁决动作同词形、同一概念（动作是策略的执行形态）。
+    - a: {pkg: sop, enum: AllFailurePolicies}
+      b: {pkg: sop, enum: AllFailureActions}
+      relation: same
+    # SOP 节点失败重试 ≠ 控制面 Retry 指令：前者是节点策略，后者是人工干预指令。
+    - a: {pkg: sop, enum: AllFailurePolicies}
+      b: {pkg: controlplane, enum: AllInterventionActions}
+      relation: distinct
+    - a: {pkg: sop, enum: AllFailureActions}
+      b: {pkg: controlplane, enum: AllInterventionActions}
+      relation: distinct
       anchors:
         a: [{all: true}]
         b: [{all: true}]
@@ -2573,7 +2609,7 @@ thresholds:
   # 耦合提醒（删包时必须同做）：modules 段与 scan_roots 段必须**同步**——
   # 只摘一边，policy 自校验当天即红（「登记在 modules 段却不在 thresholds.scan_roots
   # 段」/「thresholds.scan_roots 项 %q 不存在或无法读取」）。
-  scan_roots: [protocol, statemachine, eventbus, ptc, watchdog, delta, drain, reconcile, contract, checkpoint, artifact, artifact/artifacttest, commitgate, tooldisclose, guardset, sideeffect, sidetest, retryplan, egress, preset, taskboard, taskboard/boardtest, invocation, invocation/invocationtest, skilldisclose, hookengine, delegate, runner, worktree, gatecheck, trajectory, archcheck, internal/ledgerstatus, internal/acceptancepath, internal/routeledger, internal/invariantledger, internal/hostsurface, cmd, backend, handoff, ownership, eval, coord, worker, scheduling, cost, tenant, controlplane, metrics, finalize, steer, dispatch, deadline, raceprobe]
+  scan_roots: [protocol, statemachine, eventbus, ptc, watchdog, delta, drain, reconcile, contract, checkpoint, sop, artifact, artifact/artifacttest, commitgate, tooldisclose, guardset, sideeffect, sidetest, retryplan, egress, preset, taskboard, taskboard/boardtest, invocation, invocation/invocationtest, skilldisclose, hookengine, delegate, runner, worktree, gatecheck, trajectory, archcheck, internal/ledgerstatus, internal/acceptancepath, internal/routeledger, internal/invariantledger, internal/hostsurface, cmd, backend, handoff, ownership, eval, coord, worker, scheduling, cost, tenant, controlplane, metrics, finalize, steer, dispatch, deadline, raceprobe]
   enforce: true
   # enforce=true 时超阈值即非零退出。切换条件（两条均已满足，2026-10-18 切换）：
   #   1) 现存超限项清零或显式登记为债；

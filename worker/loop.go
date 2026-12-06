@@ -216,7 +216,7 @@ type Loop struct {
 func (l *Loop) Run(ctx context.Context) error {
 	reg, err := l.registry.Register(ctx, Spec{ID: string(l.cfg.Agent), TTL: l.cfg.TTL})
 	if err != nil {
-		return errors.Wrap(err, "worker: 注册失败（没有身份就别开工）", "agent", string(l.cfg.Agent))
+		return errors.Wrap(err, "worker: 注册失败（没有身份就别开工）", "agent_id", string(l.cfg.Agent))
 	}
 
 	// claimCtx 是领取环的闸：身份丢失时心跳协程拉它停领取（外层 ctx 不动
