@@ -2316,7 +2316,15 @@ word_tables:
       enum: AllInterventionActions
       predicate: IsKnownInterventionAction
       family: Action
-      desc: 介入动作词表（3 值：force_release/adjudicate/terminate）
+      desc: 介入动作词表（12 值：force_release/adjudicate/terminate + pause/resume/cancel/steer/queue/takeover/retry/reopen/rerun_from）
+    # 执行干预指令的裁决结果词表（issue #578）：八值，决定宿主下一步找谁
+    # （刷新令牌 / 重读视图 / 换执行体 / 重新开单），因此是判定词表。
+    - pkg: controlplane
+      backing: decisionOutcomes
+      enum: AllDecisionOutcomes
+      predicate: DecisionOutcome.Valid
+      family: Decision
+      desc: 执行干预指令裁决结果（8 值：accepted / deferred_at_safe_point / rejected_*）
   # relations：**同形取值的两张表之间的关系**声明（中心清单）。
   #
   # 为什么需要它：同一个拼写可能是**多张判定词表**的取值，而它们的**含义**

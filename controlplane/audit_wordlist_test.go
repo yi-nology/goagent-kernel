@@ -26,10 +26,15 @@ import (
 // TestInterventionActionVocabularySingleSource 导出词表就是 MemAuditor 的接受集。
 func TestInterventionActionVocabularySingleSource(t *testing.T) {
 	all := AllInterventionActions()
-	if len(all) != 3 {
-		t.Fatalf("介入动作词表应恰好 3 个（force_release / adjudicate / terminate），实得 %v", all)
+	if len(all) != 12 {
+		t.Fatalf("介入动作词表应恰好 12 个（3 类破坏性 + 9 类执行干预），实得 %v", all)
 	}
-	for _, want := range []Action{ActionForceRelease, ActionAdjudicate, ActionTerminate} {
+	wantActions := []Action{
+		ActionForceRelease, ActionAdjudicate, ActionTerminate,
+		ActionPause, ActionResume, ActionCancel, ActionSteer, ActionQueue,
+		ActionTakeover, ActionRetry, ActionReopen, ActionRerunFrom,
+	}
+	for _, want := range wantActions {
 		if !IsKnownInterventionAction(want) {
 			t.Errorf("介入动作 %q 不在导出词表内", want)
 		}
@@ -46,20 +51,35 @@ func TestInterventionActionVocabularySingleSource(t *testing.T) {
 }
 
 // TestKnownInterventionActionMatchesAuditor 导出判定入口与参考实现的接受集
-// 必须逐字一致：4 个导出常量 + 词表外取值逐个过 Append。
+// 必须逐字一致：12 个导出常量 + 词表外取值逐个过 Append。
 func TestKnownInterventionActionMatchesAuditor(t *testing.T) {
 	ctx := context.Background()
+	known := map[Action]bool{
+		ActionForceRelease: true, ActionAdjudicate: true, ActionTerminate: true,
+		ActionPause: true, ActionResume: true, ActionCancel: true,
+		ActionSteer: true, ActionQueue: true, ActionTakeover: true,
+		ActionRetry: true, ActionReopen: true, ActionRerunFrom: true,
+	}
 	cases := []Action{
 		ActionQuery,
 		ActionForceRelease,
 		ActionAdjudicate,
 		ActionTerminate,
+		ActionPause,
+		ActionResume,
+		ActionCancel,
+		ActionSteer,
+		ActionQueue,
+		ActionTakeover,
+		ActionRetry,
+		ActionReopen,
+		ActionRerunFrom,
 		"bogus_action",
 		"force-release",
 		"",
 	}
 	for _, action := range cases {
-		want := action == ActionForceRelease || action == ActionAdjudicate || action == ActionTerminate
+		want := known[action]
 		if got := IsKnownInterventionAction(action); got != want {
 			t.Errorf("IsKnownInterventionAction(%q)=%v，want %v", action, got, want)
 		}

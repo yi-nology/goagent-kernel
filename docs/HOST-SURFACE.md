@@ -65,7 +65,7 @@ import 去重**（`make hostsurfacecheck` 报告行的「N 条文档 import」�
 | taskboard | 必须接 | 任务板：认领 / 令牌 / 租约的存储中立契约 |
 | worker | 必须接 | 驱动循环：领取→执行→提交编排、租约续期与接管 |
 | backend | 必须接 | 执行后端注册与出进程执行（容器后端接线面） |
-| controlplane | 必须接 | 控制面：创建落账、暂停取消、介入裁决与权威同账 |
+| controlplane | 必须接 | 控制面：创建落账、暂停取消、介入裁决与权威同账；九类执行干预指令契约（Command / CommandSupport / TargetState / Decide，与介入动作共用留痕词表） |
 | sideeffect | 必须接 | 副作用至多一次：幂等键 + 租约 + 栅栏，一份状态的三个投影 |
 | checkpoint | 必须接 | 续跑契约：进度快照 + 跨进程 CAS，BuildPlan 纯函数判定 |
 | commitgate | 必须接 | 环节终态独占提交闸（凭令牌放闸，令牌由存储铸造） |
