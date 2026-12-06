@@ -70,7 +70,7 @@
 | 轴 | 取值 | 规则 |
 |---|---|---|
 | **Lifecycle** | `pending` / `running` / `completed` / `failed` / `timeout` / `cancelled` / `rejected` / `unsupported` | 终局态互斥；`rejected` = 执行方判定不该做（对应 `StatusRefused`），`unsupported` = 能力缺失（未执行），**两者不得合并** |
-| **Completeness** | `full` / `partial` | 只有 `completed` 有意义；`partial` **必带**缺失面（哪些字段/文件/检查未完成） |
+| **Completeness** | `full` / `partial` | 与 Lifecycle **正交**（2026-12-06 runtime 反馈修订）：`completed / timeout / cancelled / failed` 只要有产出都可以 `partial`；`rejected / unsupported` 是未执行、必须 `full`；`pending / running` 尚未终局不得 `partial`。`partial` **必带**缺失面（哪些字段/文件/检查未完成） |
 | **Certainty** | `known` / `uncertain` | 与 Lifecycle **正交**：本地尝试可以已失败，而外部效果仍然未知 |
 
 映射（报告层可投影为七值，但投影不是词表本体）：
@@ -86,6 +86,10 @@
 | UNCERTAIN | 任意 Lifecycle + `uncertain`——**只表示可知性，不表示完成度** |
 
 **禁止**：把 `partial` 当 `completed + full`；把 `uncertain` 当 `failed`（那会触发一次可能重复的副作用）；把 `rejected` 当 `failed`（会让委托方去修不存在的缺陷）；把 `unsupported` 当 `rejected`（修法完全不同：补能力声明 vs 改需求）。
+
+**报告投影的边界（2026-12-06 修订）**：`TIMEOUT / CANCELLED / FAILED` 不因 `partial` 被改写成 `PARTIAL`——完整性是正交轴，报告层应同时携带「生命周期词 + 完整性/缺失面」。把超时改写成 PARTIAL 会丢掉「为什么结束」；把 partial 说成完整成功则是失真。
+
+> **修订触发（runtime 反馈）**：外部 Harness 被超时终止，但 stdout 已产出部分结构化结果。旧规则只能落 `timeout + full + reason`，报告会丢掉「哪些面没跑完」；强行落 `partial` 会被 `Result.Validate` 拒绝。故把 Completeness 改为与 Lifecycle 正交，硬判据「`partial` 不得判完整成功」保持不变。
 
 ### 4. 未知态：只走 `sideeffect` + `reconcile`
 
@@ -148,7 +152,7 @@
 | # | 场景 | 期望 |
 |---|---|---|
 | 5 | 部分完成 | `completed + partial`，`Missing` 非空；报告不得判完整成功 |
-| 6 | 超时 | `timeout`；跨续跑轮总时限不重置（`deadline`） |
+| 6 | 超时 | `timeout`；超时前已有部分产出时报 `partial` + 缺失面；跨续跑轮总时限不重置（`deadline`） |
 | 7 | 取消 vs 完成竞争 | 恰好一个终态（`commitgate`），另一方 `ErrLeaseLost` / 已封口 |
 | 8 | 不可恢复 Harness 被要求续跑 | `ErrResumeUnsupported`；**禁止**新开 Attempt 冒充续跑 |
 | 9 | 重复事件 | 订阅游标吸收，状态不二次迁移 |

@@ -130,10 +130,50 @@ func TestResultValidate(t *testing.T) {
 			ok: false,
 		},
 		{
-			name: "非 completed 报 partial",
+			name: "失败但有部分产出（partial 与 lifecycle 正交）",
 			result: Result{
 				Lifecycle: LifecycleFailed, Completeness: CompletenessPartial, Certainty: CertaintyKnown,
-				Missing: []string{"x"}, Reason: "boom",
+				Missing: []string{"未完成的检查"}, Reason: "boom",
+			},
+			ok: true,
+		},
+		{
+			name: "超时但有部分产出",
+			result: Result{
+				Lifecycle: LifecycleTimeout, Completeness: CompletenessPartial, Certainty: CertaintyKnown,
+				Missing: []string{"未跑完的范围"}, Reason: "会话墙钟到点",
+			},
+			ok: true,
+		},
+		{
+			name: "取消但有部分产出",
+			result: Result{
+				Lifecycle: LifecycleCancelled, Completeness: CompletenessPartial, Certainty: CertaintyKnown,
+				Missing: []string{"未跑完的范围"},
+			},
+			ok: true,
+		},
+		{
+			name: "拒绝不得报 partial（未执行）",
+			result: Result{
+				Lifecycle: LifecycleRejected, Completeness: CompletenessPartial, Certainty: CertaintyKnown,
+				Missing: []string{"x"}, Reason: "超出授权",
+			},
+			ok: false,
+		},
+		{
+			name: "不支持不得报 partial（未执行）",
+			result: Result{
+				Lifecycle: LifecycleUnsupported, Completeness: CompletenessPartial, Certainty: CertaintyKnown,
+				Missing: []string{"x"}, Reason: "缺能力",
+			},
+			ok: false,
+		},
+		{
+			name: "执行中不得报 partial（尚未终局）",
+			result: Result{
+				Lifecycle: LifecycleRunning, Completeness: CompletenessPartial, Certainty: CertaintyKnown,
+				Missing: []string{"x"},
 			},
 			ok: false,
 		},
