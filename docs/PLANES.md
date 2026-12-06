@@ -29,7 +29,7 @@ updated: 2026-11-28
 
 ## 二、包→平面映射与跨面规则
 
-**映射表**（53 包全量，覆盖 api-lifecycle 登记面；平面 = C/E/R/X，复合值如 `C+R`
+**映射表**（54 包全量，覆盖 api-lifecycle 登记面；平面 = C/E/R/X，复合值如 `C+R`
 主平面取首字参与规则——本轮无复合）：
 
 | pkg | 平面 | 职责 |
@@ -58,6 +58,7 @@ updated: 2026-11-28
 | `hookengine` | C | 钩子判定面：匹配 / allow-deny 裁决 / 顺序收口 |
 | `delegate` | C | 改派委托骨架（跨域兜底的判定与执行步） |
 | `delegate/delegatetest` | X | delegate 共享契约测试套件（Executor + 终态接纳 Sink） |
+| `runner` | C | 执行体能力声明与确定性匹配（决定谁来做：能力 / 隔离 / 配额 / 亲和四类可判原因） |
 | `artifact` | X | 工作区与产物完整性契约（引用 / 摘要 / 修订 / 血缘） |
 | `artifact/artifacttest` | X | artifact 内容解析器共享套件 |
 | `worktree` | E | 工作区隔离原语 |

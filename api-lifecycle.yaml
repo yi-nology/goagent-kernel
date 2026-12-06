@@ -94,6 +94,10 @@ packages:
     level: Stable
     since: v0.33.0
     reason: 三档重试路径组合判据已定型；上游 toolfail/sideeffect 均 Stable，耦合面受控。
+  - pkg: runner
+    level: Experimental
+    since: v0.83.0
+    reason: 执行体能力声明与确定性匹配（K-05）——拒绝原因词表与选择序列仍随远程执行形态 additive 演进；执行权转移复用 ownership，不另造租约。
   - pkg: tooldisclose
     level: Stable
     since: v0.33.0

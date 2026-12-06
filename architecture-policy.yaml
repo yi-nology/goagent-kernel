@@ -365,6 +365,18 @@ modules:
       最少者；按顺序取第一个会让一次无关的配置重排换掉执行方）；③ 回执状态**三值**
       （把「被拒绝执行」混进「执行失败」会让委托方去修一个不存在的 bug）。
 
+  - id: runner
+    roots: [runner]
+    requires: [artifact, backend, controlplane, delegate, "ext:github.com/oekit/pkg"] # 执行体能力声明复用委托能力/隔离档/指令支持面/工作区身份四面
+    owner: harness
+    managed: true
+    notes: |
+      执行体能力声明与确定性匹配（K-05 / issue #581）：Descriptor 一份声明
+      （能力 + 隔离档 + 资源容量 + 网络区域 + 工作区亲和 + 控制指令支持面），
+      Match 纯函数给四种可判拒绝原因（缺能力 / 隔离不足 / 配额不足 / 亲和冲突），
+      Select 的选择序列确定（最弱够用隔离 → 资源余量 → ID 字典序）。
+      不建调度中心/队列；执行权转移仍归 ownership 的两阶段转移与 Fence。
+
   - id: worktree
     roots: [worktree]
     requires: ["ext:github.com/oekit/pkg"]
@@ -2325,6 +2337,12 @@ word_tables:
       predicate: DecisionOutcome.Valid
       family: Decision
       desc: 执行干预指令裁决结果（8 值：accepted / deferred_at_safe_point / rejected_*）
+    - pkg: runner
+      backing: mismatchKinds
+      enum: AllMismatchKinds
+      predicate: MismatchKind.Valid
+      family: Mismatch
+      desc: 执行体匹配不匹配原因（4 值：missing_capability / isolation_insufficient / quota_insufficient / affinity_conflict）
   # relations：**同形取值的两张表之间的关系**声明（中心清单）。
   #
   # 为什么需要它：同一个拼写可能是**多张判定词表**的取值，而它们的**含义**
@@ -2537,7 +2555,7 @@ thresholds:
   # 耦合提醒（删包时必须同做）：modules 段与 scan_roots 段必须**同步**——
   # 只摘一边，policy 自校验当天即红（「登记在 modules 段却不在 thresholds.scan_roots
   # 段」/「thresholds.scan_roots 项 %q 不存在或无法读取」）。
-  scan_roots: [protocol, statemachine, eventbus, ptc, watchdog, delta, drain, reconcile, contract, checkpoint, artifact, artifact/artifacttest, commitgate, tooldisclose, guardset, sideeffect, sidetest, retryplan, egress, preset, taskboard, taskboard/boardtest, invocation, invocation/invocationtest, skilldisclose, hookengine, delegate, worktree, gatecheck, trajectory, archcheck, internal/ledgerstatus, internal/acceptancepath, internal/routeledger, internal/invariantledger, internal/hostsurface, cmd, backend, handoff, ownership, eval, coord, worker, scheduling, cost, tenant, controlplane, metrics, finalize, steer, dispatch, deadline, raceprobe]
+  scan_roots: [protocol, statemachine, eventbus, ptc, watchdog, delta, drain, reconcile, contract, checkpoint, artifact, artifact/artifacttest, commitgate, tooldisclose, guardset, sideeffect, sidetest, retryplan, egress, preset, taskboard, taskboard/boardtest, invocation, invocation/invocationtest, skilldisclose, hookengine, delegate, runner, worktree, gatecheck, trajectory, archcheck, internal/ledgerstatus, internal/acceptancepath, internal/routeledger, internal/invariantledger, internal/hostsurface, cmd, backend, handoff, ownership, eval, coord, worker, scheduling, cost, tenant, controlplane, metrics, finalize, steer, dispatch, deadline, raceprobe]
   enforce: true
   # enforce=true 时超阈值即非零退出。切换条件（两条均已满足，2026-10-18 切换）：
   #   1) 现存超限项清零或显式登记为债；

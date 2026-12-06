@@ -46,14 +46,14 @@ import 去重；`make hostsurfacecheck` 的报告行同口径），分 10 组彼
 > | 本文覆盖 | **42** 个 kernel import 包 | README/USAGE 代码块 import 去重（`make hostsurfacecheck` 的报告行同口径；另含上游包接入节，不计入此数）|
 > | 仓里有什么 | **44** 个包 | README 包表口径（机器校验，`make docsync` 判）|
 > | policy 登记 | **50** 个 module id | `architecture-policy.yaml` 的 `modules` 段（机器校验，`make docsync` 判）|
-> | 生命周期登记 | **53** 个包 | `api-lifecycle.yaml` 的 `packages` 段（机器校验，`make apilifecheck` 判）|
+> | 生命周期登记 | **54** 个包 | `api-lifecycle.yaml` 的 `packages` 段（机器校验，`make apilifecheck` 判）|
 > 后三个数是**仓库事实**（机器判，漂了即红）；第一个数是**文档取舍的投影**——
 > import 条数由 `hostsurfacecheck` 报（当前 42），但「该不该讲某个包」仍是文档
 > 取舍，机器判不了。
 >
-> **包数口径（机器校验，`make docsync` 判）**：本仓共 **44** 个包（README 包表口径）；
-> `architecture-policy.yaml` 的 `modules` 段登记 **50** 个 module id（50 数的是 `modules` 段的 `- id:` 条目；这些 id 覆盖的 root 目录共 **54** 个——`taskboard`
-> 有两个 root（含子包 `taskboard/boardtest`），`invocation` 也有两个（`invocation/invocationtest`），`artifact` 也有两个（`artifact/artifacttest`）。**两个数不是同一种量**：50 数 module id，54 数
+> **包数口径（机器校验，`make docsync` 判）**：本仓共 **45** 个包（README 包表口径）；
+> `architecture-policy.yaml` 的 `modules` 段登记 **51** 个 module id（51 数的是 `modules` 段的 `- id:` 条目；这些 id 覆盖的 root 目录共 **55** 个——`taskboard`
+> 有两个 root（含子包 `taskboard/boardtest`），`invocation` 也有两个（`invocation/invocationtest`），`artifact` 也有两个（`artifact/artifacttest`）。**两个数不是同一种量**：51 数 module id，55 数
 > root 目录）。
 >
 > 三个数不一样是对的：本文没讲的那些包里，有门禁工具（`archcheck`）、
@@ -4056,6 +4056,45 @@ artifacttest.Run(t, resolver, artifacttest.Sample{Ref: ref, Content: content})
   `sideeffect.HashPayload` 的同一实现）；artifact 不重复实现哈希。
 - **vs runtime Artifact Store**：存储 SPI 在 runtime；`artifacttest` 判「解析结果
   与摘要相符、未知引用 fail-closed」，不给存储实现。
+
+### 3.35 执行体能力匹配：`runner`
+
+远程执行前要先回答「哪个执行体既接得住、又够隔离、又有配额、还在对的地方」。
+四套既有词表（`delegate.Capability` / `backend.Isolation` / `controlplane.CommandSupport` /
+`artifact.WorkspaceRef`）此前只能由调度方手工拼，拼错一位就排到不能跑的执行体。
+`runner` 把它们收成一份声明与一条纯函数判据。
+
+```go
+import "github.com/yi-nology/goagent-kernel/runner"
+
+desc := runner.Descriptor{
+    ID:           "exec-a",
+    Capabilities: []delegate.Capability{"shell"},
+    Isolation:    backend.IsolationContainer,
+    Regions:      []string{"cn-north"},
+    Workspaces:   []artifact.WorkspaceRef{{ID: "ws-1"}},
+    Commands:     controlplane.FullCommandSupport(),
+    Capacity:     runner.Resources{CPU: 8, MemoryBytes: 16 << 30, Slots: 4},
+}
+req := runner.Requirements{
+    Capabilities: []delegate.Capability{"shell"},
+    MinIsolation: backend.IsolationProcess,
+    Region:       "cn-north",
+    Commands:     []controlplane.CommandType{controlplane.ActionPause},
+    Resources:    runner.Resources{CPU: 2, MemoryBytes: 1 << 30, Slots: 1},
+}
+verdict, err := runner.Match(desc, req, desc.Capacity) // available 用调度侧实时配额快照
+```
+
+- **四种拒绝原因全部可判**：`MismatchMissingCapability`（含不支持的控制指令）/
+  `MismatchIsolationInsufficient` / `MismatchQuotaInsufficient` / `MismatchAffinityConflict`。
+  没有「尽力而为」——原因决定宿主下一步补能力、换区域还是等配额。
+- **`Select` 选择序列确定**：最弱够用隔离 → 资源余量最小 → ID 字典序；
+  与候选列表书写顺序无关。无候选返回 `ErrNoCandidate`，错误里带逐候选原因。
+- **配置错误不是不匹配**：声明/要求/可用量自身非法（空 ID、越界隔离档、
+  词表外指令、负资源、未提供可用量快照）直接返回 error，不吞成一条拒绝原因。
+- **边界**：不建调度中心/队列；执行权转移仍走 `ownership` 的两阶段转移与
+  `Fence`；配额记账仍归 `scheduling.QuotaStore`（本包只接收可用量快照）。
 
 ## 4. 门禁与提交前检查
 
