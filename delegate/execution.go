@@ -170,7 +170,12 @@ func AllLifecycles() []Lifecycle {
 	}
 }
 
-// Completeness 结果完整性。只有 `completed` 才有 `partial`。
+// Completeness 结果完整性。
+//
+// 与 Lifecycle 的关系：**有产出才可能部分完成**。`completed / timeout /
+// cancelled / failed` 都可以报 `partial`（超时/取消/失败前可能已产出部分结果）；
+// `rejected / unsupported` 是「未执行」，必须 `full`；`pending / running`
+// 尚未终局，不得报 `partial`。
 type Completeness string
 
 const (
@@ -208,7 +213,8 @@ func (c Certainty) Valid() bool {
 type Result struct {
 	// Lifecycle 生命周期。
 	Lifecycle Lifecycle
-	// Completeness 完整性（非 completed 时必须 Full）。
+	// Completeness 完整性（completed / timeout / cancelled / failed 可 partial；
+	// rejected / unsupported 是未执行，必须 full）。
 	Completeness Completeness
 	// Certainty 可知性。
 	Certainty Certainty
@@ -229,8 +235,9 @@ type Result struct {
 // 判据（不满足即报错，不静默补全）：
 //
 //   - 三轴都在词表内；
-//   - 只有 completed 才有 partial——非 completed 报 partial 说明双方对
-//     「结束」的理解不一致；
+//   - partial 只允许出现在**实际执行过**的终态（completed / timeout /
+//     cancelled / failed）：超时/取消/失败前可能已产出部分结果；rejected /
+//     unsupported 是未执行，pending / running 尚未终局，都不得报 partial；
 //   - partial 必须给缺失面（没有缺失面的「部分完成」无法使用）；
 //   - full 不得带缺失面（自相矛盾）；
 //   - failed / timeout / rejected / unsupported 必须给原因；
@@ -245,8 +252,13 @@ func (r Result) Validate() error {
 	if !r.Certainty.Valid() {
 		return fmt.Errorf("delegate: 可知性 %q 不在词表内（known / uncertain）", string(r.Certainty))
 	}
-	if r.Lifecycle != LifecycleCompleted && r.Completeness != CompletenessFull {
-		return fmt.Errorf("delegate: 只有 completed 才有 partial，%s 不得报 partial", string(r.Lifecycle))
+	if r.Completeness == CompletenessPartial {
+		switch r.Lifecycle {
+		case LifecycleCompleted, LifecycleTimeout, LifecycleCancelled, LifecycleFailed:
+			// 有产出才可能部分完成。
+		default:
+			return fmt.Errorf("delegate: %s 是未执行或非终态，不得报 partial（有产出才可能部分完成）", string(r.Lifecycle))
+		}
 	}
 	missing := nonEmpty(r.Missing)
 	if r.Completeness == CompletenessPartial && len(missing) == 0 {

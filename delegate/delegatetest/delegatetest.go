@@ -67,7 +67,8 @@ const (
 	ScenarioUnsupported Scenario = "unsupported"
 	// ScenarioPartial 部分完成：结果 completed/partial/known，缺失面非空。
 	ScenarioPartial Scenario = "partial"
-	// ScenarioTimeout 超时：结果 timeout/full/known，原因必填。
+	// ScenarioTimeout 超时且有部分产出：结果 timeout/partial/known，
+	// 缺失面与原因必填。
 	ScenarioTimeout Scenario = "timeout"
 	// ScenarioNoUsage 正常完成但外部未回报用量：UsageReporting=false。
 	ScenarioNoUsage Scenario = "no_usage"
@@ -288,7 +289,8 @@ func checkPartialCompletion(fx Fixture) error {
 	return nil
 }
 
-// checkTimeoutResult 超时必须落在 timeout 生命周期，且带原因。
+// checkTimeoutResult 超时必须落在 timeout 生命周期，且带原因；
+// 超时前已产出部分结果时必须能表达 partial + 缺失面。
 func checkTimeoutResult(fx Fixture) error {
 	if err := validateFixture(fx); err != nil {
 		return err
@@ -305,6 +307,10 @@ func checkTimeoutResult(fx Fixture) error {
 	}
 	if result.Certainty != delegate.CertaintyKnown {
 		return fmt.Errorf("超时的可知性是 %q，期望 known（超时是本地已判定的结论）", string(result.Certainty))
+	}
+	if result.Completeness != delegate.CompletenessPartial || !hasNonEmpty(result.Missing) {
+		return fmt.Errorf("超时前已产出部分结果时必须报 partial + 缺失面，实得 %s / %v",
+			string(result.Completeness), result.Missing)
 	}
 	if !fx.Ran() {
 		return errors.New("超时场景执行体没有被驱动")

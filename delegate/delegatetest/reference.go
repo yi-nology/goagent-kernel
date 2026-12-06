@@ -92,8 +92,9 @@ func (r *Reference) Start(_ context.Context, _ delegate.ExecutionRef, req delega
 		return delegate.Receipt{Status: delegate.StatusFailed, Failure: reason},
 			delegate.Result{
 				Lifecycle:    delegate.LifecycleTimeout,
-				Completeness: delegate.CompletenessFull,
+				Completeness: delegate.CompletenessPartial,
 				Certainty:    delegate.CertaintyKnown,
+				Missing:      []string{"超时前未跑完的范围"},
 				Reason:       reason,
 			}, nil
 	case ScenarioNoUsage:

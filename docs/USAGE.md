@@ -3941,6 +3941,9 @@ delegatetest.RunSink(t, func(t *testing.T) delegate.Sink {
   **同源铸造**；结果提交必须带 `(Execution, Attempt, Token)`。
 - **`completed` 不等于完整成功**：完整性看 `Completeness`，可知性看 `Certainty`；
   `partial` 必须带缺失面，`uncertain` 必须带原因，且不得当成功或失败。
+  `completed / timeout / cancelled / failed` 都可以 `partial`（有产出才可能部分完成）；
+  `rejected / unsupported` 未执行，必须 `full`——报告层同时携带生命周期词与缺失面，
+  不把超时改写成 PARTIAL。
 - **`rejected` / `unsupported` / `failed` 三种可辨**：拒绝是「判定不该做」，能力缺失
   是「没执行」，失败是「尝试了没成」——三种处置完全不同，禁止合并。
 - **未知态只走对账**：未知期间 `Accept` 与换代 `Begin` 都返回 `ErrUncertain`；
