@@ -3551,6 +3551,26 @@ _ = &http.Server{Handler: controlplane.NewHandler(plane, myAuthorizer)}
 - **HTTP 面三层防线**：Authorization 头（禁 Cookie 会话）、`application/json`
   Content-Type 闸（415 挡跨站简单请求）、宿主 Authorizer 注入判定过的租户上下文。
 
+#### 执行干预指令（v0.82.0 / #578）
+
+`Command` 把 Pause / Resume / Cancel / Steer / Queue / Takeover / Retry /
+Reopen / RerunFrom 收成一条**有身份、有期望代次、有操作者与依据**的指令：
+
+- `Command.Validate`：`ID` / 目标 `RunID` / `Operator` / `Basis` /
+  `ExpectedGeneration` 必填；Retry / Reopen / RerunFrom 必须带 `StepID`；
+- `Decide(TargetState, CommandSupport, Command)`：围栏失效 / 已取消 / 已终局 /
+  重复投递 / 期望代次过期 / 执行体能力不支持各自返回**可判**结论；
+  Pause 不在安全点返回 `deferred_at_safe_point`（已接受、等下一个已提交快照
+  的步骤边界）；次序是判据的一部分（先状态、后幂等、后并发、再能力、最后安全点）；
+- 九类指令与 `force_release` / `adjudicate` / `terminate` **共用同一份留痕
+  词表**：`Command.AuditEntry()` 直接进 `Auditor`，不再走旁路；
+- 执行体用 `CommandSupport` 声明支持面；零值 = 全不支持（fail-closed），
+  不支持时 `Decide` 返回 `rejected_unsupported`（换执行体或显式降级）。
+
+本包只给**契约与裁决**：不新建第二套状态机/队列，执行仍由宿主接
+`taskboard`（令牌/代次）、`checkpoint`（安全点/恢复点）、`steer`（队列感知）、
+`deadline`/`finalize`（收尾路由）。
+
 #### 相邻包分工
 
 - **vs `taskboard`**：taskboard 是运行时任务板契约（认领 / 租约 / 令牌）；

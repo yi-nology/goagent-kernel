@@ -27,6 +27,30 @@ const (
 	ActionAdjudicate Action = "adjudicate"
 	// ActionTerminate 终止运行。
 	ActionTerminate Action = "terminate"
+
+	// 2026-12-06（issue #578）：执行干预指令进入**同一份**留痕词表。
+	//
+	// 此前只认三类破坏性动作，Pause/Resume/Cancel/Steer/Queue/Takeover/
+	// Retry/Reopen/RerunFrom 只能走旁路，留痕口径漂移；现在它们与三类动作
+	// 共用 AuditEntry / MemAuditor / interventionActions，新增动作只改词表一处。
+	// ActionPause 请求暂停，在安全点收敛。
+	ActionPause Action = "pause"
+	// ActionResume 从有效恢复点继续。
+	ActionResume Action = "resume"
+	// ActionCancel 取消并封闭后续提交。
+	ActionCancel Action = "cancel"
+	// ActionSteer 运行中注入新指令（执行体能力协商）。
+	ActionSteer Action = "steer"
+	// ActionQueue 追加排队消息（与运行中 Run 解耦）。
+	ActionQueue Action = "queue"
+	// ActionTakeover 转移执行控制权（令牌 + 代次）。
+	ActionTakeover Action = "takeover"
+	// ActionRetry 重试指定失败环节（新 Attempt）。
+	ActionRetry Action = "retry"
+	// ActionReopen 显式重开已结束环节。
+	ActionReopen Action = "reopen"
+	// ActionRerunFrom 从指定节点重新执行（依赖闭包级联）。
+	ActionRerunFrom Action = "rerun_from"
 )
 
 // AuditEntry 一条人工介入留痕：谁、什么时候、做了什么、对谁、依据什么、结果如何。
@@ -141,10 +165,18 @@ func (a *MemAuditor) Entries(_ context.Context, target string) ([]AuditEntry, er
 // interventionActions 介入动作词表（唯一来源；查询动作 ActionQuery 不经留痕，
 // 不在本表）。
 //
+// 2026-12-06（#578）起三类破坏性动作与九类执行干预指令共用本表：Pause /
+// Resume / Cancel / Steer / Queue / Takeover / Retry / Reopen / RerunFrom
+// 与 force_release / adjudicate / terminate 一样进入同一审计面，不再各造旁路。
+//
 // 私有切片 + 导出只读入口：宿主拿到的是副本，改不动内核判定面；新增介入动作
 // 只改这一处，AllInterventionActions / IsKnownInterventionAction / MemAuditor
 // 三处自动跟随。
-var interventionActions = []Action{ActionForceRelease, ActionAdjudicate, ActionTerminate}
+var interventionActions = []Action{
+	ActionForceRelease, ActionAdjudicate, ActionTerminate,
+	ActionPause, ActionResume, ActionCancel, ActionSteer, ActionQueue,
+	ActionTakeover, ActionRetry, ActionReopen, ActionRerunFrom,
+}
 
 // AllInterventionActions 返回全部介入动作（排序后的副本）。
 //
