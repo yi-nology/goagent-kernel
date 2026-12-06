@@ -36,6 +36,29 @@ import (
 // Capability 能力标识（宿主自定词表：本包只做集合包含判定）。
 type Capability string
 
+// MissingCapabilities 返回 needs 中不被 provides 覆盖的能力（按 needs 顺序；
+// 同一能力重复出现只报一次）。
+//
+// 这是**能力子集判据的唯一实现**：Offer.Accept（委托路由）与执行体能力匹配
+// 都读它。两处各写一份 map 判定必然漂移——漂移的形态是「一边认、一边不认」，
+// 而调用方拿不到任何信号。
+func MissingCapabilities(provides, needs []Capability) []Capability {
+	have := make(map[Capability]bool, len(provides))
+	for _, c := range provides {
+		have[c] = true
+	}
+	seen := make(map[Capability]bool, len(needs))
+	var missing []Capability
+	for _, need := range needs {
+		if have[need] || seen[need] {
+			continue
+		}
+		seen[need] = true
+		missing = append(missing, need)
+	}
+	return missing
+}
+
 // ErrUnsupported 对方不提供所需能力。
 var ErrUnsupported = errors.New("delegate: 对方不提供所需能力")
 
@@ -78,17 +101,7 @@ func (o Offer) Accept(r Request) error {
 	if o.MaxGoalBytes > 0 && len(r.Goal) > o.MaxGoalBytes {
 		return fmt.Errorf("delegate: 目标 %d 字节超过 %s 的上限 %d", len(r.Goal), o.Name, o.MaxGoalBytes)
 	}
-	have := make(map[Capability]bool, len(o.Provides))
-	for _, c := range o.Provides {
-		have[c] = true
-	}
-	var missing []Capability
-	for _, need := range r.Needs {
-		if !have[need] {
-			missing = append(missing, need)
-		}
-	}
-	if len(missing) > 0 {
+	if missing := MissingCapabilities(o.Provides, r.Needs); len(missing) > 0 {
 		return errors.Wrap(ErrUnsupported, "delegate: 执行方 "+o.Name+" 不提供能力 "+joinCaps(missing))
 	}
 	return nil
