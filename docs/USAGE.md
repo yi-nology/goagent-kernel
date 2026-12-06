@@ -13,7 +13,7 @@
 
 ## 怎么读这份文档
 
-**按需跳读，不必全接。** 本文覆盖 40 个 kernel import 包（README/USAGE 代码块
+**按需跳读，不必全接。** 本文覆盖 42 个 kernel import 包（README/USAGE 代码块
 import 去重；`make hostsurfacecheck` 的报告行同口径），分 10 组彼此独立的能力，
 典型接入顺序如下：
 
@@ -35,7 +35,7 @@ import 去重；`make hostsurfacecheck` 的报告行同口径），分 10 组彼
 > **接入面的全量分类与六步对照见 [HOST-SURFACE.md](HOST-SURFACE.md)**：上面 10 组是
 > **接入分段轴**（按能力依赖顺序教学），HOST-SURFACE 的六步（创建 → 领取 → 执行 → 提交 →
 > 恢复 → 介入）是**运行步骤轴**（链的每一步谁提供什么）——两个「六」不是一回事。
-> 全量 51 包三分类（必须接 / 可选 / 内部件）由 `make hostsurfacecheck` 机器判定：
+> 全量 53 包三分类（必须接 / 可选 / 内部件）由 `make hostsurfacecheck` 机器判定：
 > 本文与 README 代码块里的 import 只许落在「必须接 / 可选」。
 最后一节 [§6 坑速查表](#6-坑速查表) 是全文浓缩，接线完成后拿它自查一遍。
 
@@ -43,17 +43,17 @@ import 去重；`make hostsurfacecheck` 的报告行同口径），分 10 组彼
 >
 > | 口径 | 数字 | 是什么 |
 > |---|---|---|
-> | 本文覆盖 | **40** 个 kernel import 包 | README/USAGE 代码块 import 去重（`make hostsurfacecheck` 的报告行同口径；另含上游包接入节，不计入此数）|
-> | 仓里有什么 | **43** 个包 | README 包表口径（机器校验，`make docsync` 判）|
-> | policy 登记 | **49** 个 module id | `architecture-policy.yaml` 的 `modules` 段（机器校验，`make docsync` 判）|
-> | 生命周期登记 | **51** 个包 | `api-lifecycle.yaml` 的 `packages` 段（机器校验，`make apilifecheck` 判）|
+> | 本文覆盖 | **42** 个 kernel import 包 | README/USAGE 代码块 import 去重（`make hostsurfacecheck` 的报告行同口径；另含上游包接入节，不计入此数）|
+> | 仓里有什么 | **44** 个包 | README 包表口径（机器校验，`make docsync` 判）|
+> | policy 登记 | **50** 个 module id | `architecture-policy.yaml` 的 `modules` 段（机器校验，`make docsync` 判）|
+> | 生命周期登记 | **53** 个包 | `api-lifecycle.yaml` 的 `packages` 段（机器校验，`make apilifecheck` 判）|
 > 后三个数是**仓库事实**（机器判，漂了即红）；第一个数是**文档取舍的投影**——
-> import 条数由 `hostsurfacecheck` 报（当前 40），但「该不该讲某个包」仍是文档
+> import 条数由 `hostsurfacecheck` 报（当前 42），但「该不该讲某个包」仍是文档
 > 取舍，机器判不了。
 >
-> **包数口径（机器校验，`make docsync` 判）**：本仓共 **43** 个包（README 包表口径）；
-> `architecture-policy.yaml` 的 `modules` 段登记 **49** 个 module id（49 数的是 `modules` 段的 `- id:` 条目；这些 id 覆盖的 root 目录共 **51** 个——`taskboard`
-> 有两个 root（含子包 `taskboard/boardtest`），`invocation` 也有两个（`invocation/invocationtest`）。**两个数不是同一种量**：49 数 module id，51 数
+> **包数口径（机器校验，`make docsync` 判）**：本仓共 **44** 个包（README 包表口径）；
+> `architecture-policy.yaml` 的 `modules` 段登记 **50** 个 module id（50 数的是 `modules` 段的 `- id:` 条目；这些 id 覆盖的 root 目录共 **54** 个——`taskboard`
+> 有两个 root（含子包 `taskboard/boardtest`），`invocation` 也有两个（`invocation/invocationtest`），`artifact` 也有两个（`artifact/artifacttest`）。**两个数不是同一种量**：50 数 module id，54 数
 > root 目录）。
 >
 > 三个数不一样是对的：本文没讲的那些包里，有门禁工具（`archcheck`）、
@@ -3963,6 +3963,79 @@ delegatetest.RunSink(t, func(t *testing.T) delegate.Sink {
   「未知态必须进对账」并把结果送进 `Sink.Reconcile`。
 - **vs `delegatetest`**：套件只给判据与 Fake，不给能上生产的存储实现——跨进程
   原子性由宿主实现保证（与 `sidetest` 的分工同一条纪律）。
+
+### 3.34 工作区与产物完整性：`artifact` + `artifact/artifacttest`
+
+#### 是什么与何时用
+
+审批、重跑、报告引用要绑定「**哪一版内容**」，而不是 `report.md` 这种路径：
+路径被覆盖后，审批记录与内容就失去对应关系。`artifact` 给不可变引用
+（`Ref` = ID + 摘要）、工作区修订（`WorkspaceRevision`）、产物清单
+（`Manifest`）与血缘（`Lineage`）；**内容存储不归内核**——本地/对象存储由
+runtime 的 Artifact Store 负责，本包只给引用与拒收判据。
+
+#### 最小接入片段
+
+```go
+import (
+	"github.com/yi-nology/goagent-kernel/artifact"
+	"github.com/yi-nology/goagent-kernel/artifact/artifacttest"
+)
+
+ref := artifact.NewRef("artifact-1", content)
+if err := artifact.CheckContent(ref, content); err != nil {
+	// ErrDigestMismatch：内容与引用不符，拒收（不得当成审批过的内容）
+}
+
+m, err := artifact.NewManifest([]artifact.Entry{{
+	Path: "report.md", Digest: ref.Digest, Size: int64(len(content)), MIME: "text/markdown",
+}})
+if err != nil {
+	// ErrEmptyManifest / 非法路径 / 重复条目
+}
+
+rev := artifact.WorkspaceRevision{
+	Workspace: artifact.WorkspaceRef{ID: "ws-1", Scope: "run", Owner: "host"},
+	Seq:       3,
+	Digest:    artifact.NewDigest(snapshot),
+}
+if err := artifact.CheckRevision(current, rev); err != nil {
+	// ErrStaleRevision（旧代次）/ ErrRevisionConflict（同代次两个摘要）/ ErrWorkspaceMismatch
+}
+
+lineage := artifact.Lineage{
+	Artifact: ref,
+	Producer: artifact.Producer{ExecutionID: "e-1", AttemptID: 2},
+	Inputs:   []artifact.Ref{input},
+}
+
+// 自己的内容解析器（runtime Artifact Store）接共享套件：
+artifacttest.Run(t, resolver, artifacttest.Sample{Ref: ref, Content: content})
+```
+
+#### 判据红线
+
+- **引用不绑路径**：审批/重跑/报告一律用 `artifact.Ref`；路径不是身份。
+- **摘要不符即拒**：`CheckContent` / `Manifest.Validate` 返回 `ErrDigestMismatch`，
+  不得静默使用被覆盖/损坏的内容。
+- **旧修订拒收**：`CheckRevision` 对旧 `Seq` 返回 `ErrStaleRevision`；同代次
+  不同摘要返回 `ErrRevisionConflict`（不可判定谁是真）。
+- **清单身份顺序无关**：`Manifest` 总摘要按 Path 排序后计算，同一组条目无论
+  写入顺序都得到同一摘要。
+- **血缘可反查**：`Lineage` 记录生产者（执行 + 尝试）与输入引用；重复输入拒收。
+- **内核不存内容**：不碰文件系统/对象存储、不定义业务 `kind`；存储 SPI 在 runtime。
+
+#### 相邻包分工
+
+- **vs `worktree`**：worktree 管路径声明与可写区冲突；artifact 管内容版本/摘要。
+- **vs `backend.Mount`**：Mount 管挂载声明（`Source`/`Target`/`ReadOnly`）；
+  artifact 管「挂的是哪一版内容」。
+- **vs `eventbus`**：`artifact_registered` 事件字段形状由 `artifact.RegisteredEvent`
+  给出（`digest` 是加法扩展，旧消费方忽略未知字段即可）。
+- **vs `sideeffect`**：摘要实现同源（`oekit/pkg/encoding.Sha256Hex`，即
+  `sideeffect.HashPayload` 的同一实现）；artifact 不重复实现哈希。
+- **vs runtime Artifact Store**：存储 SPI 在 runtime；`artifacttest` 判「解析结果
+  与摘要相符、未知引用 fail-closed」，不给存储实现。
 
 ## 4. 门禁与提交前检查
 

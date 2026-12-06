@@ -1,9 +1,14 @@
 {
   "schema": 1,
-  "declarations": 94,
-  "callsites": 540,
+  "declarations": 95,
+  "callsites": 544,
   "fully_written": 5,
   "seams": [
+    {
+      "id": "artifact/artifacttest.Resolver",
+      "kind": "interface",
+      "callsites": 2
+    },
     {
       "id": "backend.Backend",
       "kind": "interface",
@@ -196,7 +201,7 @@
     {
       "id": "delegate.Executor",
       "kind": "interface",
-      "callsites": 9
+      "callsites": 10
     },
     {
       "id": "delegate.Sink",
@@ -206,7 +211,7 @@
     {
       "id": "delegate/delegatetest.Factory",
       "kind": "func",
-      "callsites": 7
+      "callsites": 8
     },
     {
       "id": "delegate/delegatetest.SinkFactory",

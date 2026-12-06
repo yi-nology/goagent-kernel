@@ -107,6 +107,28 @@ modules:
       而不是留给宿主在崩溃那一刻临场决定（临场决定必然选最坏）。
       领域字段走开放键，与 contract 同口径。
 
+  # 2026-12-06 新增（issue #580 / K-04）：工作区与产物的**完整性契约**。
+  # 只给身份/摘要/修订/清单/血缘与拒收判据；内容存储归宿主（runtime 的 Artifact
+  # Store），本仓不碰文件系统/对象存储，也不定义业务 kind。
+  #
+  # 为什么单独成包而不是并进 worktree/backend：worktree 管「路径声明与可写区
+  # 冲突」，backend.Mount 管「挂载声明」，它们都不携带内容版本；审批/重跑要绑
+  # 定的是「哪一版内容」，这个引用面不属于任何一方的判据。
+  - id: artifact
+    roots: [artifact, artifact/artifacttest]
+    requires: ["ext:github.com/oekit/pkg"]
+    owner: harness
+    managed: true
+    notes: |
+      Digest/Ref（不可变引用，内容摘要不匹配即 ErrDigestMismatch）、
+      WorkspaceRef/WorkspaceRevision（旧代次 ErrStaleRevision、同代次冲突
+      ErrRevisionConflict）、Manifest（条目 + 规范化总摘要，顺序无关）、
+      Lineage（生产者 + 输入引用，重复输入拒收）、RegisteredEvent
+      （artifact_registered 字段形状，digest 为加法扩展）。
+      生产者身份与 delegate.ExecutionID/AttemptID 同形但不 import delegate
+      （避免产物契约反向依赖委托契约；K-01 落地后由其统一铸造）。
+      共享解析器套件在 artifact/artifacttest：摘要不符/未知引用 fail-closed。
+
   - id: tooldisclose
     roots: [tooldisclose]
     requires: ["ext:github.com/oagentkit/guardx", "ext:github.com/oagentkit/toolname", "ext:github.com/oekit/pkg"] # 函数名规整规则唯一的真相在 oagentkit/toolname（v0.70.0 归位），与 ptc 共用同一套
@@ -2507,7 +2529,7 @@ thresholds:
   # 耦合提醒（删包时必须同做）：modules 段与 scan_roots 段必须**同步**——
   # 只摘一边，policy 自校验当天即红（「登记在 modules 段却不在 thresholds.scan_roots
   # 段」/「thresholds.scan_roots 项 %q 不存在或无法读取」）。
-  scan_roots: [protocol, statemachine, eventbus, ptc, watchdog, delta, drain, reconcile, contract, checkpoint, commitgate, tooldisclose, guardset, sideeffect, sidetest, retryplan, egress, preset, taskboard, taskboard/boardtest, invocation, invocation/invocationtest, skilldisclose, hookengine, delegate, worktree, gatecheck, trajectory, archcheck, internal/ledgerstatus, internal/acceptancepath, internal/routeledger, internal/invariantledger, internal/hostsurface, cmd, backend, handoff, ownership, eval, coord, worker, scheduling, cost, tenant, controlplane, metrics, finalize, steer, dispatch, deadline, raceprobe]
+  scan_roots: [protocol, statemachine, eventbus, ptc, watchdog, delta, drain, reconcile, contract, checkpoint, artifact, artifact/artifacttest, commitgate, tooldisclose, guardset, sideeffect, sidetest, retryplan, egress, preset, taskboard, taskboard/boardtest, invocation, invocation/invocationtest, skilldisclose, hookengine, delegate, worktree, gatecheck, trajectory, archcheck, internal/ledgerstatus, internal/acceptancepath, internal/routeledger, internal/invariantledger, internal/hostsurface, cmd, backend, handoff, ownership, eval, coord, worker, scheduling, cost, tenant, controlplane, metrics, finalize, steer, dispatch, deadline, raceprobe]
   enforce: true
   # enforce=true 时超阈值即非零退出。切换条件（两条均已满足，2026-10-18 切换）：
   #   1) 现存超限项清零或显式登记为债；

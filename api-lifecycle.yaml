@@ -54,6 +54,14 @@ packages:
     level: Stable
     since: v0.33.0
     reason: 编排续跑契约（进度快照 + 跨进程 CAS）。「续跑而非重放」三条不变量已定型；零值 = 旧口径逐字不变是明文承诺。
+  - pkg: artifact
+    level: Experimental
+    since: v0.82.0
+    reason: 工作区与产物完整性契约（K-04 / #580）刚落：Digest/Ref/WorkspaceRevision/Manifest/Lineage 与拒收判据；存储 SPI 在 runtime，契约面仍会随 K-01（StepRun/Attempt）与 K-03（失效传播）调整。
+  - pkg: artifact/artifacttest
+    level: Experimental
+    since: v0.82.0
+    reason: artifact 内容解析器共享套件（K-04 / #580）：摘要不符 / 未知引用 fail-closed 两条判据；场景只增不删，契约面定级前不承诺兼容。
   - pkg: commitgate
     level: Stable
     since: v0.33.0
