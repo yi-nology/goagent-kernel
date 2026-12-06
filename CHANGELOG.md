@@ -2,6 +2,28 @@
 
 > 本文件由 `matrix-tools/scripts/gen_changelogs.py` 从 git 历史生成，按 tag 切段、取每段内的 conventional commit 渲染。
 
+## [v0.84.0] — 2026-12-06
+
+### 新增(runner)：执行权转移判据（K-05 / #581）
+
+补 K-05 的执行权一半：PlanTransfer 只判「下一步是什么」，不改状态、
+不铸造代次；真正的两阶段转移与 Fence 仍归 ownership。
+- TransferInput：旧/新执行体 + 旧代次 + 心跳观测（alive/expired/unknown）+
+  副作用观测（none/applied/unknown）+ 已对账标志 + 新执行体匹配三件套
+- 判据次序：新执行体不匹配 ⇒ reject（带四种原因）→ 新旧相同 ⇒ keep →
+  心跳未知 ⇒ reconcile_first → 副作用未知未对账 ⇒ reconcile_first →
+  对账后仍未知 ⇒ adjudicate_first → 其余 ⇒ transfer_direct + RequiresFence
+- 「未知先对账、转移必栅栏」：心跳未知不得推断旧执行体已停止；直接转移
+  必须凭新代次栅栏旧提交；副作用已施加时明确「接管后不得重置」
+- 三平面边界：不 import ownership（C→R 禁止直接调恢复面），只携带代次数值
+- 词表：新枚举取值带轴前缀（heartbeat_*/effects_*/transfer_*），避免
+  unknown/none/expired/reject 等通用拼写与既有概念同形；三个词表登记进
+  architecture-policy（枚举出口 + Valid 谓词 + family）
+- 文档：USAGE §3.35、ADR-0016 第 5 节与索引、README/HOST-SURFACE 同步
+验证：make check 全绿（EXIT 0，含 race / 交叉构建 / hygiene / 逐包覆盖率）；
+runner -race 通过；golangci-lint 0 issues。
+Refs #581
+
 ## [v0.83.0] — 2026-12-06
 
 ### 新增(runner)：执行体能力声明与确定性匹配（K-05 / #581）
