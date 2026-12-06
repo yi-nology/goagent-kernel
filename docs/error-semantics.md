@@ -119,6 +119,9 @@
 |---|---|---|
 | `ErrUnsupported` | 被选中的执行方不提供所需能力 | 换执行方（最小能力原则选出的这一个接不了） |
 | `ErrNoRunner` | 没有任何 offer 能满足请求 | 放弃或扩 offer 集合；重试无意义 |
+| `ErrStaleAttempt` | 迟到的尝试：身份三元组或租约令牌已不是存储当前值 | 拒收且零写入；换当前 Attempt 的令牌或等待接管 |
+| `ErrResumeUnsupported` | 执行方显式声明不支持续跑（`ResumePolicy=unsupported`） | 修声明：改需求或换执行方；**禁止用重跑冒充续跑** |
+| `ErrUncertain` | 结果未知，必须先对账 | 对账：按幂等键查外部真实状态，对账前禁止重试 |
 
 ### drain
 

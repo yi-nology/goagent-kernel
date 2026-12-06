@@ -134,7 +134,11 @@ packages:
   - pkg: delegate
     level: Experimental
     since: v0.33.0
-    reason: 异构委托契约三条刚立（2026-11-06），ACP 一类上游的线格式与能力语义仍在动。
+    reason: 异构委托契约三条刚立（2026-11-06），ACP 一类上游的线格式与能力语义仍在动；2026-12-06 起加法扩展执行身份四元组与结果三轴（ADR-0012 / #575），三值回执语义不变。
+  - pkg: delegate/delegatetest
+    level: Experimental
+    since: v0.81.0
+    reason: delegate.Executor 的共享契约套件（ADR-0012 / #575）刚立：只有正常完成 / 拒绝 / 能力缺失 / 续跑声明四条场景，超时、取消竞争、接管与对账族随 runtime 接入补齐；Factory/Fixture/Ran 观测面的接缝形状待第二个消费方验证。
   - pkg: worktree
     level: Experimental
     since: v0.33.0

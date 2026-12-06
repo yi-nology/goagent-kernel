@@ -84,7 +84,8 @@ import 去重**（`make hostsurfacecheck` 报告行的「N 条文档 import」�
 | preset | 可选 | 预设装配（档位 / 策略包的打包面） |
 | skilldisclose | 可选 | 技能披露面（skill 对模型的可见性） |
 | hookengine | 可选 | 钩子裁决引擎（宿主回调的编排序次） |
-| delegate | 可选 | 改派委托骨架（跨域兜底的执行步） |
+| delegate | 可选 | 委托契约：能力判定 / 三值回执 / 执行结果三轴（身份与围栏同源，未知态只走对账） |
+| delegate/delegatetest | 可选 | delegate.Executor 的共享契约套件（正常完成 / 拒绝 / 能力缺失 / 续跑声明，硬失败不跳过） |
 | worktree | 可选 | 工作区隔离原语 |
 | metrics | 可选 | 指标登记与对齐（防重复注册） |
 | cost | 可选 | 成本计量判据（任务级归账） |
