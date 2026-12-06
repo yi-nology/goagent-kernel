@@ -2,6 +2,21 @@
 
 > 本文件由 `matrix-tools/scripts/gen_changelogs.py` 从 git 历史生成，按 tag 切段、取每段内的 conventional commit 渲染。
 
+## [v0.81.1] — 2026-12-06
+
+### 修复(delegate)：Completeness 与 Lifecycle 正交（超时/取消/失败可 partial）
+
+v0.81.0 已发布；本补丁版补的是 v0.81.0 tag 之后合入的 #585（转发 runtime 反馈）：
+外部 Harness 被超时终止但 stdout 已产出部分结构化结果，旧规则只能落
+`timeout + full`，报告丢掉「哪些面没跑完」；强落 `partial` 会被 `Result.Validate` 拒绝。
+
+- `partial` 允许 `completed / timeout / cancelled / failed`（有产出才可能部分完成）；
+  `rejected / unsupported`（未执行）必须 `full`；`pending / running`（尚未终局）不得 `partial`
+- `delegate/delegatetest` 超时场景改为 `timeout + partial + 缺失面`
+- ADR-0012 修订 Completeness 规则与报告投影边界：`TIMEOUT / CANCELLED / FAILED`
+  不因 partial 改写成 `PARTIAL`（完整性是正交轴，报告层同时携带生命周期词 + 缺失面）
+Refs #575
+
 ## [v0.81.0] — 2026-12-06
 
 ### 新增(delegatetest)：补齐 ADR-0012 剩余场景与终态接纳面（Refs #575）
