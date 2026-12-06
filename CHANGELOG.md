@@ -2,6 +2,30 @@
 
 > 本文件由 `matrix-tools/scripts/gen_changelogs.py` 从 git 历史生成，按 tag 切段、取每段内的 conventional commit 渲染。
 
+## [v0.83.0] — 2026-12-06
+
+### 新增(runner)：执行体能力声明与确定性匹配（K-05 / #581）
+
+远程执行前先回答「哪个执行体接得住、够隔离、有配额、在对的地方」。
+四套既有词表（delegate.Capability / backend.Isolation /
+controlplane.CommandSupport / artifact.WorkspaceRef）收成一份声明与
+一条纯函数判据，不新立第三套词表。
+- runner.Descriptor / Requirements：能力 + 隔离档 + 资源容量 + 网络区域 +
+  工作区亲和 + 控制指令支持面；声明自校验（空 ID / 越界档位 / 空能力 /
+  重复声明 / 负资源）
+- runner.Match：四种可判拒绝原因（缺能力 / 隔离不足 / 配额不足 / 亲和冲突），
+  配置错误返回 error 而不是拒绝原因
+- runner.Select：选择序列确定（最弱够用隔离 → 资源余量最小 → ID 字典序）；
+  全拒返回 ErrNoCandidate 并携带逐候选原因
+- delegate.MissingCapabilities：能力子集判据的唯一实现，Offer.Accept 与
+  runner.Match 同源（additive）
+- 登记/文档：architecture-policy（模块 + MismatchKind 判定词表）、
+  api-lifecycle、HOST-SURFACE、MATURITY、PLANES、error-semantics、USAGE §3.35、
+  ADR-0016 与索引、README 包表与工程底座
+验证：make check 全绿（EXIT 0，含 race / 交叉构建 / hygiene / 逐包覆盖率）；
+runner -race 通过。
+Refs #581
+
 ## [v0.82.0] — 2026-12-06
 
 ### 新增(artifact)：工作区与产物完整性契约（K-04 / #580）
