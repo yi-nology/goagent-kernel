@@ -13,7 +13,7 @@
 
 ## 怎么读这份文档
 
-**按需跳读，不必全接。** 本文覆盖 38 个 kernel import 包（README/USAGE 代码块
+**按需跳读，不必全接。** 本文覆盖 40 个 kernel import 包（README/USAGE 代码块
 import 去重；`make hostsurfacecheck` 的报告行同口径），分 10 组彼此独立的能力，
 典型接入顺序如下：
 
@@ -43,12 +43,12 @@ import 去重；`make hostsurfacecheck` 的报告行同口径），分 10 组彼
 >
 > | 口径 | 数字 | 是什么 |
 > |---|---|---|
-> | 本文覆盖 | **38** 个 kernel import 包 | README/USAGE 代码块 import 去重（`make hostsurfacecheck` 的报告行同口径；另含上游包接入节，不计入此数）|
+> | 本文覆盖 | **40** 个 kernel import 包 | README/USAGE 代码块 import 去重（`make hostsurfacecheck` 的报告行同口径；另含上游包接入节，不计入此数）|
 > | 仓里有什么 | **43** 个包 | README 包表口径（机器校验，`make docsync` 判）|
 > | policy 登记 | **49** 个 module id | `architecture-policy.yaml` 的 `modules` 段（机器校验，`make docsync` 判）|
 > | 生命周期登记 | **51** 个包 | `api-lifecycle.yaml` 的 `packages` 段（机器校验，`make apilifecheck` 判）|
 > 后三个数是**仓库事实**（机器判，漂了即红）；第一个数是**文档取舍的投影**——
-> import 条数由 `hostsurfacecheck` 报（当前 38），但「该不该讲某个包」仍是文档
+> import 条数由 `hostsurfacecheck` 报（当前 40），但「该不该讲某个包」仍是文档
 > 取舍，机器判不了。
 >
 > **包数口径（机器校验，`make docsync` 判）**：本仓共 **43** 个包（README 包表口径）；
@@ -3902,6 +3902,64 @@ case deadline.OutcomeNone:
   续跑语义在 steer。
 - **vs `watchdog`**：watchdog 监视不变量（超时 / 无进展的观察），不做时限强制；
   deadline 是墙钟轴。
+
+### 3.33 外部执行体委派：`delegate` + `delegate/delegatetest`
+
+#### 是什么与何时用
+
+要把一次执行交给异构外部执行体（Coding Harness 一类），并且需要回答三个问题：
+**交出去的是哪一次**（`ExecutionRef` 三元组）、**回来的是不是完整**（结果三轴）、
+**结果未知时向谁对账**（`Sink.Reconcile`）。传输与线格式归上游；内核只给这三件事
+的契约与判据。
+
+#### 最小接入片段
+
+```go
+import (
+	"github.com/yi-nology/goagent-kernel/delegate"
+	"github.com/yi-nology/goagent-kernel/delegate/delegatetest"
+)
+
+// ① 执行体：实现 delegate.Executor（Offer / ResumePolicy / Start / Cancel）。
+//    Start 入口必须重新校验 Offer().Accept(req)：能力不足即 ErrUnsupported 且零执行。
+//    结论未知时返回 Certainty=uncertain 的**正常结果**，不是 error。
+
+// ② 终态接纳：实现 delegate.Sink（用 taskboard / commitgate / sideeffect 在存储侧
+//    做一次原子判定），把「陈旧 / 封口 / 未知」三条交给它。
+//    Begin 铸造 Attempt 与 Token；Accept 只认当前 Attempt；取消与完成竞争恰好一个终态。
+
+// ③ 自己的测试里先接套件（Run 判 Executor，RunSink 判终态接纳面）：
+delegatetest.Run(t, delegatetest.NewReferenceFactory(true))
+delegatetest.RunSink(t, func(t *testing.T) delegate.Sink {
+	return delegatetest.NewFakeSink()
+})
+```
+
+#### 判据红线
+
+- **身份三元组不许压成一个**：`Execution` 跨 Attempt 稳定，`Attempt` 与围栏令牌
+  **同源铸造**；结果提交必须带 `(Execution, Attempt, Token)`。
+- **`completed` 不等于完整成功**：完整性看 `Completeness`，可知性看 `Certainty`；
+  `partial` 必须带缺失面，`uncertain` 必须带原因，且不得当成功或失败。
+- **`rejected` / `unsupported` / `failed` 三种可辨**：拒绝是「判定不该做」，能力缺失
+  是「没执行」，失败是「尝试了没成」——三种处置完全不同，禁止合并。
+- **未知态只走对账**：未知期间 `Accept` 与换代 `Begin` 都返回 `ErrUncertain`；
+  对账命中落一次终态，未命中保持未知，不猜。
+- **取消与完成竞争恰好一个终态**：输家拿到 `ErrSealed` / `ErrStaleAttempt`，
+  不是笼统失败。
+- **不承诺外部执行体 exactly-once**：本契约的上界是「终态恰好一次 + 副作用至多
+  一次」，事件仍是 at-least-once（见 `docs/DELIVERY-SEMANTICS.md`）。
+
+#### 相邻包分工
+
+- **vs `handoff`**：handoff 管跨进程**交接单**（负责人改写、回执寻址）；delegate
+  管执行**结果**的身份与完整性。
+- **vs `taskboard`**：taskboard 铸造租约与 `Fence`；delegate 的 `Attempt` 直接取
+  同一枚代次（宿主转换 `delegate.AttemptID(fence)`），不另开计数器。
+- **vs `sideeffect`**：未知结果的**可否重试**判据在 sideeffect；delegate 规定
+  「未知态必须进对账」并把结果送进 `Sink.Reconcile`。
+- **vs `delegatetest`**：套件只给判据与 Fake，不给能上生产的存储实现——跨进程
+  原子性由宿主实现保证（与 `sidetest` 的分工同一条纪律）。
 
 ## 4. 门禁与提交前检查
 

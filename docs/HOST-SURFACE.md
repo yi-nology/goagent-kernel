@@ -46,8 +46,8 @@ updated: 2026-12-06
   **宿主不该直接 import**，文档教到即红。
 
 **地面真相（如实登记，2026-12-06 复勘）**：按 **README / USAGE 代码块里的 kernel
-import 去重**（`make hostsurfacecheck` 报告行的「N 条文档 import」即此口径，当前 38；
-运行时的 15 个为跨仓人工统计），USAGE 教 38 个包的 import，goagent-runtime 参考实现
+import 去重**（`make hostsurfacecheck` 报告行的「N 条文档 import」即此口径，当前 40；
+运行时的 15 个为跨仓人工统计），USAGE 教 40 个包的 import，goagent-runtime 参考实现
 真用 15 个，**交集 15（全覆盖）**；
 `backend` / `controlplane` / `invocation` / `tenant` / `worker` / `coord` 六包曾有
 「宿主真在用但 USAGE 没有接入节」的教学欠账，已于 2026-12-06 补齐（USAGE
@@ -84,8 +84,8 @@ import 去重**（`make hostsurfacecheck` 报告行的「N 条文档 import」�
 | preset | 可选 | 预设装配（档位 / 策略包的打包面） |
 | skilldisclose | 可选 | 技能披露面（skill 对模型的可见性） |
 | hookengine | 可选 | 钩子裁决引擎（宿主回调的编排序次） |
-| delegate | 可选 | 委托契约：能力判定 / 三值回执 / 执行结果三轴（身份与围栏同源，未知态只走对账） |
-| delegate/delegatetest | 可选 | delegate.Executor 的共享契约套件（正常完成 / 拒绝 / 能力缺失 / 续跑声明，硬失败不跳过） |
+| delegate | 可选 | 委托契约：能力判定 / 三值回执 / 执行结果三轴 / 终态接纳面 Sink（身份与围栏同源，未知态只走对账） |
+| delegate/delegatetest | 可选 | delegate 的共享契约套件：`Run`（Executor）+ `RunSink`（终态接纳）+ 两类 Fake + 15 场景矩阵（硬失败不跳过） |
 | worktree | 可选 | 工作区隔离原语 |
 | metrics | 可选 | 指标登记与对齐（防重复注册） |
 | cost | 可选 | 成本计量判据（任务级归账） |

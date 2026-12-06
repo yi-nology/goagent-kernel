@@ -57,7 +57,7 @@ updated: 2026-11-28
 | `skilldisclose` | E | 技能披露面（skill 对模型的可见性） |
 | `hookengine` | C | 钩子判定面：匹配 / allow-deny 裁决 / 顺序收口 |
 | `delegate` | C | 改派委托骨架（跨域兜底的判定与执行步） |
-| `delegate/delegatetest` | X | delegate.Executor 共享契约测试套件 |
+| `delegate/delegatetest` | X | delegate 共享契约测试套件（Executor + 终态接纳 Sink） |
 | `worktree` | E | 工作区隔离原语 |
 | `metrics` | X | 指标登记与对齐（防重复注册） |
 | `cost` | X | 成本计量判据（任务级归账） |

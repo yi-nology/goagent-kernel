@@ -122,6 +122,8 @@
 | `ErrStaleAttempt` | 迟到的尝试：身份三元组或租约令牌已不是存储当前值 | 拒收且零写入；换当前 Attempt 的令牌或等待接管 |
 | `ErrResumeUnsupported` | 执行方显式声明不支持续跑（`ResumePolicy=unsupported`） | 修声明：改需求或换执行方；**禁止用重跑冒充续跑** |
 | `ErrUncertain` | 结果未知，必须先对账 | 对账：按幂等键查外部真实状态，对账前禁止重试 |
+| `ErrSealed` | 终态已封口：第二次终态写或终态后的取消 | 幂等收手：视为首次终态已生效，不要再试一次 |
+| `ErrNotFound` | 该 ExecutionID 没有 Begin 过（或已清理） | 修声明：核对 ExecutionID；对不存在的执行重试无意义 |
 
 ### drain
 
