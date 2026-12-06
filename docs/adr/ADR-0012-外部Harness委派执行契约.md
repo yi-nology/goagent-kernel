@@ -6,7 +6,7 @@
 | **日期** | 2026-12-06 |
 | **背景** | 下游 Argus（yi-nology/argus-service#149）要把代码审查执行委派给 Codex / Claude Code / OpenCode 等外部 Coding Harness，机制诉求汇总于 #575。核验结论：租约、围栏、幂等、未知态、事件游标、配额预留**均已存在**；真正缺的是「外部执行」与这些机制的**接缝判据**——执行身份四元组、生命周期与完整性的分离、不可恢复 Harness 的显式声明、未知态对账入口。 |
 | **决策** | 六条：① 执行身份四元组，`AttemptID` 与围栏**同源铸造**；② 能力判定沿用 `delegate`（委托能力）与 `backend`（执行规格）两层，**不立第三套词表**；③ 结果拆成生命周期 / 完整性 / 可知性三轴，七值只是投影；④ 未知态只走 `sideeffect` + `reconcile`，对账前禁重试；⑤ 外部事件只走 `eventbus.DurablePublisher`，禁止旁路；⑥ 预算复用 `scheduling` 预留—结算，未回报 Usage 显式标记、不补零。 |
-| **后果** | `delegate` 保持 Experimental 做**加法**：新增执行身份、结果三轴、续跑策略与 `Executor` 接口；三值回执语义不变。新增共享契约套件包 `delegate/delegatetest`（须同步登记 architecture-policy / api-lifecycle / README 包表 / HOST-SURFACE）。`DELIVERY-SEMANTICS` 增两行能力面；`INVARIANTS` 沿用七类、不新增类别，只给 `task-ownership` / `sideeffect-once` 两行追加委派场景指针（后续 PR）。代价：宿主必须为每次 Attempt 持有可对账的幂等键，不能再拿「超时即失败」糊过去。 |
+| **后果** | `delegate` 保持 Experimental 做**加法**：新增执行身份、结果三轴、续跑策略与 `Executor` 接口；三值回执语义不变。新增共享契约套件包 `delegate/delegatetest`（须同步登记 architecture-policy / api-lifecycle / README 包表 / HOST-SURFACE）。`DELIVERY-SEMANTICS` 增两行能力面；`INVARIANTS` 沿用七类、不新增类别，只给 `task-ownership` / `sideeffect-once` 两行追加委派场景指针（2026-12-06 后续 PR 已落地）。代价：宿主必须为每次 Attempt 持有可对账的幂等键，不能再拿「超时即失败」糊过去。 |
 | **依据** | `delegate/delegate.go`（能力子集 / 三值回执）、`delegate/execution.go`（本 ADR 的加法面）、`backend/contract.go`（Isolation/Egress/Budget 三轴与 `ErrSilent`）、`taskboard`（`Fence` 与 `Lease.Token` 同源）、`handoff`（`Epoch` + `TakeAt`）、`sideeffect`（`OutcomeUncertain` / `FencedSink`）、`reconcile`（孤儿回收 + Outbox）、`eventbus`（`DurablePublisher` / 水位线 / 订阅游标）、`scheduling`（`QuotaStore.Reserve/Release`）、`cost`（实际用量词表）、`deadline`（会话墙钟三态）、`commitgate`（终态独占）、`finalize`（Cause→终态路由）。 |
 
 > **一句话结论**：外部 Harness 的执行不进内核，但「交出去的是哪一次、回来的是不是完整、未知时向谁对账」三问必须由内核给判据——**身份与围栏同源、生命周期与完整性分轴、未知态只走对账**，三件都不新造机制。
@@ -124,17 +124,17 @@
 
 | 面 | 变更 | 门禁影响 |
 |---|---|---|
-| `delegate`（Experimental） | 加法：`ExecutionRef`、`Lifecycle`、`Completeness`、`Certainty`、`ResumePolicy`、`Result`、`Executor`、三个哨兵；`Status`/`Receipt` 三值语义**不动** | 包注释更新；`api-lifecycle.yaml` 的 reason 追加；`docs/error-semantics.md` 登记三个哨兵 |
-| `delegate/delegatetest`（新包） | 共享契约套件：两类参考执行体 + 首期四条场景 | **四处登记缺一即红**：`architecture-policy.yaml`（module roots）、`api-lifecycle.yaml`（新包 + 包注释标记）、`README.md` 包表（docsync 反向核「仓里有包、README 未写」）、`docs/HOST-SURFACE.md`（可选档行）；另有 `docs/MATURITY.md` 覆盖（apilifecheck 第五条） |
+| `delegate`（Experimental） | 加法：`ExecutionRef`、`Lifecycle`、`Completeness`、`Certainty`、`ResumePolicy`、`Result`、`Executor`、`Sink`（终态接纳面）、`CheckAttempt`、五个哨兵；`Status`/`Receipt` 三值语义**不动** | 包注释更新；`api-lifecycle.yaml` 的 reason 追加；`docs/error-semantics.md` 登记哨兵 |
+| `delegate/delegatetest`（新包） | 共享契约套件：两类参考执行体 + `Run`（7 场景）+ `RunSink`（终态接纳）+ 15 场景矩阵 | **四处登记缺一即红**：`architecture-policy.yaml`（module roots）、`api-lifecycle.yaml`（新包 + 包注释标记）、`README.md` 包表（docsync 反向核「仓里有包、README 未写」）、`docs/HOST-SURFACE.md`（可选档行）；另有 `docs/MATURITY.md` 覆盖（apilifecheck 第五条） |
 | `backend` / `handoff` / `taskboard` / `sideeffect` / `reconcile` / `eventbus` / `scheduling` / `tenant` / `cost` / `deadline` / `commitgate` / `finalize` | 零 API 变更（只消费） | 不改 lifecycle 清单 |
-| `docs/DELIVERY-SEMANTICS.md` | 新增两行：委派执行结果接纳（at-most-once 终态写 + effectively-once Outbox）、外部用量（如实登记不适用档位） | 后续 PR 落地；测试必须同 PR 存在，否则 `semanticscheck` 红 |
-| `docs/INVARIANTS.md` | **不新增类别**（判据要求七类齐全不重）：`task-ownership` 行追加「Attempt 与围栏同源」，`sideeffect-once` 行追加「`Uncertain` 不进重试」 | 后续 PR 落地；指针不存在即红 |
+| `docs/DELIVERY-SEMANTICS.md` | 新增两行：委派执行结果接纳（at-most-once 终态写 + effectively-once Outbox）、外部用量（如实登记不适用档位） | 已落地（2026-12-06 后续 PR）；测试同 PR 存在，否则 `semanticscheck` 红 |
+| `docs/INVARIANTS.md` | **不新增类别**（判据要求七类齐全不重）：`task-ownership` 行追加「Attempt 与围栏同源」，`sideeffect-once` 行追加「`Uncertain` 不进重试」 | 已落地（2026-12-06 后续 PR）；指针不存在即红 |
 
 ## 判据与测试（`delegate/delegatetest` 场景矩阵）
 
 共享套件必须能被 runtime **真实 import 执行**（比照 `invocationtest` / `boardtest` 的「宿主实现接进来跑」纪律），不伪造结果、不跳过。
 
-首期（本 ADR 配套 PR）落地前 4 条：
+首期（本 ADR 配套 PR）落地的 4 条：
 
 | # | 场景 | 期望 |
 |---|---|---|
@@ -143,7 +143,7 @@
 | 3 | 能力缺失 | `ErrUnsupported`，且**零执行**（`Ran` 观测面为 false） |
 | 4 | 续跑声明 | 策略在词表内；`unsupported` 返回 `ErrResumeUnsupported`；声明与 `session_resume` 能力面一致 |
 
-其余 11 条随 runtime#79 接入补齐（**未落地前不得在 MATURITY 记为故障测试证据**）：
+其余 11 条已于 2026-12-06 在 Kernel 侧 `delegate/delegatetest` 落地（`Run` 扩展 + `RunSink` + `TestScenarioMatrix`）；runtime#79 的真实消费验证与故障证据仍待补（**未落地前不得在 MATURITY 记为故障测试证据**）：
 
 | # | 场景 | 期望 |
 |---|---|---|

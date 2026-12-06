@@ -1,4 +1,4 @@
-// Package delegatetest @@delegate.Executor@@ 的**共享契约测试套件**。
+// Package delegatetest delegate 的**共享契约测试套件**（Executor + 终态接纳 Sink）。
 //
 // 生命周期: Experimental（v0.81.0 定级）——本包仍会改、删、拆，不承诺任何
 // 兼容，升级风险自负；定级理由见 api-lifecycle.yaml，分级规则见
@@ -7,6 +7,15 @@
 // 宿主（goagent-runtime / 其他执行装配方）把自己的外部 Harness 适配器接进来跑：
 // 违反哪条契约就红在哪一条，免得「各写一遍必然各判一套，漂移到没人发现为止」
 // （与 sidetest / boardtest / invocationtest 同一范式）。
+//
+// # 两个判定面
+//
+//   - `Run`：外部执行体（delegate.Executor）——能力声明、回执与结果三轴、
+//     能力缺失时零执行；
+//   - `RunSink`：终态接纳面（delegate.Sink）——陈旧 / 封口 / 未知态 /
+//     对账命中与未命中，以及取消与完成竞争的恰好一个终态。
+//
+// ADR-0012 的 15 个场景由 `TestScenarioMatrix` 逐行钉住。
 //
 // # 只判行为契约，不判传输
 //
@@ -24,6 +33,7 @@ package delegatetest
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/oekit/pkg/errors"
@@ -51,8 +61,16 @@ const (
 	ScenarioCompleted Scenario = "completed"
 	// ScenarioRefused 执行方拒绝：回执 refused、结果 rejected（不是 failed）。
 	ScenarioRefused Scenario = "refused"
+	// ScenarioFailed 执行方尝试后失败：回执 failed、结果 failed（带原因）。
+	ScenarioFailed Scenario = "failed"
 	// ScenarioUnsupported 能力缺失：执行体不提供请求所需能力。
 	ScenarioUnsupported Scenario = "unsupported"
+	// ScenarioPartial 部分完成：结果 completed/partial/known，缺失面非空。
+	ScenarioPartial Scenario = "partial"
+	// ScenarioTimeout 超时：结果 timeout/full/known，原因必填。
+	ScenarioTimeout Scenario = "timeout"
+	// ScenarioNoUsage 正常完成但外部未回报用量：UsageReporting=false。
+	ScenarioNoUsage Scenario = "no_usage"
 )
 
 // Fixture 一个可被套件驱动的执行体 + 可观测事实。
@@ -82,6 +100,11 @@ func Run(t *testing.T, factory Factory) {
 			t.Fatal(err)
 		}
 	})
+	t.Run("failed_result", func(t *testing.T) {
+		if err := checkFailedResult(factory(ScenarioFailed)); err != nil {
+			t.Fatal(err)
+		}
+	})
 	t.Run("unsupported_never_runs", func(t *testing.T) {
 		if err := checkUnsupportedNeverRuns(factory(ScenarioUnsupported)); err != nil {
 			t.Fatal(err)
@@ -89,6 +112,21 @@ func Run(t *testing.T, factory Factory) {
 	})
 	t.Run("resume_declaration", func(t *testing.T) {
 		if err := checkResumeDeclaration(factory(ScenarioCompleted)); err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("partial_completion", func(t *testing.T) {
+		if err := checkPartialCompletion(factory(ScenarioPartial)); err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("timeout_result", func(t *testing.T) {
+		if err := checkTimeoutResult(factory(ScenarioTimeout)); err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("usage_not_faked", func(t *testing.T) {
+		if err := checkUsageNotFaked(factory(ScenarioNoUsage)); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -151,6 +189,36 @@ func checkRefusalIsNotFailure(fx Fixture) error {
 	return nil
 }
 
+// checkFailedResult 失败必须落在 failed 生命周期并带原因（与拒绝分开）。
+func checkFailedResult(fx Fixture) error {
+	if err := validateFixture(fx); err != nil {
+		return err
+	}
+	receipt, result, err := fx.Executor.Start(context.Background(), validRef(), normalRequest())
+	if err != nil {
+		return errors.Wrap(err, "失败是合法回执，不应返回 error")
+	}
+	if err := receipt.Validate(); err != nil {
+		return errors.Wrap(err, "失败回执不自洽")
+	}
+	if receipt.Status != delegate.StatusFailed {
+		return fmt.Errorf("回执状态是 %q，期望 %q", string(receipt.Status), string(delegate.StatusFailed))
+	}
+	if err := result.Validate(); err != nil {
+		return errors.Wrap(err, "失败结果三轴不自洽")
+	}
+	if result.Lifecycle != delegate.LifecycleFailed {
+		return fmt.Errorf("失败的生命周期是 %q，期望 failed", string(result.Lifecycle))
+	}
+	if strings.TrimSpace(result.Reason) == "" {
+		return errors.New("失败结果没有原因——无法决定重试还是改需求")
+	}
+	if !fx.Ran() {
+		return errors.New("失败场景执行体没有被驱动")
+	}
+	return nil
+}
+
 func checkUnsupportedNeverRuns(fx Fixture) error {
 	if err := validateFixture(fx); err != nil {
 		return err
@@ -192,6 +260,90 @@ func checkResumeDeclaration(fx Fixture) error {
 	return nil
 }
 
+// checkPartialCompletion 部分完成必须带缺失面，且不得被当成完整成功。
+func checkPartialCompletion(fx Fixture) error {
+	if err := validateFixture(fx); err != nil {
+		return err
+	}
+	receipt, result, err := fx.Executor.Start(context.Background(), validRef(), normalRequest())
+	if err != nil {
+		return errors.Wrap(err, "部分完成是合法回执，不应返回 error")
+	}
+	if err := receipt.Validate(); err != nil {
+		return errors.Wrap(err, "部分完成的回执不自洽")
+	}
+	if err := result.Validate(); err != nil {
+		return errors.Wrap(err, "部分完成的结果三轴不自洽")
+	}
+	if result.Lifecycle != delegate.LifecycleCompleted || result.Completeness != delegate.CompletenessPartial {
+		return fmt.Errorf("部分完成应为 completed/partial，得到 %s/%s",
+			string(result.Lifecycle), string(result.Completeness))
+	}
+	if !hasNonEmpty(result.Missing) {
+		return errors.New("部分完成没有缺失面——说不出缺什么就不能算部分完成")
+	}
+	if !fx.Ran() {
+		return errors.New("部分完成场景执行体没有被驱动")
+	}
+	return nil
+}
+
+// checkTimeoutResult 超时必须落在 timeout 生命周期，且带原因。
+func checkTimeoutResult(fx Fixture) error {
+	if err := validateFixture(fx); err != nil {
+		return err
+	}
+	_, result, err := fx.Executor.Start(context.Background(), validRef(), normalRequest())
+	if err != nil {
+		return errors.Wrap(err, "超时是可表达的结果，不应返回 error")
+	}
+	if err := result.Validate(); err != nil {
+		return errors.Wrap(err, "超时结果三轴不自洽")
+	}
+	if result.Lifecycle != delegate.LifecycleTimeout {
+		return fmt.Errorf("超时的生命周期是 %q，期望 timeout", string(result.Lifecycle))
+	}
+	if result.Certainty != delegate.CertaintyKnown {
+		return fmt.Errorf("超时的可知性是 %q，期望 known（超时是本地已判定的结论）", string(result.Certainty))
+	}
+	if !fx.Ran() {
+		return errors.New("超时场景执行体没有被驱动")
+	}
+	return nil
+}
+
+// checkUsageNotFaked 外部未回报用量时 UsageReporting 必须为 false，
+// 不得补零、不得标成「可计」。
+func checkUsageNotFaked(fx Fixture) error {
+	if err := validateFixture(fx); err != nil {
+		return err
+	}
+	_, result, err := fx.Executor.Start(context.Background(), validRef(), normalRequest())
+	if err != nil {
+		return errors.Wrap(err, "无用量回报是合法结果，不应返回 error")
+	}
+	if err := result.Validate(); err != nil {
+		return errors.Wrap(err, "无用量结果三轴不自洽")
+	}
+	if result.UsageReporting {
+		return errors.New("外部未回报用量，UsageReporting 却被标成 true（伪造可计用量）")
+	}
+	if !fx.Ran() {
+		return errors.New("无用量场景执行体没有被驱动")
+	}
+	return nil
+}
+
+// hasNonEmpty 缺失面里是否至少有一项非空。
+func hasNonEmpty(items []string) bool {
+	for _, item := range items {
+		if strings.TrimSpace(item) != "" {
+			return true
+		}
+	}
+	return false
+}
+
 func validateFixture(fx Fixture) error {
 	if fx.Executor == nil {
 		return errors.New("Factory 返回的 Fixture 没有 Executor")
@@ -217,71 +369,3 @@ func provides(offer delegate.Offer, need delegate.Capability) bool {
 	req := delegate.Request{Goal: "capability probe", Needs: []delegate.Capability{need}}
 	return offer.Accept(req) == nil
 }
-
-// Reference 参考执行体：套件自测与宿主对照用。
-//
-// 两种形态由 NewReferenceFactory 选择：
-//   - resumable=true：声明 same_session，并提供 session_resume 能力；
-//   - resumable=false：显式声明 unsupported，且不提供 session_resume。
-type Reference struct {
-	policy   delegate.ResumePolicy
-	scenario Scenario
-	ran      bool
-}
-
-// NewReferenceFactory 返回参考执行体的 Factory。
-func NewReferenceFactory(resumable bool) Factory {
-	policy := delegate.ResumeUnsupported
-	if resumable {
-		policy = delegate.ResumeSameSession
-	}
-	return func(scenario Scenario) Fixture {
-		ref := &Reference{policy: policy, scenario: scenario}
-		return Fixture{Executor: ref, Ran: func() bool { return ref.ran }}
-	}
-}
-
-// Offer 实现 delegate.Executor。
-func (r *Reference) Offer() delegate.Offer {
-	provides := []delegate.Capability{CapStructuredOutput}
-	if r.policy != delegate.ResumeUnsupported {
-		provides = append(provides, CapSessionResume)
-	}
-	return delegate.Offer{Name: "delegatetest-reference", Provides: provides}
-}
-
-// ResumePolicy 实现 delegate.Executor。
-func (r *Reference) ResumePolicy() delegate.ResumePolicy { return r.policy }
-
-// Start 实现 delegate.Executor。
-func (r *Reference) Start(_ context.Context, _ delegate.ExecutionRef, req delegate.Request) (delegate.Receipt, delegate.Result, error) {
-	if err := r.Offer().Accept(req); err != nil {
-		return delegate.Receipt{}, delegate.Result{}, err
-	}
-	switch r.scenario {
-	case ScenarioCompleted:
-		r.ran = true
-		return delegate.Receipt{Status: delegate.StatusCompleted, Summary: "参考执行体完成"},
-			delegate.Result{
-				Lifecycle:    delegate.LifecycleCompleted,
-				Completeness: delegate.CompletenessFull,
-				Certainty:    delegate.CertaintyKnown,
-			}, nil
-	case ScenarioRefused:
-		r.ran = true
-		reason := "参考执行体按脚本拒绝"
-		return delegate.Receipt{Status: delegate.StatusRefused, Failure: reason},
-			delegate.Result{
-				Lifecycle:    delegate.LifecycleRejected,
-				Completeness: delegate.CompletenessFull,
-				Certainty:    delegate.CertaintyKnown,
-				Reason:       reason,
-			}, nil
-	default:
-		return delegate.Receipt{}, delegate.Result{},
-			errors.Wrap(delegate.ErrUnsupported, "delegatetest: 参考执行体没有该场景的脚本")
-	}
-}
-
-// Cancel 实现 delegate.Executor。
-func (r *Reference) Cancel(context.Context, delegate.ExecutionRef) error { return nil }

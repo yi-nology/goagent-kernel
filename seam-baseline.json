@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "declarations": 92,
-  "callsites": 480,
+  "declarations": 94,
+  "callsites": 540,
   "fully_written": 5,
   "seams": [
     {
@@ -196,12 +196,22 @@
     {
       "id": "delegate.Executor",
       "kind": "interface",
-      "callsites": 6
+      "callsites": 9
+    },
+    {
+      "id": "delegate.Sink",
+      "kind": "interface",
+      "callsites": 53
     },
     {
       "id": "delegate/delegatetest.Factory",
       "kind": "func",
-      "callsites": 4
+      "callsites": 7
+    },
+    {
+      "id": "delegate/delegatetest.SinkFactory",
+      "kind": "func",
+      "callsites": 1
     },
     {
       "id": "dispatch.AttemptFunc",

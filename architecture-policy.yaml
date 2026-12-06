@@ -331,7 +331,7 @@ modules:
 
   - id: delegate
     roots: [delegate, delegate/delegatetest]
-    requires: ["ext:github.com/oekit/pkg"]
+    requires: ["ext:github.com/oekit/concurrency", "ext:github.com/oekit/pkg"]
     owner: harness
     managed: true
     notes: |
