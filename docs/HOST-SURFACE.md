@@ -86,6 +86,7 @@ import 去重**（`make hostsurfacecheck` 报告行的「N 条文档 import」�
 | hookengine | 可选 | 钩子裁决引擎（宿主回调的编排序次） |
 | delegate | 可选 | 委托契约：能力判定 / 三值回执 / 执行结果三轴 / 终态接纳面 Sink（身份与围栏同源，未知态只走对账） |
 | delegate/delegatetest | 可选 | delegate 的共享契约套件：`Run`（Executor）+ `RunSink`（终态接纳）+ 两类 Fake + 15 场景矩阵（硬失败不跳过） |
+| sop | 可选 | 版本化 SOP 契约：定义/版本/步骤尝试身份、五类节点公共契约、确定性计划与条件/失败判据（不实现引擎） |
 | artifact | 可选 | 工作区与产物完整性契约（Digest / Ref / WorkspaceRevision / Manifest / Lineage / 事件字段） |
 | artifact/artifacttest | 可选 | artifact 内容解析器共享套件（摘要不符 / 未知引用 fail-closed） |
 | runner | 可选 | 执行体能力声明与确定性匹配（能力 / 隔离 / 配额 / 亲和四类拒绝原因；选择序列确定）+ 执行权转移判据（心跳/副作用未知先对账；直接转移必须栅栏旧提交）；不建调度中心 |
