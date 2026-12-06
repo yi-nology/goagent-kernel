@@ -46,7 +46,7 @@ import 去重；`make hostsurfacecheck` 的报告行同口径），分 10 组彼
 > | 本文覆盖 | **42** 个 kernel import 包 | README/USAGE 代码块 import 去重（`make hostsurfacecheck` 的报告行同口径；另含上游包接入节，不计入此数）|
 > | 仓里有什么 | **44** 个包 | README 包表口径（机器校验，`make docsync` 判）|
 > | policy 登记 | **50** 个 module id | `architecture-policy.yaml` 的 `modules` 段（机器校验，`make docsync` 判）|
-> | 生命周期登记 | **55** 个包 | `api-lifecycle.yaml` 的 `packages` 段（机器校验，`make apilifecheck` 判）|
+> | 生命周期登记 | **56** 个包 | `api-lifecycle.yaml` 的 `packages` 段（机器校验，`make apilifecheck` 判）|
 > 后三个数是**仓库事实**（机器判，漂了即红）；第一个数是**文档取舍的投影**——
 > import 条数由 `hostsurfacecheck` 报（当前 42），但「该不该讲某个包」仍是文档
 > 取舍，机器判不了。
@@ -4099,6 +4099,9 @@ verdict, err := runner.Match(desc, req, desc.Capacity) // available 用调度侧
   直接转移 ⇒ `RequiresFence=true`（旧执行体可能仍在跑，凭新代次栅栏其迟到
   提交）。纯函数、不铸造代次；两阶段转移与 `Fence` 仍归 `ownership`——本包只
   携带代次数值，不 import `ownership`（三平面 C→R 禁止直接调恢复面）。
+- **共享契约套件**：宿主调度侧接 `runner.Match`/`runner.Select` 后，用
+  `runner/runnertest.Run` 验收（四类拒绝 / 亲和命中 / 无候选可判 / 同一输入
+  选择确定）；只判语义、不提供实现。
 - **边界**：不建调度中心/队列；配额记账仍归 `scheduling.QuotaStore`
   （本包只接收可用量快照）。
 

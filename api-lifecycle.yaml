@@ -102,6 +102,10 @@ packages:
     level: Experimental
     since: v0.83.0
     reason: 执行体能力声明与确定性匹配（K-05）——拒绝原因词表与选择序列仍随远程执行形态 additive 演进；执行权转移复用 ownership，不另造租约。
+  - pkg: runner/runnertest
+    level: Experimental
+    since: v0.86.0
+    reason: 执行体选择器共享契约套件——只判语义不提供实现；宿主调度侧接入即验收（四类拒绝/亲和/确定性）。
   - pkg: tooldisclose
     level: Stable
     since: v0.33.0
