@@ -2343,6 +2343,24 @@ word_tables:
       predicate: MismatchKind.Valid
       family: Mismatch
       desc: 执行体匹配不匹配原因（4 值：missing_capability / isolation_insufficient / quota_insufficient / affinity_conflict）
+    - pkg: runner
+      backing: heartbeatStates
+      enum: AllHeartbeatStates
+      predicate: HeartbeatState.Valid
+      family: Heartbeat
+      desc: 旧执行体心跳观测（3 值：alive / expired / unknown）
+    - pkg: runner
+      backing: effectStates
+      enum: AllEffectStates
+      predicate: EffectState.Valid
+      family: Effect
+      desc: 旧执行体副作用观测（3 值：none / applied / unknown）
+    - pkg: runner
+      backing: transferActions
+      enum: AllTransferActions
+      predicate: TransferAction.Valid
+      family: Transfer
+      desc: 执行权转移动作（5 值：keep / transfer / reconcile_first / adjudicate_first / reject）
   # relations：**同形取值的两张表之间的关系**声明（中心清单）。
   #
   # 为什么需要它：同一个拼写可能是**多张判定词表**的取值，而它们的**含义**
