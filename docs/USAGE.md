@@ -4093,8 +4093,14 @@ verdict, err := runner.Match(desc, req, desc.Capacity) // available 用调度侧
   与候选列表书写顺序无关。无候选返回 `ErrNoCandidate`，错误里带逐候选原因。
 - **配置错误不是不匹配**：声明/要求/可用量自身非法（空 ID、越界隔离档、
   词表外指令、负资源、未提供可用量快照）直接返回 error，不吞成一条拒绝原因。
-- **边界**：不建调度中心/队列；执行权转移仍走 `ownership` 的两阶段转移与
-  `Fence`；配额记账仍归 `scheduling.QuotaStore`（本包只接收可用量快照）。
+- **执行权转移有判据**：`PlanTransfer(TransferInput)` 先判新执行体是否匹配；
+  再按心跳观测（alive / expired / unknown）与副作用观测（none / applied /
+  unknown）裁决：心跳未知或副作用未知未对账 ⇒ 先对账；对账后仍未知 ⇒ 先裁决；
+  直接转移 ⇒ `RequiresFence=true`（旧执行体可能仍在跑，凭新代次栅栏其迟到
+  提交）。纯函数、不铸造代次；两阶段转移与 `Fence` 仍归 `ownership`——本包只
+  携带代次数值，不 import `ownership`（三平面 C→R 禁止直接调恢复面）。
+- **边界**：不建调度中心/队列；配额记账仍归 `scheduling.QuotaStore`
+  （本包只接收可用量快照）。
 
 ## 4. 门禁与提交前检查
 
