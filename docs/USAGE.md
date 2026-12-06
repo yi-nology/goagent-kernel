@@ -35,7 +35,7 @@ import 去重；`make hostsurfacecheck` 的报告行同口径），分 10 组彼
 > **接入面的全量分类与六步对照见 [HOST-SURFACE.md](HOST-SURFACE.md)**：上面 10 组是
 > **接入分段轴**（按能力依赖顺序教学），HOST-SURFACE 的六步（创建 → 领取 → 执行 → 提交 →
 > 恢复 → 介入）是**运行步骤轴**（链的每一步谁提供什么）——两个「六」不是一回事。
-> 全量 50 包三分类（必须接 / 可选 / 内部件）由 `make hostsurfacecheck` 机器判定：
+> 全量 51 包三分类（必须接 / 可选 / 内部件）由 `make hostsurfacecheck` 机器判定：
 > 本文与 README 代码块里的 import 只许落在「必须接 / 可选」。
 最后一节 [§6 坑速查表](#6-坑速查表) 是全文浓缩，接线完成后拿它自查一遍。
 
@@ -46,7 +46,7 @@ import 去重；`make hostsurfacecheck` 的报告行同口径），分 10 组彼
 > | 本文覆盖 | **38** 个 kernel import 包 | README/USAGE 代码块 import 去重（`make hostsurfacecheck` 的报告行同口径；另含上游包接入节，不计入此数）|
 > | 仓里有什么 | **43** 个包 | README 包表口径（机器校验，`make docsync` 判）|
 > | policy 登记 | **49** 个 module id | `architecture-policy.yaml` 的 `modules` 段（机器校验，`make docsync` 判）|
-> | 生命周期登记 | **50** 个包 | `api-lifecycle.yaml` 的 `packages` 段（机器校验，`make apilifecheck` 判）|
+> | 生命周期登记 | **51** 个包 | `api-lifecycle.yaml` 的 `packages` 段（机器校验，`make apilifecheck` 判）|
 > 后三个数是**仓库事实**（机器判，漂了即红）；第一个数是**文档取舍的投影**——
 > import 条数由 `hostsurfacecheck` 报（当前 38），但「该不该讲某个包」仍是文档
 > 取舍，机器判不了。

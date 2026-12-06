@@ -330,7 +330,7 @@ modules:
       非阻塞 hook 不参与裁决但失败必须留痕——它一旦能影响裁决，就只是「慢的阻塞 hook」。
 
   - id: delegate
-    roots: [delegate]
+    roots: [delegate, delegate/delegatetest]
     requires: ["ext:github.com/oekit/pkg"]
     owner: harness
     managed: true
