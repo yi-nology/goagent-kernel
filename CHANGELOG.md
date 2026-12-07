@@ -96,10 +96,55 @@ Refs #581
 
 ## [v0.82.0] — 2026-12-06
 
+
+### 新增(controlplane)：执行干预指令契约（K-02 / #578）
+
+九类执行干预指令（Pause/Resume/Cancel/Steer/Queue/Takeover/Retry/Reopen/
+RerunFrom）与既有三类破坏性动作共用一份留痕词表，不新建第二套审计面。
+- Command：ID 幂等键 + Type + Target(RunID/StepID/AttemptID) +
+  ExpectedGeneration 乐观并发闸 + Operator/Basis 留痕前提；Validate 把
+  「步骤级指令必须带 StepID」「期望代次 > 0」做成机器判据。
+- CommandSupport：九个能力位，零值全不支持（fail-closed）；
+  执行体未声明支持时 Decide 返回 rejected_unsupported，不允许尽力而为。
+- TargetState + Decide：固定裁决次序（围栏 → 已取消 → 已终局 → 重复 →
+  过期 → 不支持 → 安全点延后 → 接受），8 个 DecisionOutcome 词表；
+  deferred_at_safe_point 是「已接受、延后」，不是拒绝。
+- Command.AuditEntry() 投影到既有 AuditEntry，MemAuditor 与宿主
+  Auditor 复用同一判据。
+- 登记面同步：interventionActions 3 → 12 值、新增 DecisionOutcome
+  判定词表（枚举出口 + Valid 谓词 + family）、api-lifecycle、
+  HOST-SURFACE、USAGE §3.27、ADR-0015 与索引、README 计数。
+验证：make check 全绿（EXIT 0，含 race / 交叉构建 / hygiene）；
+controlplane 包用例覆盖全量指令、裁决次序与审计映射。
+Refs #578
+
 ### 新增(artifact)：工作区与产物完整性契约（K-04 / #580）
 
-新增 Experimental 包 `artifact`（只给契约与判据，不存内容）：
+新增 Experimental 包 artifact（只给契约与判据，不存内容）：
+- Digest/Ref：不可变引用（ID + 内容摘要）；摘要单源 encoding.Sha256Hex
+  （与 sideeffect.HashPayload 同一实现）；内容不符 ErrDigestMismatch、
+  同 ID 旧摘要 ErrStaleRef、不同 ID ErrRefMismatch
+- WorkspaceRef/WorkspaceRevision：身份 + 代次 + 摘要；旧代次
+  ErrStaleRevision、同代次两摘要 ErrRevisionConflict、身份不同 ErrWorkspaceMismatch
+- Manifest：条目 + 规范化总摘要（Path 排序 + 固定字段序，顺序无关）；
+  绝对路径 / .. / 重复条目 / 空清单拒收；总摘要不符 ErrDigestMismatch
+- Lineage：生产者（执行+尝试，形状与 delegate 同源但不 import）+ 输入引用；
+  重复输入拒收；InputIDs 反查
+- RegisteredEvent：artifact_registered 字段形状（artifact_id/kind/title/seq/
+  mime/size + digest 加法扩展），Payload() 直接可发
+- artifact/artifacttest：内容解析器共享套件（摘要不符 / 未知引用 fail-closed），
+  只判语义、不给存储实现；Map 为测试替身
+- 登记：architecture-policy / api-lifecycle / README / HOST-SURFACE /
+  MATURITY / PLANES / error-semantics / DELIVERY-SEMANTICS / seam 基线 /
+  Makefile contract；ADR-0014 + 索引
+- 不改 worktree/backend/eventbus 的既有判据；存储 SPI 归 runtime
+验证：artifact 96.2% / artifacttest 84.4%；make check 通过。
+Refs #580
 
+#### 手写补充（原发布说明保留）
+
+### 新增(artifact)：工作区与产物完整性契约（K-04 / #580）
+新增 Experimental 包 `artifact`（只给契约与判据，不存内容）：
 - `Digest` / `Ref`：不可变引用（ID + 内容摘要），摘要单源 `encoding.Sha256Hex`
   （与 `sideeffect.HashPayload` 同一实现）；内容不符 `ErrDigestMismatch`、
   同 ID 旧摘要 `ErrStaleRef`、不同 ID `ErrRefMismatch`
@@ -115,13 +160,9 @@ Refs #581
 - 登记面：architecture-policy / api-lifecycle / README / HOST-SURFACE /
   MATURITY / PLANES / error-semantics / DELIVERY-SEMANTICS / seam 基线 /
   Makefile contract；ADR-0014 与索引
-
-### 新增(controlplane)：执行干预指令契约（K-02 / #578）
-
 九类执行干预指令（Pause / Resume / Cancel / Steer / Queue / Takeover /
 Retry / Reopen / RerunFrom）与既有三类破坏性动作**共用一份留痕词表**，
 不新建第二套审计面：
-
 - `Command{ID, Type, Target, ExpectedGeneration, Operator, Basis}`：
   ID 是幂等键；期望代次承担乐观并发闸；步骤级指令必须带 `StepID`
 - `CommandSupport` 九位能力声明，零值全不支持（fail-closed）；
@@ -132,25 +173,42 @@ Retry / Reopen / RerunFrom）与既有三类破坏性动作**共用一份留痕�
 - 登记面：`interventionActions` 3 → 12 值、新增 `DecisionOutcome` 判定词表
   （枚举出口 + 谓词 + family）、api-lifecycle / HOST-SURFACE / USAGE §3.27 /
   ADR-0015 与索引 / README 计数
-
 执行侧（安全点收敛、恢复点续跑、终态独占、队列感知）仍由宿主接线
 `taskboard` / `checkpoint` / `steer` / `deadline` / `finalize`；
 Runtime 控制面消费见 goagent-runtime #81。
 
 ## [v0.81.1] — 2026-12-06
 
-### 修复(delegate)：Completeness 与 Lifecycle 正交（超时/取消/失败可 partial）
 
+### 新增(delegate)：Completeness 与 Lifecycle 正交（超时/取消/失败可 partial）
+
+Runtime 反馈：外部 Harness 被超时终止但 stdout 已产出部分结构化结果，
+旧规则只能落 timeout+full，报告丢掉「哪些面没跑完」；强落 partial 会被
+Result.Validate 拒绝。
+- Result.Validate：partial 允许 completed / timeout / cancelled / failed
+  （有产出才可能部分完成）；rejected / unsupported（未执行）必须 full；
+  pending / running（尚未终局）不得 partial；partial 仍必须带缺失面
+- delegatetest：超时场景改为 timeout + partial + 缺失面，并断言
+  「超时前已产出部分结果必须能表达 partial」
+- ADR-0012：修订 Completeness 规则与报告投影边界——TIMEOUT / CANCELLED /
+  FAILED 不因 partial 改写成 PARTIAL（完整性是正交轴，报告层同时携带
+  生命周期词 + 缺失面）；场景矩阵第 6 行同步
+- USAGE §3.33 红线与 README 包表/工程底座同步
+门禁：make check 通过（race 预算在本机高负载下收紧为 2m/6m，
+watchdog 仍晚于 cmd/go 兜底）；delegate 93.9% / delegatetest 74.6% 覆盖。
+Refs #575
+
+#### 手写补充（原发布说明保留）
+
+### 修复(delegate)：Completeness 与 Lifecycle 正交（超时/取消/失败可 partial）
 v0.81.0 已发布；本补丁版补的是 v0.81.0 tag 之后合入的 #585（转发 runtime 反馈）：
 外部 Harness 被超时终止但 stdout 已产出部分结构化结果，旧规则只能落
 `timeout + full`，报告丢掉「哪些面没跑完」；强落 `partial` 会被 `Result.Validate` 拒绝。
-
 - `partial` 允许 `completed / timeout / cancelled / failed`（有产出才可能部分完成）；
   `rejected / unsupported`（未执行）必须 `full`；`pending / running`（尚未终局）不得 `partial`
 - `delegate/delegatetest` 超时场景改为 `timeout + partial + 缺失面`
 - ADR-0012 修订 Completeness 规则与报告投影边界：`TIMEOUT / CANCELLED / FAILED`
   不因 partial 改写成 `PARTIAL`（完整性是正交轴，报告层同时携带生命周期词 + 缺失面）
-Refs #575
 
 ## [v0.81.0] — 2026-12-06
 
