@@ -687,8 +687,8 @@ modules:
   # 分区后「哪个区域有权提交这个任务域」此前没有判据。本包只给契约与判据，
   # 共享权威的持久化/选主归宿主（与 taskboard「不给存储实现」同一条分工）。
   - id: ownership
-    roots: [ownership]
-    requires: ["ext:github.com/oekit/pkg"]
+    roots: [ownership, ownership/ownershiptest]
+    requires: ["ext:github.com/oekit/pkg", "ext:github.com/oekit/concurrency"]
     owner: harness
     managed: true
     notes: |
@@ -2634,7 +2634,7 @@ thresholds:
   # 耦合提醒（删包时必须同做）：modules 段与 scan_roots 段必须**同步**——
   # 只摘一边，policy 自校验当天即红（「登记在 modules 段却不在 thresholds.scan_roots
   # 段」/「thresholds.scan_roots 项 %q 不存在或无法读取」）。
-  scan_roots: [protocol, statemachine, eventbus, ptc, watchdog, delta, drain, reconcile, contract, checkpoint, sop, artifact, artifact/artifacttest, commitgate, tooldisclose, guardset, sideeffect, sidetest, retryplan, egress, preset, taskboard, taskboard/boardtest, invocation, invocation/invocationtest, skilldisclose, hookengine, delegate, runner, runner/runnertest, worktree, gatecheck, trajectory, archcheck, internal/ledgerstatus, internal/acceptancepath, internal/routeledger, internal/invariantledger, internal/hostsurface, cmd, backend, handoff, ownership, eval, coord, worker, scheduling, cost, tenant, controlplane, metrics, finalize, steer, dispatch, deadline, raceprobe]
+  scan_roots: [protocol, statemachine, eventbus, ptc, watchdog, delta, drain, reconcile, contract, checkpoint, sop, artifact, artifact/artifacttest, commitgate, tooldisclose, guardset, sideeffect, sidetest, retryplan, egress, preset, taskboard, taskboard/boardtest, invocation, invocation/invocationtest, skilldisclose, hookengine, delegate, runner, runner/runnertest, worktree, gatecheck, trajectory, archcheck, internal/ledgerstatus, internal/acceptancepath, internal/routeledger, internal/invariantledger, internal/hostsurface, cmd, backend, handoff, ownership, ownership/ownershiptest, eval, coord, worker, scheduling, cost, tenant, controlplane, metrics, finalize, steer, dispatch, deadline, raceprobe]
   enforce: true
   # enforce=true 时超阈值即非零退出。切换条件（两条均已满足，2026-10-18 切换）：
   #   1) 现存超限项清零或显式登记为债；

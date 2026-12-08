@@ -29,7 +29,7 @@ updated: 2026-12-08
 
 ## 二、包→平面映射与跨面规则
 
-**映射表**（56 包全量，覆盖 api-lifecycle 登记面；平面 = C/E/R/X，复合值如 `C+R`
+**映射表**（57 包全量，覆盖 api-lifecycle 登记面；平面 = C/E/R/X，复合值如 `C+R`
 主平面取首字参与规则——本轮无复合）：
 
 | pkg | 平面 | 职责 |
@@ -78,6 +78,7 @@ updated: 2026-12-08
 | `backend` | E | 执行后端注册与出进程执行（容器后端接线面） |
 | `handoff` | C | 跨进程任务交接（负责人改写与回执） |
 | `ownership` | R | 跨区域所有权：Epoch + 两阶段转移 + 围栏 |
+| `ownership/ownershiptest` | R | 所有权权威共享契约套件（11 场景判 Authority/Fencer 实现，#631） |
 | `eval` | X | 任务评估判据面（收口评分的纯函数） |
 | `coord` | R | 协调后端原语：租约 / 对账 / 续期（store_lease、store_reconcile、board_renew 全是恢复面动词） |
 | `worker` | E | 驱动循环：领取→执行→提交编排、租约续期与接管 |

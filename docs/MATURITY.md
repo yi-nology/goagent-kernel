@@ -80,8 +80,9 @@ updated: 2026-12-09
 | internal/invariantledger | 维持演进 | — | — | — | 内部件，#523 对账门禁专用（11-28 立包） |
 | internal/hostsurface | 维持演进 | — | — | — | 内部件，#524 接入面门禁专用（11-28 立包） |
 | backend | 维持演进 | — | runtime 真实 import | TestFaultSilentBudgetCannotWinOnWeakestIsolation（沉默预算不得被最弱档选中）+ 基础设施故障与作业失败分层用例 | 执行后端契约刚立，Docker/K8s 接入形态待真实引擎磨合；故障路径已有选路与失败分层两类注入 |
-| handoff | 维持演进 | — | — | — | 四问契约草案刚落，跨进程存储形态未定 |
-| ownership | 维持演进 | — | — | — | 单提交新件（11-17），落库形态与真实多区域接入未验证 |
+| handoff | 维持演进 | — | — | TestFaultExpiredTicketLateTakeAndReplyRejected（#631：过期单三形态 + 代次递增） | 四问契约草案刚落，跨进程存储形态未定；TTL 过期边界已有机判面 |
+| ownership | 维持演进 | — | — | TestFaultCandidateEpochCommitRejectedBeforeConfirm + TestOwnershipTransferInterleavingExhaustive（#636）+ ownership/ownershiptest 契约套件接 MemoryAuthority（#631） | 单提交新件（11-17）；换代边界与交错已有机判面（#636/#631），落库形态与真实多区域接入未验证 |
+| ownership/ownershiptest | 维持演进 | — | 本仓 MemoryAuthority（`ownership.TestAuthorityContractOnMemoryAuthority`） | — | 所有权权威共享契约套件（v0.91.0 / #631）：11 场景 + 接入契约段；下游持久化权威首接入后补三维证据 |
 | eval | 维持演进 | — | — | — | 录制/重放判项词表开放未收；零消费方，叠在 trajectory 之上非重叠 |
 | coord | 维持演进 | — | runtime 真实 import | TestFaultMalformedRecordIsRejected + TestFaultConcurrentTxnInfraErrorIsNotLoser（+ 坏实现 CAS 判据 ConcurrentTxnRedOnBrokenBackend） | Backend 三原语形状待 Redis/etcd 真实接入反馈；故障路径已有存储损坏 / infra 错误 / 非原子实现三类注入 |
 | worker | 维持演进 | 窗口内无接口 breaking（近期 30 条为缺陷修复与测试补齐） | runtime 必接 import（HOST-SURFACE 必须接） | 全仓最厚：faultmatrix 14 类 + TestFaultClaimedWorkerDies + TestFaultLeaseExpired | 三维客观证据全仓最齐，但本包 reason 自述「Registry 接口与 Loop 六段边界还要随宿主反馈调整」= 判据面未定型——边界收敛后**首批转晋级候选** |

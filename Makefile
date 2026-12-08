@@ -444,12 +444,13 @@ unit: fmt-check vet lint
 # contract：契约套件层（六大共享契约套件自测 + 本仓宿主接入，issue #607）。
 # 判「判据自身没坏（含变异打红）」且「本仓实现与套件不脱钩」。
 contract:
-	$(EXPORT) $(GOENV) go test ./sidetest/... ./taskboard/boardtest/... ./invocation/invocationtest/... ./delegate/delegatetest/... ./artifact/artifacttest/... ./runner/runnertest/... -count=1
+	$(EXPORT) $(GOENV) go test ./sidetest/... ./taskboard/boardtest/... ./invocation/invocationtest/... ./delegate/delegatetest/... ./artifact/artifacttest/... ./runner/runnertest/... ./ownership/ownershiptest/... -count=1
 	$(EXPORT) $(GOENV) go test ./invocation -run '^TestConformance' -count=1
 	$(EXPORT) $(GOENV) go test ./runner -run '^TestSelectorContract' -count=1
 	$(EXPORT) $(GOENV) go test ./coord -run 'Board|Store' -count=1
 	$(EXPORT) $(GOENV) go test ./sideeffect -run 'Contract|Suite' -count=1
-	@echo "契约套件自测 + 本仓宿主接入 ✓（sidetest + boardtest + invocationtest + delegatetest + artifacttest + runnertest）"
+	$(EXPORT) $(GOENV) go test ./ownership -run '^TestAuthorityContract' -count=1
+	@echo "契约套件自测 + 本仓宿主接入 ✓（sidetest + boardtest + invocationtest + delegatetest + artifacttest + runnertest + ownershiptest）"
 
 # fault-injection：故障注入层（checkpoint 的注入矩阵 + ptc 的注入场景 +
 # worker/faultmatrix 的跨部署模式故障矩阵，issue #193）。
