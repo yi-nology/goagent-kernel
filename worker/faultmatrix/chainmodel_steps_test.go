@@ -13,6 +13,7 @@ import (
 
 	"github.com/oekit/pkg/errors"
 
+	"github.com/yi-nology/goagent-kernel/contract"
 	"github.com/yi-nology/goagent-kernel/controlplane"
 	"github.com/yi-nology/goagent-kernel/coord"
 	"github.com/yi-nology/goagent-kernel/statemachine"
@@ -182,20 +183,20 @@ func stepExpire(e *chainEnv) {
 
 // stepRequestApproval 执行中请求审批：环节轴 running → waiting_approval。
 func stepRequestApproval(e *chainEnv) {
-	mustStep(e, statemachine.StatusRunning, statemachine.StatusWaitingApproval)
+	mustStep(e, contract.StatusRunning, contract.StatusWaitingApproval)
 	e.step = stepWaiting
 }
 
 // stepApprove 审批通过：waiting_approval → approved → running，租约不动。
 func stepApprove(e *chainEnv) {
-	mustStep(e, statemachine.StatusWaitingApproval, statemachine.StatusApproved)
-	mustStep(e, statemachine.StatusApproved, statemachine.StatusRunning)
+	mustStep(e, contract.StatusWaitingApproval, contract.StatusApproved)
+	mustStep(e, contract.StatusApproved, contract.StatusRunning)
 	e.step = stepRunning
 }
 
 // stepReject 审批拒绝：环节进终态，持有者释放租约（板上回到 open）。
 func stepReject(e *chainEnv) {
-	mustStep(e, statemachine.StatusWaitingApproval, statemachine.StatusRejected)
+	mustStep(e, contract.StatusWaitingApproval, contract.StatusRejected)
 	e.step = stepRejected
 	if err := e.board.Release(e.ctx, e.id, e.token); err != nil {
 		e.t.Fatalf("拒绝后释放租约应成功: %v", err)
@@ -209,7 +210,7 @@ func stepHolderCommit(e *chainEnv) {
 	if err := e.board.Complete(e.ctx, e.id, e.token); err != nil {
 		e.t.Fatalf("持有者栅栏提交应成功: %v", err)
 	}
-	mustStep(e, statemachine.StatusRunning, statemachine.StatusSucceeded)
+	mustStep(e, contract.StatusRunning, contract.StatusSucceeded)
 	e.step = stepSucceeded
 }
 
@@ -267,7 +268,7 @@ func stepLateCommit(e *chainEnv, stale bool) {
 // stepBypassApproval 接管方跳过审批探针：环节轴 waiting_approval → succeeded
 // 必须被 statemachine 拒——执行权换了主人，治理闸不跟着换。
 func stepBypassApproval(e *chainEnv) {
-	mustStepIllegal(e, statemachine.StatusWaitingApproval, statemachine.StatusSucceeded)
+	mustStepIllegal(e, contract.StatusWaitingApproval, contract.StatusSucceeded)
 }
 
 // stepSecondClaim 活租约上的第二次认领探针：必须被拒（唯一持有者），
