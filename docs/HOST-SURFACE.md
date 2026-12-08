@@ -47,13 +47,18 @@ updated: 2026-12-08
 
 **地面真相（如实登记，2026-12-08 复勘）**：按 **README / USAGE 代码块里的 kernel
 import 去重**（`make hostsurfacecheck` 报告行的「N 条文档 import」即此口径，当前 **43**；
-运行时的 15 个为跨仓人工统计），USAGE 教 43 个包的 import，goagent-runtime 参考实现
-真用 15 个，**交集 15（全覆盖）**；
+运行时的 19 个为跨仓人工统计（口径：goagent-runtime 生产代码里 import `goagent-kernel/*` 的去重条数，2026-12-08 对 goagent-runtime origin/main c5f6ce8 复勘；**跨仓数字，本仓门禁判不到，须随该仓变动重核**），USAGE 教 43 个包的 import，goagent-runtime 参考实现
+真用 19 个，**交集 17/19**（`sop` / `worktree` 两包运行时在用但 USAGE 尚未教，见下方欠账注记）；
 `backend` / `controlplane` / `invocation` / `tenant` / `worker` / `coord` 六包曾有
 「宿主真在用但 USAGE 没有接入节」的教学欠账，已于 2026-12-06 补齐（USAGE
 §3.26–§3.31），另补了 MATURITY 点名的 `deadline`（§3.32）。反向「教了但参考实现
-没用」的 23 个是判定环 / 门禁面——参考 runtime 是存储编排层，不跑模型侧工具环，
+没用」的 26 个（文档 import 43 减交集 17，同上口径与 as-of）是判定环 / 门禁面——参考 runtime 是存储编排层，不跑模型侧工具环，
 属正常差异而非文档说谎。
+
+- **教学面欠账（2026-12-08 复勘新增）**：`sop` 与 `worktree` 两包 runtime 生产代码在用，
+  但 USAGE 尚无接入节（文档代码块口径 README ∪ USAGE 教了 43 个 import，不含这两包）⇒ 交集为 17/19，不是全覆盖。
+  两包都在本表「可选」类，**补 USAGE 接入节是教学面欠账，不在本轮文档订正范围**
+  ——本轮只把数字改对，欠账另行清。
 
 | pkg | 分类 | 职责 |
 |---|---|---|
@@ -123,7 +128,7 @@ import 去重**（`make hostsurfacecheck` 报告行的「N 条文档 import」�
   正文提到的包名、`go get` 命令行、CHANGELOG 历史快照都不算「教宿主 import」。
 - 「USAGE 没教但宿主真在用」的六个包（见 §二地面真相）曾是**教学面欠账**；2026-12-06
   已补节（USAGE §3.26–§3.31，另补 `deadline` §3.32）——按代码块 import 口径，
-  参考运行时的 15 个 kernel import 与 USAGE 的交集为 **15/15**。本清单仍给分类定性，
+  参考运行时的 19 个 kernel import 与 USAGE 的交集为 **17/19**（口径同上，跨仓统计）。本清单仍给分类定性，
   教学面的正文单源在 USAGE 各节。
 - **两种装配形态（2026-11-28 实跑对账补记，见 docs/HOST-SURFACE-LOOP-20261128.md）**：
   「必须接」指**默认机制面**——embedded 形态（宿主 runner 直驱 taskboard + checkpoint
