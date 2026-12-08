@@ -39,46 +39,50 @@ func sandboxRequest() sandbox.Request {
 	return sandbox.Request{Program: ""}
 }
 
-// requireMemoryLimitSupport 当前环境兜不住内存时跳过，并**说清为什么**。
+// requireMemoryLimitSupport 当前环境兜不住内存时先判 localFact 再显式跳过（issue #606）。
 //
-// 跳过理由必须写明「本环境兜不住」——不能让一条恒跳过的用例看起来像「测过了」。
-// CI 跑 ubuntu-24.04（cgroup v2 默认开启），故真兜底那条在 CI 上是**真跑**的。
+// 事实校准：GitHub Actions 的 ubuntu-24.04 runner 为容器化环境，未委派 memory 控制器
+// 写权限，ptc.MemoryLimitSupported() 返回 false（详见 docs/CROSS-ENV-VERIFY-20261021.md）；
+// 真 OOM 杀进程验收在特权 Linux 机以 `make ptc-memlimit-e2e` 执行并登记于
+// docs/acceptance-paths.yaml（`ptc-memory-limit`）。
 //
-// # 降 skip 面（issue #606）：先判一条**不依赖 cgroup** 的进程内事实
-//
-// 形态照抄 worker/faultmatrix 的 localFact 纪律——「缺环境也要判一条进程内
-// 事实，不许用 Skip 冒充已覆盖」。故探测失败时**不是直接 Skip**：
-//
-//  1. 先断言「本环境确实兜不住」这件事本身可被识别（错误分类可辨）；
-//  2. 再断言「宿主仍存活且仍可执行」——这半条**不依赖 cgroup**，任何环境都成立；
-//  3. 最后才 Skip，并写明「哪两条已判、哪一条因缺环境未判」。
-//
-// ⇒ 即使 runner 底座翻了、这两条用例静默跳过，输出里也留得下「父侧分类 +
-// 宿主存活」两条已验事实，而不是一片 `ok`。
+// 两道防线防「无声跳过」：
+//  1. AGENT_HARNESS_REQUIRE_MEMORY_LIMIT=1 时缺能力直接 t.Fatalf（特权验收机禁 skip）；
+//  2. 常规环境缺能力时先跑真实进程内事实（localFact）：
+//     - 要求 MaxMemory>0 时 SubprocessProvider 必须 fail-closed 返回 ErrMemoryLimitUnsupported；
+//     - 宿主仍存活且不带 MaxMemory 的子进程执行仍正常完成；
+//     最后再对依赖内核 cgroup 的 OOM 杀进程段显式 Skip。
 func requireMemoryLimitSupport(t *testing.T) {
 	t.Helper()
 	if ptc.MemoryLimitSupported() {
 		return
 	}
-
-	// 事实一（不依赖 cgroup）：「本环境兜不住」这个结论必须**可被识别**——
-	// 错误分类用独立哨兵 ErrMemoryLimitUnsupported 表达，不是模糊字符串。
-	// 用 errors.Is 判，不看错误文案。
-	if !errors.Is(ptc.ErrMemoryLimitUnsupported, ptc.ErrMemoryLimitUnsupported) {
-		t.Fatalf("兜底不支持的哨兵错误不可自识别（哨兵构造异常）")
+	if os.Getenv("AGENT_HARNESS_REQUIRE_MEMORY_LIMIT") == "1" {
+		t.Fatalf("已声明必须验证 cgroup v2 memory.max（AGENT_HARNESS_REQUIRE_MEMORY_LIMIT=1），但当前环境 ptc.MemoryLimitSupported()==false")
 	}
 
-	// 事实二（不依赖 cgroup）：宿主仍存活、仍可执行。
-	// 探针失败只说明「兜不住」，不该说明「宿主死了」——两件事必须分开判。
-	// 宿主存活由本测试进程自身在场即证；「仍可执行」用一次空执行探一次。
+	// 事实一（不依赖 cgroup）：带 MaxMemory 的子进程执行必须 fail-closed 返回 ErrMemoryLimitUnsupported，
+	// 不得静默忽略内存上限放行运行。
 	bin := buildChildProgram(t)
-	p := ptc.NewSubprocessProvider(ptc.SubprocessOptions{Stages: allowStages(), ExePath: bin})
-	if _, err := p.Exec(context.Background(), sandboxRequest()); err != nil {
-		t.Fatalf("宿主应仍可执行（内存兜底不可用 ≠ 宿主不可用），实得 %v", err)
+	denied := ptc.NewSubprocessProvider(ptc.SubprocessOptions{
+		Stages:    allowStages(),
+		ExePath:   bin,
+		MaxMemory: 256 << 20,
+		Program:   `return 1;`,
+		Timeout:   20 * time.Second,
+	})
+	if _, err := denied.Exec(context.Background(), sandboxRequest()); !errors.Is(err, ptc.ErrMemoryLimitUnsupported) {
+		t.Fatalf("缺 cgroup 环境要求 MaxMemory 必须 fail-closed 返回 ErrMemoryLimitUnsupported，实得 %v", err)
 	}
 
-	t.Skip("本环境建不出带 memory.max 的 cgroup（内存兜底不可用）⇒ 真兜底那条（子进程被内核杀）未验证；" +
-		"已判的进程内事实：兜底不支持可被 errors.Is 识别 + 宿主存活且仍可执行")
+	// 事实二（不依赖 cgroup）：宿主仍存活、不带 MaxMemory 的常规执行仍可正常完成。
+	p := ptc.NewSubprocessProvider(ptc.SubprocessOptions{Stages: allowStages(), ExePath: bin, Program: `return 1;`, Timeout: 20 * time.Second})
+	if out, err := p.Exec(context.Background(), sandboxRequest()); err != nil || !out.OK {
+		t.Fatalf("宿主应仍可执行（内存兜底不可用 ≠ 宿主不可用），实得 out=%+v err=%v", out, err)
+	}
+
+	t.Skip("本环境建不出带 memory.max 的 cgroup（内存兜底不可用）⇒ 真 OOM 杀进程段未验证（特权机跑 make ptc-memlimit-e2e，见 docs/CROSS-ENV-VERIFY-20261021.md）；" +
+		"已判的进程内事实：MaxMemory 请求 fail-closed 返回 ErrMemoryLimitUnsupported + 宿主存活且仍可执行")
 }
 
 // buildChildProgram 编译一个「子进程形态」的小程序，返回可执行文件路径。
@@ -181,9 +185,9 @@ func TestSubprocessExecutesProgram(t *testing.T) {
 // 非 Linux（macOS / Windows）没有 cgroup；Linux 上若当前 cgroup 不可写
 // （容器里没委派 memory 控制器），同样建不出来。
 //
-// 此时**跳过**而不是让用例红——但跳过的理由必须写明「本环境兜不住」，
-// 不能让它看起来像「测过了」。CI 跑 ubuntu-24.04（cgroup v2 默认开启），
-// 故这条用例在 CI 上是**真跑**的，不是恒跳过。
+// 此时先验 localFact（fail-closed 拒收 MaxMemory + 宿主存活）再对内核 OOM 段
+// 显式跳过——真 OOM 验收见 docs/CROSS-ENV-VERIFY-20261021.md 与
+// docs/acceptance-paths.yaml（`ptc-memory-limit` / `make ptc-memlimit-e2e`）。
 func TestSubprocessMemoryLimitKillsChild(t *testing.T) {
 	requireMemoryLimitSupport(t)
 	bin := buildChildProgram(t)

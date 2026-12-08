@@ -1,52 +1,54 @@
-// Command capabilityprobe —— 「能力探测型用例在 CI 上真跑」的机械判据。
+// Command capabilityprobe —— 「能力探测型用例是否真跑」的机械判据（issue #606）。
 //
 // # 守的是什么
 //
-// 本仓 AGENTS.md「门禁绿 ≠ 机制成立」一节记录过一次实录：带 `t.Skip` 的用例
-// 在 `make check` 的输出里与真跑通过**完全一样**（都是 `ok`）。当时 ptc 的两条
-// 内存兜底端到端验收用例靠 `ptc.MemoryLimitSupported()` 探测，探测失败即
-// `t.Skip`——而「这条路径在 CI 上会被执行吗」**只有注释在断言**（issue #606）。
+// 本仓 AGENTS.md「门禁绿 ≠ 机制成立」一节记录过实录：带 `t.Skip` 的用例在
+// `make check` 输出里与真跑通过**完全一样**（都是 `ok`）。`ptc` 的两条内存兜底
+// 端到端验收用例靠 `ptc.MemoryLimitSupported()` 探测，探测失败即 `t.Skip`——
+// 此前测试注释错误地断言「CI ubuntu-24.04 上真跑」，而 `docs/CROSS-ENV-VERIFY-20261021.md`
+// 早已实测证明 GitHub Actions 容器化 runner 建不出带 `memory.max` 的子 cgroup
+// （`mkdir /sys/fs/cgroup/...: permission denied`）。
 //
-// GitHub runner 是容器化的：「cgroup v2 控制器可见」≠「能建出子 cgroup 并写
-// memory.max」。runner 镜像换底座就可能翻掉 ⇒ 翻掉之后，那两条验收用例
-// （子进程超限被内核杀、父侧收到「执行域异常终止」、宿主存活）**无声消失**，
-// 全绿依旧。
+// # 判据两档（不让 CI 永久红，也不让特权机静默跳过）
 //
-// # 判据形态（刻意不复用被检对象的判断逻辑）
+// 本探针**独立**判一次「本环境能不能建出带 memory.max 的 cgroup」（候选顺序与
+// ptc 的 `cgroupCandidates()` 同款：进程自己的 cgroup 优先、统一层级根兜底），
+// 并与被检对象 `ptc.MemoryLimitSupported()` 交叉对账：
 //
-// 被检对象是 `ptc.MemoryLimitSupported()`（它自己怎么判定是它的事）。本探针
-// **独立**判一次「本环境能不能建出带 memory.max 的 cgroup」：
-//   - 直接读 `/sys/fs/cgroup/cgroup.controllers`（有没有 memory 控制器）；
-//   - 直接读 `/proc/self/cgroup`（本进程在哪个 cgroup、什么层级）；
-//   - 实际**建**一个子 cgroup、写入 memory.max、读回、删除。
-//
-// ⇒ 若 `ptc.MemoryLimitSupported()` 与探针结论不一致，那本身是缺陷（被检对象
-// 与独立事实源对不上），同样判红。两边不一致比单边失败更难查，必须当场暴露。
-//
-// # 判定面
-//
-// 这是**环境能力**判据，不是代码正确性判据：它在 CI 的 Linux runner 上必须
-// 为 true（能力缺失是**环境回归**，不是「此环境不适用」）；在非 Linux 平台上
-// 显式跳过（Windows job 不该因此判红）。
+//  1. **常规档（默认，用于 `make unit` / CI）**：
+//     - 探针结论与 `ptc.MemoryLimitSupported()` **必须一致**——两边不一致说明
+//     被检对象探测逻辑自身漂移，当场**判红**；
+//     - 非 Linux 显式打印平台跳过理由并 exit 0；
+//     - 容器化/无委派写权限的 Linux（如 GitHub Actions ubuntu-24.04）如实打印
+//     缺失特征并指向 `docs/acceptance-paths.yaml` 的 `ptc-memory-limit` 路径
+//     （`make ptc-memlimit-e2e`），exit 0（不造一条常年红的假门禁）。
+//  2. **严格档（`--strict`，用于特权 Linux 验收机 `make ptc-memlimit-e2e`）**：
+//     - Linux 上 `Supported=false` 一律**判红（exit 1）**——声明要真验内存兜底的
+//     环境缺能力时必须当场暴露，绝不静默跳过。
 //
 // 用法：
 //
-//	go run ./cmd/capabilityprobe            # Linux 上判能力；非 Linux 显式跳过
+//	go run ./cmd/capabilityprobe            # 探测能力 + 与 ptc.MemoryLimitSupported() 交叉对账
+//	go run ./cmd/capabilityprobe --strict   # 严格档：Linux 缺 memory.max 写权限即红（特权机验收）
 //	go run ./cmd/capabilityprobe --json     # 机器可读输出
 package main
 
 import (
 	"encoding/json"
+	"flag"
 	"fmt"
 	"os"
-	"path/filepath"
+	"path"
 	"runtime"
 	"strings"
+
+	"github.com/yi-nology/goagent-kernel/ptc"
 )
 
 type probeResult struct {
 	OS              string   `json:"os"`
 	Supported       bool     `json:"supported"`
+	PTCSupported    bool     `json:"ptcSupported"`
 	Controllers     string   `json:"cgroupControllers"`
 	SelfCgroup      string   `json:"selfCgroup"`
 	SubCgroupMade   bool     `json:"subCgroupMade"`
@@ -58,10 +60,13 @@ type probeResult struct {
 }
 
 func main() {
-	asJSON := len(os.Args) > 1 && os.Args[1] == "--json"
+	asJSON := flag.Bool("json", false, "输出机器可读 JSON")
+	strict := flag.Bool("strict", false, "严格档：Linux 缺带 memory.max 的子 cgroup 能力即红（特权验收机用）")
+	flag.Parse()
+
 	res := probe()
 
-	if asJSON {
+	if *asJSON {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
 		_ = enc.Encode(res)
@@ -71,38 +76,45 @@ func main() {
 		}
 		if res.SkipReason != "" {
 			fmt.Printf("capabilityprobe: 跳过——%s\n", res.SkipReason)
-		}
-		if res.SkipReason == "" {
-			fmt.Printf("capabilityprobe: 内存上限能力=%v（子 cgroup 建出=%v，memory.max 写入=%v，读回=%q）\n",
-				res.Supported, res.SubCgroupMade, res.MemoryMaxWrote, res.MemoryMaxRead)
+		} else {
+			fmt.Printf("capabilityprobe: 内存上限能力=%v（ptc.MemoryLimitSupported=%v，子 cgroup 建出=%v，memory.max 写入=%v，读回=%q）\n",
+				res.Supported, res.PTCSupported, res.SubCgroupMade, res.MemoryMaxWrote, res.MemoryMaxRead)
+			if !res.Supported && !*strict {
+				fmt.Println("capabilityprobe: 当前为容器化/无委派写权限的 Linux 环境（见 docs/CROSS-ENV-VERIFY-20261021.md）；ptc 用例已先验 localFact（fail-closed 拒收 MaxMemory + 宿主存活），真 OOM 验收请于特权机跑 make ptc-memlimit-e2e")
+			}
 		}
 	}
 
-	if err := verdict(res); err != nil {
+	if err := verdict(res, *strict); err != nil {
 		fmt.Fprintf(os.Stderr, "capabilityprobe: %v\n", err)
 		os.Exit(1)
 	}
 }
 
-// verdict 把探测结果翻译成门禁结论（退出码的唯一决定者）。
-//
-// 抽成纯函数是为了**让自测能证明判据有牙齿**：
-// 「能力缺失 ⇒ 判红」这条规则若写在 main 里，自测就只能靠「跑一遍看退出码」
-// 来验——而本机（macOS）走的是跳过分支，永远验不到「红」的那一侧 ⇒
-// 判据被改成恒绿时自测照样全绿（2026-12-08 实测的变异形态）。
+// verdict 把探测结果翻译成门禁结论（纯函数，退出码的唯一决定者）。
 //
 // 规则：
-//   - SkipReason 非空（平台不适用）⇒ 跳过，判绿（但必须打印理由）；
-//   - SkipReason 为空且 Supported=false（Linux 上能力缺失 = 环境回归）⇒ **判红**；
-//   - Supported=true ⇒ 判绿。
-func verdict(res probeResult) error {
+//   - 非 Linux 必须带 SkipReason（无理由跳过 ⇒ 红，防静默）；带理由且未谎报支持 ⇒ 绿；
+//   - Linux 上 SkipReason 必须为空，且探针 Supported 必须与 ptc.MemoryLimitSupported() 一致
+//     （两者漂移说明探测逻辑自身出错 ⇒ 常规/严格两档一律判红）；
+//   - strict=true 时，Linux 上 Supported=false ⇒ **判红**（特权验收机缺能力即环境回归）；
+//   - strict=false 时，Linux 上 Supported=false 且与 ptc 一致 ⇒ 透明打印后放行（容器化 runner 真实形态）。
+func verdict(res probeResult, strict bool) error {
 	if res.SkipReason != "" {
-		return nil // 显式跳过（不是静默——理由已打印）
+		if res.Supported {
+			return fmt.Errorf("跳过形态不得同时声称 supported=true（skipReason=%q）", res.SkipReason)
+		}
+		return nil
 	}
-	if !res.Supported {
-		return fmt.Errorf("本 Linux 环境建不出带 memory.max 的 cgroup ⇒ 内存兜底相关的验收用例在 CI 上会 t.Skip（无声消失）。\n"+
-			"  这不是「此环境不适用」，而是环境回归（runner 底座变了 / 委派丢失）。\n"+
-			"  机制：ptc 内存兜底的两条 e2e 验收用例依赖此能力；能力没了 ⇒ 用例静默跳过 ⇒ 门禁全绿但机制未验。\n"+
+	if res.OS != "linux" {
+		return fmt.Errorf("非 Linux 平台（%s）未给出跳过理由——禁止静默跳过", res.OS)
+	}
+	if res.Supported != res.PTCSupported {
+		return fmt.Errorf("独立探针（supported=%v）与 ptc.MemoryLimitSupported()（%v）结论不一致——被检对象探测逻辑漂移",
+			res.Supported, res.PTCSupported)
+	}
+	if strict && !res.Supported {
+		return fmt.Errorf("严格档（--strict）要求本 Linux 环境可建带 memory.max 的 cgroup，但能力缺失（环境回归）。\n"+
 			"  缺失特征：%s", strings.Join(res.MissingFeatures, "；"))
 	}
 	return nil
@@ -146,7 +158,9 @@ func (realFS) removeAll(path string) error { return os.RemoveAll(path) }
 
 // probe 独立探测本环境的内存上限能力（生产入口）。
 func probe() probeResult {
-	return probeWith(realFS{})
+	res := probeWith(realFS{})
+	res.PTCSupported = ptc.MemoryLimitSupported()
+	return res
 }
 
 // probeWith 用给定的文件系统实现探测能力（生产走 probe，用例走 probeWith）。
@@ -258,7 +272,7 @@ func ownCgroupDir(selfCgroup string) string {
 		if rel == "" || rel == "/" {
 			return ""
 		}
-		return filepath.Join(cgroupRoot, rel)
+		return path.Join(cgroupRoot, rel)
 	}
 	return ""
 }
@@ -271,13 +285,13 @@ func makeSubCgroup() (string, bool, error) {
 	self := readTrim("/proc/self/cgroup")
 	var tried []string
 	for _, base := range cgroupCandidates(self) {
-		child := filepath.Join(base, "capabilityprobe-probe")
+		child := path.Join(base, "capabilityprobe-probe")
 		if err := os.Mkdir(child, 0o750); err != nil {
 			tried = append(tried, fmt.Sprintf("%s（%v）", base, err))
 			continue
 		}
 		// 建了但没有 memory.max ⇒ 这个层级没启用 memory 控制器，白建。
-		if _, err := os.Stat(filepath.Join(child, "memory.max")); err != nil {
+		if _, err := os.Stat(path.Join(child, "memory.max")); err != nil {
 			_ = os.Remove(child)
 			tried = append(tried, fmt.Sprintf("%s（无 memory.max）", base))
 			continue

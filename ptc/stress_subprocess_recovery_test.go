@@ -241,16 +241,19 @@ func TestStressSubprocessKillMidRunReaps(t *testing.T) {
 // 那半条依赖 cgroup，缺环境时如实标注未验。
 func TestStressSubprocessOOMKillRecycles(t *testing.T) {
 	if !ptc.MemoryLimitSupported() {
-		// 不依赖 cgroup 的事实：普通执行后 goroutine 计数不失控。
+		if os.Getenv("AGENT_HARNESS_REQUIRE_MEMORY_LIMIT") == "1" {
+			t.Fatalf("已声明必须验证 cgroup v2 memory.max（AGENT_HARNESS_REQUIRE_MEMORY_LIMIT=1），但当前环境 ptc.MemoryLimitSupported()==false")
+		}
+		// 不依赖 cgroup 的事实：普通执行后 goroutine 计数不失控 + 宿主仍可执行。
 		binLocal := buildChildProgram(t)
 		_ = ptc.Run(context.Background(), `return 1`, nil, ptc.Options{Stages: allowStages()})
 		baseLocal := baselineGoroutines()
-		pLocal := ptc.NewSubprocessProvider(ptc.SubprocessOptions{Stages: allowStages(), ExePath: binLocal})
-		if _, err := pLocal.Exec(context.Background(), sandbox.Request{Program: ""}); err != nil {
-			t.Fatalf("宿主应仍可执行（内存兜底不可用 ≠ 宿主不可用），实得 %v", err)
+		pLocal := ptc.NewSubprocessProvider(ptc.SubprocessOptions{Stages: allowStages(), ExePath: binLocal, Program: `return 1;`, Timeout: 20 * time.Second})
+		if out, err := pLocal.Exec(context.Background(), sandbox.Request{Program: ""}); err != nil || !out.OK {
+			t.Fatalf("宿主应仍可执行（内存兜底不可用 ≠ 宿主不可用），实得 out=%+v err=%v", out, err)
 		}
 		waitGoroutinesBack(t, baseLocal)
-		t.Skip("本环境建不出带 memory.max 的 cgroup（内存兜底不可用）⇒ 真 OOM 后的 goroutine 回落未验证；" +
+		t.Skip("本环境建不出带 memory.max 的 cgroup（内存兜底不可用）⇒ 真 OOM 后的 goroutine 回落未验证（特权机跑 make ptc-memlimit-e2e）；" +
 			"已判的进程内事实：普通执行后 goroutine 不失控 + 宿主仍可执行")
 	}
 	bin := buildChildProgram(t)
