@@ -87,6 +87,20 @@ jobs:
           # 「给不出结论」（exit 2）失败，而不是静默跳过。
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # ── 环境能力探针（issue #606）：能力探测型用例在 CI 上真跑吗？ ──
+      # ptc 的两条内存兜底 e2e 验收用例靠 ptc.MemoryLimitSupported() 探测，
+      # 探测失败即 t.Skip——而「这条路径在 CI 上会被执行吗」此前**只有注释在
+      # 断言**。GitHub runner 是容器化的：「cgroup v2 控制器可见」≠「能建出子
+      # cgroup 并写 memory.max」；runner 底座一翻 ⇒ 那两条验收用例（子进程超限
+      # 被内核杀、父侧收到「执行域异常终止」、宿主存活）**无声消失**，全绿依旧。
+      #
+      # 本 step 独立判一次（不调 ptc.MemoryLimitSupported）：读 cgroup.controllers
+      # → 真建子 cgroup → 写 memory.max → 读回。Linux 上能力缺失 = **环境回归**
+      # ⇒ 判红（不是「此环境不适用」）。非 Linux 显式打印理由并 exit 0
+      # （Windows job 不该因此判红）。
+      - name: 环境能力探针（内存兜底 cgroup v2 能力必须成立）
+        run: go run ./cmd/capabilityprobe
+
   # ── race 层：全仓竞态检测（开 cgo）──
   # 竞态是本类内核最贵的一类缺陷（代次/闸/共享 map 都在并发路径上，失效形态
   # 是「偶尔给错答案」，单线程用例永远绿）。独立成层：它比单测慢一个量级，
