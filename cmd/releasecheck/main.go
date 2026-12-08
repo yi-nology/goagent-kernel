@@ -27,13 +27,18 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"os"
 	"os/exec"
 	"strings"
 
 	"github.com/oagentkit/runtime/procx"
+	"github.com/oekit/pkg/errors"
 )
+
+// errInconclusive 数据源不可达导致门禁给不出结论（退出码 2，区别于违规退出码 1）。
+var errInconclusive = errors.New("releasecheck: 无法取得 GitHub Releases 事实，给不出结论")
 
 const changelogPath = "CHANGELOG.md"
 
@@ -73,10 +78,59 @@ var legacyMixed = map[string]string{
 }
 
 func main() {
-	if err := run(); err != nil {
+	checkReleases := flag.Bool("check-releases", false, "核对全部 git tag 是否均已存在对应 GitHub Release（缺一即红，issue #603）")
+	flag.Parse()
+
+	var err error
+	if *checkReleases {
+		err = runCheckReleases(fetchReleases)
+	} else {
+		err = run()
+	}
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "releasecheck: %v\n", err)
+		if errors.Is(err, errInconclusive) {
+			os.Exit(2)
+		}
 		os.Exit(1)
 	}
+}
+
+// runCheckReleases 核对仓库全部 git tag 是否都已有对应 GitHub Release（issue #603）。
+func runCheckReleases(fetch func() (map[string]bool, error)) error {
+	tags, err := listTags()
+	if err != nil {
+		return err
+	}
+	rels, err := fetch()
+	if err != nil {
+		return errors.Wrap(errInconclusive, err.Error())
+	}
+	missing := missingReleases(tags, rels, "")
+	if len(missing) > 0 {
+		fmt.Printf("releasecheck: %d 个 git tag 缺失对应的 GitHub Release：\n", len(missing))
+		for _, t := range missing {
+			fmt.Println("  - " + t)
+		}
+		fmt.Println("修法：用 `gh release create <tag> --notes ...` 补发缺失公告（详见 issue #603）")
+		return fmt.Errorf("发版纪律未满足（tag ↔ GitHub Release 缺口）")
+	}
+	fmt.Printf("releasecheck: tag ↔ GitHub Release 对账 ✓（全部 %d 个 tag 均有 Release）\n", len(tags))
+	return nil
+}
+
+func listTags() ([]string, error) {
+	rawTags, err := gitOut("tag", "--list")
+	if err != nil {
+		return nil, err
+	}
+	var tags []string
+	for _, t := range strings.Split(rawTags, "\n") {
+		if t = strings.TrimSpace(t); t != "" {
+			tags = append(tags, t)
+		}
+	}
+	return tags, nil
 }
 
 func run() error {
@@ -139,20 +193,27 @@ func run() error {
 	}
 
 	// 5. CHANGELOG 段覆盖全部 tag（历史段整批消失 = 下游读不到旧版发布说明）
-	rawTags, err := gitOut("tag", "--list")
+	tags, err := listTags()
 	if err != nil {
 		return err
-	}
-	var tags []string
-	for _, t := range strings.Split(rawTags, "\n") {
-		if t = strings.TrimSpace(t); t != "" {
-			tags = append(tags, t)
-		}
 	}
 	for _, t := range missingSections(tags, md) {
 		problems = append(problems, fmt.Sprintf(
 			"%s 缺历史段「## [%s]」——CHANGELOG 必须覆盖本仓全部 tag（%d 个 tag 只剩少数段的事故见 issue #495）；跑 gen_changelogs.py 全量重生成",
 			changelogPath, t, len(tags)))
+	}
+
+	// 6. 可选（CI tag 推送开启 RELEASECHECK_VERIFY_RELEASES=1）：此前所有历史 tag 必须已发 GitHub Release。
+	if os.Getenv("RELEASECHECK_VERIFY_RELEASES") == "1" {
+		rels, rerr := fetchReleases()
+		if rerr != nil {
+			return errors.Wrap(errInconclusive, rerr.Error())
+		}
+		for _, t := range missingReleases(tags, rels, version) {
+			problems = append(problems, fmt.Sprintf(
+				"历史 tag %s 缺少对应的 GitHub Release——发版仪式在 tag 之后中断（issue #603）；请补发 gh release create %s",
+				t, t))
+		}
 	}
 
 	if len(problems) > 0 {

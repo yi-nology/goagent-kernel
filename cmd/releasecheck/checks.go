@@ -147,3 +147,21 @@ func firstReplacementChar(s string) (line int, bad bool) {
 	}
 	return 0, false
 }
+
+// missingReleases 判 git tag 是否都有对应的 GitHub Release（纪律 6，issue #603）。
+//
+// exclude 非空时跳过该 tag（用于 tag 推送瞬间：本次刚打的 tag 尚未执行 gh release create，
+// 但此前所有历史 tag 必须已完成发版——避免鸡生蛋死锁同时堵住「v0.77.0~v0.80.0 四连漏发」）。
+// 独立审计模式（-check-releases）传 exclude="" 核对全部 tag。
+func missingReleases(tags []string, releases map[string]bool, exclude string) []string {
+	var missing []string
+	for _, t := range tags {
+		if exclude != "" && t == exclude {
+			continue
+		}
+		if !releases[t] {
+			missing = append(missing, t)
+		}
+	}
+	return missing
+}

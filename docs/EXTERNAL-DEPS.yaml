@@ -634,6 +634,14 @@ deps:
       exempt: ""
       reason: 执行外部动作本身就是目的：注入了就能绕过真实文件/真实命令（门禁纪律本身要求读真文件、跑真命令）
     - package: cmd/releasecheck
+      function: fetchReleases
+      deps:
+        - exec
+      role: tool
+      seam: ""
+      exempt: ""
+      reason: 执行外部动作本身就是目的：拉取真实 GitHub Releases 列表与本地 git tag 对账（issue #603，同 cmd/ledgercheck.fetchIssueStates）
+    - package: cmd/releasecheck
       function: gitOut
       deps:
         - exec
@@ -644,11 +652,12 @@ deps:
     - package: cmd/releasecheck
       function: run
       deps:
+        - env
         - fs
       role: tool
       seam: ""
       exempt: ""
-      reason: 执行外部动作本身就是目的：注入了就能绕过真实文件/真实命令（门禁纪律本身要求读真文件、跑真命令）
+      reason: 执行外部动作本身就是目的：注入了就能绕过真实文件/真实命令（门禁纪律本身要求读真文件、跑真命令；env 为可选 RELEASECHECK_VERIFY_RELEASES 开关）
     - package: cmd/hostsurfacecheck
       function: loadSurface
       deps:

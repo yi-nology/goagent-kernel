@@ -131,3 +131,22 @@ func TestMissingSections(t *testing.T) {
 		t.Fatalf("整批消失必须逐个点名（缺 3 个），实得 %v", got)
 	}
 }
+
+// TestMissingReleases 纪律 6（issue #603）：tag ↔ GitHub Releases 对账。
+func TestMissingReleases(t *testing.T) {
+	tags := []string{"v0.76.0", "v0.77.0", "v0.78.0", "v0.81.0"}
+	all := map[string]bool{"v0.76.0": true, "v0.77.0": true, "v0.78.0": true, "v0.81.0": true}
+	if got := missingReleases(tags, all, ""); len(got) != 0 {
+		t.Fatalf("全部存在时应为空，实得 %v", got)
+	}
+	partial := map[string]bool{"v0.76.0": true, "v0.81.0": true}
+	got := missingReleases(tags, partial, "")
+	if len(got) != 2 || got[0] != "v0.77.0" || got[1] != "v0.78.0" {
+		t.Fatalf("缺口必须逐个点名 [v0.77.0 v0.78.0]，实得 %v", got)
+	}
+	// tag 推送瞬间排除正在发布的 version 本身，但历史缺口仍必红
+	got = missingReleases(tags, map[string]bool{"v0.76.0": true, "v0.77.0": true}, "v0.81.0")
+	if len(got) != 1 || got[0] != "v0.78.0" {
+		t.Fatalf("排除当前 tag 后仍必须抓出历史缺口 v0.78.0，实得 %v", got)
+	}
+}
