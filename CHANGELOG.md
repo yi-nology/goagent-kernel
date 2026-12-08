@@ -2,6 +2,24 @@
 
 > 本文件由 `matrix-tools/scripts/gen_changelogs.py` 从 git 历史生成，按 tag 切段、取每段内的 conventional commit 渲染。
 
+## [v0.89.0] — 2026-12-08
+
+### 重构(oekit)：两波全仓深度采用 oekit 新能力与矩阵家规（#623 / #624）
+
+- **`oekit/logx` 家规全仓收口**：`ptc/ptc.go` 新增包级懒解析 `logx.Delegating("oagentkit-ptc")`，两处裸 `logx.Error` 升级为 `log.CtxError(ctx, ...)` + `logx.ErrKey`（消除 `[default]` 并自动透传 `trace_id`）；`finalize/converge.go`（1 处）与 `steer/run.go`（4 处）全部硬编码 `"err"` 统一改为 `logx.ErrKey`。
+- **`oekit/pkg/errors.Recovered` + `panictest` 矩阵契约套件**：`eventbus/durable.go`（`insertStore`）与 `controlplane/audit.go`（`appendAudit`）淘汰手写 `recover()` 拼串，改走 `errors.Recovered`（`controlplane` 经 `errors.Append(ErrAuditorPanic, perr)` 同时保留哨兵与 `*errors.PanicError` 栈/值/原始 error 身份）；在 `ptc`、`eventbus`、`controlplane`、`worker` 全面接入 `oekit/pkg/errors/panictest.Run` 共享契约自测。
+- **`oekit/concurrency/async` 深度采用 + `archcheck` 泛型包装器识别**：`worker` 的 `invokeHandler` / `renewBatchCall` 升级为 `async.RunSafeCtxRet`，`notifyLeaseLost` 升级为 `async.RunSafeLabeled("worker.OnLeaseLost", ...)`，全包停机收场（`executeOne` / `Loop.Run` / `ManagedExecutor`）100% 收口为 `async.DetachedContext(ctx)`（保留取消脱钩与 values 并触发全局 `async.SetContextEnricher`）；全仓生产代码剩余全部 `async.GoSafe`（`worker`/`ptc`/`coord`/`handoff`/`taskboard`/`invocationtest`/`sidetest`/`boardtest`）100% 升级为 `async.GoSafeLabeled`（全仓零无标签生产后台协程）；`archcheck/seampanic.go` 支持泛型包装器实参解包（`IndexExpr`/`IndexListExpr`）并在 `seamrules.go` 与 `architecture-policy.yaml` 登记新包装器。
+- **`oekit/pkg` 微工具单源收编**：`sop/version.go` 移除手写 `crypto/sha256`+`encoding/hex` 与 `sortedUniqueIDs`，改用 `encoding.Sha256Hex` 与 `slicex.Unique`+`slicex.Filter`；`commitgate/store.go` 的 `nonNilCtx` 改委托 `contextx.OrBackground`；`steer/summary.go` 的 `trunc` 改委托 `stringx.TruncRunes`（未超长零 `[]rune` 分配）。
+
+- 杂务(deps)：升级 oekit 依赖地板——pkg v0.74.1 + concurrency v0.44.1（#621）
+
+| 依赖 | 现地板 | 抬到 |
+|---|---|---|
+| `github.com/oekit/pkg` | `v0.73.0` | `v0.74.1` |
+| `github.com/oekit/concurrency` | `v0.44.0` | `v0.44.1` |
+
+- 文档(audit)：订正 #611 遗留的接缝声明点数（11→12）与宿主接入面交集口径（15/15→17/19）（#620）
+
 ## [v0.88.0] — 2026-12-08
 
 ### 新增(gate)：能力探测型用例的机械判据 + 三级判定与基线对账（#606）
