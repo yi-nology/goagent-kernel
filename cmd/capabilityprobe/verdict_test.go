@@ -1,7 +1,8 @@
 // capabilityprobe 的判定面自测（issue #606）。
 //
-// 判定被抽成纯函数 `judge(res, baselineFile)`，并把**基线文件路径做成参数**
-// ——这样「基线说有、现在探测说没有 ⇒ 判红」这条规则在本机（macOS）也可被验。
+// 判定被抽成纯函数 `judge(res, baselineFile, strict)`，并把**基线文件路径做成
+// 参数** ——这样「基线说有、现在探测说没有 ⇒ 判红」这条规则在本机（macOS）也可
+// 被验；strict 档则是特权验收机的口径。
 //
 // # 为什么必须这样拆
 //
@@ -26,11 +27,12 @@ func writeBaseline(t *testing.T, content string) string {
 	return path
 }
 
-// unsupportedProbeResult 一份「Linux 上能力缺失」的探测结果。
+// unsupportedProbeResult 一份「Linux 上能力缺失」的探测结果（探针与 ptc 一致）。
 func unsupportedProbeResult() probeResult {
 	return probeResult{
 		OS:              "linux",
 		Supported:       false,
+		PTCSupported:    false,
 		Controllers:     "cpu io pids",
 		MissingFeatures: []string{"cgroup.controllers 无 memory 控制器"},
 		Notes:           []string{"委派的控制器里没有 memory"},
@@ -42,30 +44,73 @@ func TestJudgeGreenOnSupported(t *testing.T) {
 	res := probeResult{
 		OS:             "linux",
 		Supported:      true,
+		PTCSupported:   true,
 		SubCgroupMade:  true,
 		MemoryMaxWrote: true,
 		MemoryMaxRead:  "1073741824",
 	}
-	j := judge(res, writeBaseline(t, "memory_max_cgroup: true\n"))
-	if j.Red != nil {
-		t.Fatalf("能力成立时应判绿，实得 %v", j.Red)
+	for _, strict := range []bool{false, true} {
+		j := judge(res, writeBaseline(t, "memory_max_cgroup: true\n"), strict)
+		if j.Red != nil {
+			t.Fatalf("strict=%v：能力成立且一致应判绿，实得 %v", strict, j.Red)
+		}
 	}
 }
 
-// TestJudgeSkipOnNonLinux 非 Linux 显式跳过（不判红）——
-// Windows job 不该因为没有 cgroup 而红。
-func TestJudgeSkipOnNonLinux(t *testing.T) {
-	res := probeResult{
+// TestJudgeRedOnPTCMismatch 独立探针 ↔ ptc 结论不一致 ⇒ 判红（被检对象漂移）。
+//
+// 这一条是「交叉对账」的红线：探针判有能力、ptc 判没能力（或反过来）⇒ 被检
+// 对象的探测逻辑漂移了 ⇒ 它判错时会带着用例一起判错 ⇒ 一致地错 ⇒ 无信号。
+func TestJudgeRedOnPTCMismatch(t *testing.T) {
+	for _, strict := range []bool{false, true} {
+		res := probeResult{OS: "linux", Supported: false, PTCSupported: true}
+		j := judge(res, writeBaseline(t, "memory_max_cgroup: false\n"), strict)
+		if j.Red == nil || !strings.Contains(j.Red.Error(), "不一致") {
+			t.Fatalf("strict=%v：探针与 ptc 结论不一致必须判红，实得 %v", strict, j.Red)
+		}
+	}
+}
+
+// TestJudgeSkipAndNoSilentSkip 跳过必须带理由；无理由的跳过即静默跳过 ⇒ 判红。
+func TestJudgeSkipAndNoSilentSkip(t *testing.T) {
+	skip := probeResult{
 		OS:         "windows",
 		Supported:  false,
 		SkipReason: "仅 linux 有 cgroup v2 的 memory.max 等价物（本平台 windows）",
 	}
-	j := judge(res, "")
+	j := judge(skip, "", true)
 	if j.Red != nil {
-		t.Fatalf("非 Linux 平台应显式跳过而非判红，实得 %v", j.Red)
+		t.Fatalf("非 Linux 显式跳过应放行，实得 %v", j.Red)
 	}
 	if len(j.Notes) == 0 {
 		t.Fatal("跳过必须留下可读的理由（Notes）")
+	}
+	contradict := skip
+	contradict.Supported = true
+	if j := judge(contradict, "", false); j.Red == nil {
+		t.Fatal("跳过形态同时声称 supported=true 必须判红")
+	}
+	silent := probeResult{OS: "darwin", Supported: false}
+	if j := judge(silent, "", false); j.Red == nil {
+		t.Fatal("非 Linux 无理由静默跳过必须判红")
+	}
+}
+
+// TestJudgeStrictRedOnLinuxCapabilityLoss 严格档下能力缺失必须判红。
+//
+// 严格档是**特权 Linux 验收机**的口径：那里必须真能建出带 memory.max 的
+// 子 cgroup，否则「内存兜底」这条机制压根没被验过。
+func TestJudgeStrictRedOnLinuxCapabilityLoss(t *testing.T) {
+	res := unsupportedProbeResult()
+	j := judge(res, writeBaseline(t, "memory_max_cgroup: false\n"), true)
+	if j.Red == nil {
+		t.Fatal("严格档下 Linux 能力缺失必须判红")
+	}
+	if !strings.Contains(j.Red.Error(), "环境回归") {
+		t.Errorf("判红文案应点明环境回归，实得 %q", j.Red.Error())
+	}
+	if !strings.Contains(j.Red.Error(), "memory 控制器") {
+		t.Errorf("判红文案应点名缺失特征，实得 %q", j.Red.Error())
 	}
 }
 
@@ -81,7 +126,7 @@ func TestJudgeSkipOnNonLinux(t *testing.T) {
 // 不该判红。⇒ 能力缺失走**显式告警**（结论在 CI 日志里醒目可见），
 // 而「能力从有变无」才是回归（由基线对账判红，见下一用例）。
 func TestJudgeGreenOnKnownPlatformLimit(t *testing.T) {
-	j := judge(unsupportedProbeResult(), writeBaseline(t, "memory_max_cgroup: false\n"))
+	j := judge(unsupportedProbeResult(), writeBaseline(t, "memory_max_cgroup: false\n"), false)
 	if j.Red != nil {
 		t.Fatalf("已知平台限制（基线登记 false）不该判红，实得 %v", j.Red)
 	}
@@ -99,7 +144,7 @@ func TestJudgeGreenOnKnownPlatformLimit(t *testing.T) {
 // 反向验证（变异）：把这里的基线内容从 true 改成 false ⇒ 本用例必须红
 // ——否则「判红逻辑被改坏」就没人发现。
 func TestJudgeRedOnCapabilityRegression(t *testing.T) {
-	j := judge(unsupportedProbeResult(), writeBaseline(t, "memory_max_cgroup: true\n"))
+	j := judge(unsupportedProbeResult(), writeBaseline(t, "memory_max_cgroup: true\n"), false)
 	if j.Red == nil {
 		t.Fatal("基线登记具备、现在探测不到 ⇒ 必须判红（能力回归）")
 	}
@@ -118,7 +163,7 @@ func TestJudgeRedOnCapabilityRegression(t *testing.T) {
 // 找不到它 ⇒ 「能力从有变无」永远判不出来 ⇒ 判据失能 ⇒ 失能不能变成绿。
 func TestJudgeRedWhenBaselineFileMissing(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "not-there.yaml")
-	j := judge(unsupportedProbeResult(), missing)
+	j := judge(unsupportedProbeResult(), missing, false)
 	if j.Red == nil {
 		t.Fatal("基线文件缺失 ⇒ 判据失能 ⇒ 必须判红（不能变成绿）")
 	}
@@ -131,7 +176,7 @@ func TestJudgeRedWhenBaselineFileMissing(t *testing.T) {
 func TestJudgeRedWhenBaselineUnreadable(t *testing.T) {
 	// 目录当文件读 ⇒ 读失败（不是「不存在」）——两种失能面都必须判红。
 	dir := t.TempDir()
-	j := judge(unsupportedProbeResult(), dir)
+	j := judge(unsupportedProbeResult(), dir, false)
 	if j.Red == nil {
 		t.Fatal("基线文件不可读 ⇒ 判据失能 ⇒ 必须判红")
 	}
@@ -145,7 +190,7 @@ func TestJudgeRedWhenBaselineUnreadable(t *testing.T) {
 // 这是「登记面缺失」：文件在 ⇒ 读得到 ⇒ 但 memory_max_cgroup 没登记 ⇒
 // 「能力从有变无」这条规则永远匹配不上 ⇒ 门禁看起来在、其实不会红。
 func TestJudgeRedWhenCapabilityNotRegistered(t *testing.T) {
-	j := judge(unsupportedProbeResult(), writeBaseline(t, "other_capability: true\n"))
+	j := judge(unsupportedProbeResult(), writeBaseline(t, "other_capability: true\n"), false)
 	if j.Red == nil {
 		t.Fatal("基线未登记 memory_max_cgroup ⇒ 登记面缺失 ⇒ 必须判红")
 	}
@@ -173,7 +218,7 @@ func TestJudgeNeverSilentSkip(t *testing.T) {
 		t.Fatal("能力缺失必须留下可读的原因（Notes）")
 	}
 	// 结论仍须可见：已知平台限制 ⇒ 绿，但必须带一条告警说明。
-	j := judge(res, writeBaseline(t, "memory_max_cgroup: false\n"))
+	j := judge(res, writeBaseline(t, "memory_max_cgroup: false\n"), false)
 	if j.Red != nil {
 		t.Fatalf("已知平台限制不该判红，实得 %v", j.Red)
 	}
@@ -185,8 +230,8 @@ func TestJudgeNeverSilentSkip(t *testing.T) {
 // TestJudgeNotesWhenSupportedButBaselineFalse 能力成立但基线还写着 false ⇒
 // 提示可以更新基线（能力新增不是回归 ⇒ 不判红）。
 func TestJudgeNotesWhenSupportedButBaselineFalse(t *testing.T) {
-	res := probeResult{OS: "linux", Supported: true, SubCgroupMade: true, MemoryMaxWrote: true, MemoryMaxRead: "1073741824"}
-	j := judge(res, writeBaseline(t, "memory_max_cgroup: false\n"))
+	res := probeResult{OS: "linux", Supported: true, PTCSupported: true, SubCgroupMade: true, MemoryMaxWrote: true, MemoryMaxRead: "1073741824"}
+	j := judge(res, writeBaseline(t, "memory_max_cgroup: false\n"), false)
 	if j.Red != nil {
 		t.Fatalf("能力新增不是回归，不该判红，实得 %v", j.Red)
 	}

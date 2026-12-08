@@ -8,15 +8,21 @@ package main
 import (
 	"fmt"
 	"os"
-	"path/filepath"
+	"path"
 	"runtime"
 	"strings"
+
+	"github.com/yi-nology/goagent-kernel/ptc"
 )
 
 // probeResult 探针采到的事实。
+//
+// 只放**事实**（看到了什么、建没建出、写没写进去），不放结论——结论由 judge
+// 从事实 + 基线推出。混在一起就会出现「结论是探测出来的还是猜出来的」分不清。
 type probeResult struct {
 	OS              string   `json:"os"`
 	Supported       bool     `json:"supported"`
+	PTCSupported    bool     `json:"ptcSupported"`
 	Controllers     string   `json:"cgroupControllers"`
 	SelfCgroup      string   `json:"selfCgroup"`
 	SubCgroupMade   bool     `json:"subCgroupMade"`
@@ -64,8 +70,13 @@ func (realFS) writeFile(path string, data []byte, perm os.FileMode) error {
 func (realFS) removeAll(path string) error { return os.RemoveAll(path) }
 
 // probe 独立探测本环境的内存上限能力（生产入口）。
+//
+// 顺带读一次 `ptc.MemoryLimitSupported()` 的结论供**交叉对账**用——读的是结论，
+// 不是复用它的判定逻辑（判定仍由探针自己的事实做出）。
 func probe() probeResult {
-	return probeWith(realFS{})
+	res := probeWith(realFS{})
+	res.PTCSupported = ptc.MemoryLimitSupported()
+	return res
 }
 
 // probeWith 用给定的文件系统实现探测能力（生产走 probe，用例走 probeWith）。
@@ -75,7 +86,7 @@ func probeWith(fs fsOps) probeResult {
 
 // probeOn 用给定的文件系统实现与平台名探测能力。
 //
-// 平台名是**参数**而不是读 runtime.GOOS：判据的失败分支（缺控制器 /
+// 平台名是**参数**而不是读 runtime.GOOS：判据的三条失败分支（缺控制器 /
 // 建不出子 cgroup / 写不进 memory.max）只在 linux 上才有意义，而 CI 与开发
 // 机的平台各不相同 ⇒ 若平台判断写死，这三条分支在任何一台机器上都跑不到 ⇒
 // 用例只能 t.Skip ⇒ 覆盖门禁看着是绿的，判据改坏了也没信号（这正是 issue
@@ -167,6 +178,10 @@ func cgroupCandidates(selfCgroup string) []string {
 // ⚠️ 必须按 `0::` 前缀**逐行**找：/proc/self/cgroup 可能有多行（v1 与 v2
 // 混用时），只有「0::」前缀的那行才是 cgroup v2 的统一层级。
 // （第一版探针用「第一个冒号后的段」解析——在多行文件上会取错行。）
+//
+// 路径拼接用 `path.Join`（**POSIX 语义**）而不是 `filepath.Join`：cgroup 路径
+// 本来就是 POSIX 形态，与宿主平台无关 ⇒ 用 filepath.Join 会让同一份判据在
+// Windows 上算出反斜杠形态的期望值，windows job 直接红（2026-12-08 实测）。
 func ownCgroupDir(selfCgroup string) string {
 	for _, line := range strings.Split(selfCgroup, "\n") {
 		line = strings.TrimSpace(line)
@@ -177,7 +192,7 @@ func ownCgroupDir(selfCgroup string) string {
 		if rel == "" || rel == "/" {
 			return ""
 		}
-		return filepath.Join(cgroupRoot, rel)
+		return path.Join(cgroupRoot, rel)
 	}
 	return ""
 }
@@ -190,13 +205,13 @@ func makeSubCgroup() (string, bool, error) {
 	self := readTrim("/proc/self/cgroup")
 	var tried []string
 	for _, base := range cgroupCandidates(self) {
-		child := filepath.Join(base, "capabilityprobe-probe")
+		child := path.Join(base, "capabilityprobe-probe")
 		if err := os.Mkdir(child, 0o750); err != nil {
 			tried = append(tried, fmt.Sprintf("%s（%v）", base, err))
 			continue
 		}
 		// 建了但没有 memory.max ⇒ 这个层级没启用 memory 控制器，白建。
-		if _, err := os.Stat(filepath.Join(child, "memory.max")); err != nil {
+		if _, err := os.Stat(path.Join(child, "memory.max")); err != nil {
 			_ = os.Remove(child)
 			tried = append(tried, fmt.Sprintf("%s（无 memory.max）", base))
 			continue

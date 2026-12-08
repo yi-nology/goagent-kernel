@@ -73,6 +73,9 @@ func TestMakeSubCgroupReal(t *testing.T) {
 //
 // 第一版探针用「第一个冒号后的段」解析 ⇒ 在多行文件上会取错行 ⇒ 建子组
 // 找错父目录 ⇒ 假红（2026-12-08 CI 实测形态）。
+//
+// 期望值用 **POSIX 形态**（path.Join 语义）：cgroup 路径与宿主平台无关 ⇒
+// 期望值若按 filepath.Join 算，Windows 上会变成反斜杠形态 ⇒ windows job 红。
 func TestOwnCgroupDir(t *testing.T) {
 	cases := []struct {
 		name string
@@ -82,12 +85,12 @@ func TestOwnCgroupDir(t *testing.T) {
 		{
 			name: "统一层级行",
 			in:   "0::/user.slice/user-0.slice\n",
-			want: filepath.Join(cgroupRoot, "user.slice", "user-0.slice"),
+			want: "/sys/fs/cgroup/user.slice/user-0.slice",
 		},
 		{
 			name: "多行时取 0:: 那行",
 			in:   "3:cpu:/some/v1/path\n0::/user.slice/session-1.scope\n",
-			want: filepath.Join(cgroupRoot, "user.slice", "session-1.scope"),
+			want: "/sys/fs/cgroup/user.slice/session-1.scope",
 		},
 		{
 			name: "根层级不产出目录",
@@ -117,7 +120,7 @@ func TestCgroupCandidatesOrder(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("候选数应为 2（自己的 cgroup + 根），实得 %d：%v", len(got), got)
 	}
-	if got[0] != filepath.Join(cgroupRoot, "user.slice", "session-1.scope") {
+	if got[0] != "/sys/fs/cgroup/user.slice/session-1.scope" {
 		t.Errorf("第一个候选必须是进程自己的 cgroup，实得 %q", got[0])
 	}
 	if got[1] != cgroupRoot {

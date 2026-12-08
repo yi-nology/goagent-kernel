@@ -74,7 +74,7 @@ func TestLocationOfExceptionWorksWhenAvailable(t *testing.T) {
 	}
 	_, runErr := vm.RunProgram(p)
 	if runErr == nil {
-		t.Skip("该 goja 版本未在 RunProgram 上抛异常，跳过")
+		t.Fatalf("goja 必须在 RunProgram 上抛异常（升级若改变此行为必须立刻显形，不得静默跳过，issue #606）")
 	}
 	loc := locationOfException(runErr, 0)
 	if !loc.Valid() {
@@ -97,7 +97,7 @@ func TestLocationOfExceptionIgnoresMismatchedSource(t *testing.T) {
 	}
 	_, runErr := vm.RunProgram(p)
 	if runErr == nil {
-		t.Skip("该 goja 版本未在 RunProgram 上抛异常，跳过")
+		t.Fatalf("goja 必须在 RunProgram 上抛异常（升级若改变此行为必须立刻显形，不得静默跳过，issue #606）")
 	}
 	if loc := locationOfException(runErr, 0); loc.Valid() {
 		t.Fatalf("源名不匹配的帧不该被当成程序位置，实得 %+v", loc)

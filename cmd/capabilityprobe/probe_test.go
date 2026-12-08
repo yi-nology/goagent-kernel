@@ -43,14 +43,14 @@ type fakeFS struct {
 	removed     []string // 清理过的路径
 }
 
-func (f *fakeFS) readTrim(path string) string {
-	f.reads = append(f.reads, path)
+func (f *fakeFS) readTrim(p string) string {
+	f.reads = append(f.reads, p)
 	switch {
-	case strings.HasSuffix(path, "/cgroup.controllers"):
+	case strings.HasSuffix(p, "/cgroup.controllers"):
 		return f.controllers
-	case strings.HasSuffix(path, "/self/cgroup"):
+	case strings.HasSuffix(p, "/self/cgroup"):
 		return f.selfCgroup
-	case strings.HasSuffix(path, "/memory.max"):
+	case strings.HasSuffix(p, "/memory.max"):
 		if f.readBack != "" {
 			return f.readBack
 		}
@@ -66,13 +66,13 @@ func (f *fakeFS) makeSubCgroup() (string, bool, error) {
 	return "/sys/fs/cgroup/probe", true, nil
 }
 
-func (f *fakeFS) writeFile(path string, _ []byte, _ os.FileMode) error {
-	f.writes = append(f.writes, path)
+func (f *fakeFS) writeFile(p string, _ []byte, _ os.FileMode) error {
+	f.writes = append(f.writes, p)
 	return f.writeErr
 }
 
-func (f *fakeFS) removeAll(path string) error {
-	f.removed = append(f.removed, path)
+func (f *fakeFS) removeAll(p string) error {
+	f.removed = append(f.removed, p)
 	return nil
 }
 

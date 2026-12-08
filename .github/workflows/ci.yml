@@ -90,14 +90,18 @@ jobs:
       # ── 环境能力探针（issue #606）──────────────────────────────────
       # ptc 的两条内存兜底 e2e 验收用例靠 ptc.MemoryLimitSupported() 探测，
       # 探测失败即 t.Skip——而「这条路径在 CI 上会被执行吗」此前**只有注释在
-      # 断言**。runner 底座一翻 ⇒ 那两条验收用例（子进程超限被内核杀、父侧
-      # 收到「执行域异常终止」、宿主存活）**无声消失**，全绿依旧。
+      # 断言**。GitHub Actions 容器化 ubuntu-24.04 未委派 memory 写权限
+      # （实测两个候选位置 mkdir 均 permission denied，见
+      # docs/CROSS-ENV-VERIFY-20261021.md）。
       #
       # 门禁**本体在 Makefile 的 capabilityprobe 目标里**（本仓纪律：推送后才
       # 说话的门禁等于没有门禁），由上面那次 `make unit` 一并执行——所以这里
       # **不再单开一个直呼 go run 的 step**（那会绕开 Makefile 目标、且重复跑
-      # 同一判据）。判定口径见 Makefile 里该目标的注释与
-      # docs/capability-baseline.yaml。
+      # 同一判据）。判定口径：常规档核对「独立探针 ↔ ptc.MemoryLimitSupported()」
+      # 一致（不一致即红）并透明上报能力事实，且与基线
+      # docs/capability-baseline.yaml 对账（基线登记 true 而探测不到 ⇒ 判红）；
+      # 特权 Linux 验收机走 `make ptc-memlimit-e2e`（`--strict` +
+      # `AGENT_HARNESS_REQUIRE_MEMORY_LIMIT=1`）。
 
   # ── race 层：全仓竞态检测（开 cgo）──
   # 竞态是本类内核最贵的一类缺陷（代次/闸/共享 map 都在并发路径上，失效形态
