@@ -142,7 +142,10 @@ var requiredMatrixCells = []requiredCell{
 	{ClassDBOutageRecovery, ModeCluster, 1},
 	{ClassClockSkew, ModeStandalone, 1},
 	{ClassClockSkew, ModeCluster, 1},
-	{ClassNetworkPartition, ModeCluster, 1},
+	// 网络分区三格（#633 扩 runner 转移行：进程内判定格 ×2 + 真分区声明格，
+	// min=3 ⇒ 删任何一格都红）。
+	{ClassNetworkPartition, ModeCluster, 3},
+	{ClassNetworkPartition, ModeStandalone, 1},
 	{ClassPodForceDelete, ModeCluster, 1},
 
 	// issue #274 新增八类。
@@ -191,6 +194,23 @@ var deploymentMatrix = []matrixCase{
 		name:  "network-partition-lease-takeover",
 		modes: []deploymentMode{ModeCluster},
 		run:   runNetworkPartitionLeaseTakeover,
+	},
+	{
+		// issue #633：runner 执行权转移的观测退化判定（进程内模拟分区）。
+		class: ClassNetworkPartition,
+		name:  "runner-transfer-observation-partition",
+		modes: []deploymentMode{ModeStandalone, ModeCluster},
+		run:   runRunnerTransferObservationPartition,
+	},
+	{
+		// issue #633：真分区格（探测超时的真实网络形态；localFact 先在进程内
+		// 跑同一判定，缺环境时显式 Skip 而不是静默绿）。
+		class: ClassNetworkPartition,
+		name:  "runner-transfer-observation-real-partition",
+		modes: []deploymentMode{ModeCluster},
+		requiresEnv: "两节点真网络分区环境（iptables/nftables 断连或容器网络隔离，可复现探测超时）" +
+			"+ runner 心跳探测与对账链已按宿主接线；触发条件：CI 提供分区环境后执行本格",
+		localFact: runRunnerTransferObservationPartition,
 	},
 	{
 		class: ClassPodForceDelete,

@@ -94,8 +94,8 @@ import 去重**（`make hostsurfacecheck` 报告行的「N 条文档 import」�
 | sop | 可选 | 版本化 SOP 契约：定义/版本/步骤尝试身份、五类节点公共契约、确定性计划与条件/失败判据（不实现引擎） |
 | artifact | 可选 | 工作区与产物完整性契约（Digest / Ref / WorkspaceRevision / Manifest / Lineage / 事件字段） |
 | artifact/artifacttest | 可选 | artifact 内容解析器共享套件（摘要不符 / 未知引用 fail-closed） |
-| runner | 可选 | 执行体能力声明与确定性匹配（能力 / 隔离 / 配额 / 亲和四类拒绝原因；选择序列确定）+ 执行权转移判据（心跳/副作用未知先对账；直接转移必须栅栏旧提交）；不建调度中心 |
-| runner/runnertest | 可选 | 执行体选择器的共享契约套件（宿主调度侧接入即验收：四类拒绝 / 亲和 / 确定性；硬失败不跳过） |
+| runner | 可选 | 执行体能力声明与确定性匹配（能力 / 隔离 / 配额 / 亲和四类拒绝原因；选择序列确定）+ 执行权转移判据（心跳/副作用未知先对账；直接转移必须栅栏旧提交）+ **观测生产判定面**（`JudgeHeartbeatProbes`/`JudgeHeartbeatLease`/`JudgeEffects`，#633：什么输入序列必须产出哪个观测词）；不建调度中心 |
+| runner/runnertest | 可选 | 执行体选择器的共享契约套件（宿主调度侧接入即验收：四类拒绝 / 亲和 / 确定性；硬失败不跳过）+ **观测生产契约**（`RunObservation`，#633：探测/簿记/对账三入口对照判定面 10 场景——恒 alive / 恒 none / 分区下误报 expired 的观测造假红在场景名上） |
 | worktree | 可选 | 工作区隔离原语 |
 | metrics | 可选 | 指标登记与对齐（防重复注册） |
 | cost | 可选 | 成本计量判据（任务级归账） |
