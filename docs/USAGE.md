@@ -3226,11 +3226,15 @@ verdict, err := eval.Assess(eval.Spec{
 ```go
 import "github.com/yi-nology/goagent-kernel/reconcile"
 
-r := reconcile.New(store, pub, reconcile.Config{
+r, err := reconcile.New(store, pub, reconcile.Config{
 	InstanceID: "replica-a",
 	Boot:       time.Now(),         // 进程启动锚点（构造时定格）
-	// Stall / DeadOwner / LeaseTTL / BootGrace 零值取包内缺省
+	// Stall / DeadOwner / LeaseTTL / BootGrace 零值取包内缺省；
+	// 负值 LeaseTTL / BootGrace 装配期返回 ErrInvalidConfig，关闭请走显式开关
 })
+if err != nil {
+	return err
+}
 
 // ① 进程启动时调一次：启动锚点路（定义性孤儿立即收）。
 n, err := r.RecoverBootOrphans(ctx)
@@ -3254,8 +3258,9 @@ n, err = r.FlushFinalizeOutbox(ctx)
   收敛为 `failed` 并写明恢复路径。与 checkpoint 的「续跑而非重放」方向相反、互不替代。
 - **`closed_by` 归因**（`Cause.By`）：`boot-reconcile` / `recovery` /
   `recovery:dead-owner` / `recovery:dead-lease`——四条路不许写成同一个标识。
-- **两个关闭态**：`BootGrace < 0`（显式关闭启动路）与 `Boot` 零值（无启动事实）——
-  都直接返回，不碰存储（防零值锚点误收全量）。
+- **关闭面走显式开关，不以负时长表开关（#615）**：`DisableBootRecovery: true`
+  （显式关闭启动路）与 `Boot` 零值（无启动事实）直接返回、不碰存储；`DisableHeartbeat: true`
+  关闭他副本心跳面；`LeaseTTL < 0` 或 `BootGrace < 0` 在 `New` 装配期直接报 `ErrInvalidConfig`。
 - 判据本体在 `OrphanAtBoot` / `Stalled` / `JudgeLease` 的 Godoc 与
   `boot_test.go` / `recover_test.go` / `finalize_outbox_test.go`，本节引而不重定义。
 

@@ -75,11 +75,11 @@ func TestBootOrphanSkipsEventsAfterAnchorAndForeignOwner(t *testing.T) {
 }
 
 func TestBootPathDisabledStatesNeverScan(t *testing.T) {
-	// BootGrace < 0：conf 显式关闭。
+	// DisableBootRecovery=true：显式关闭启动路。
 	store := &fakeStore{}
-	r, _ := newRig(t, Config{InstanceID: "replica-a", Boot: rbase, BootGrace: -time.Second}, store)
+	r, _ := newRig(t, Config{InstanceID: "replica-a", Boot: rbase, DisableBootRecovery: true}, store)
 	if n := mustRecover(t, r, true); n != 0 || len(store.log()) != 0 {
-		t.Fatalf("负 BootGrace 应整体关闭（不碰存储）, n=%d calls=%v", n, store.log())
+		t.Fatalf("DisableBootRecovery=true 应整体关闭（不碰存储）, n=%d calls=%v", n, store.log())
 	}
 	// 零锚点：防零值锚点误收全量。
 	store2 := &fakeStore{}

@@ -122,7 +122,10 @@ func (r *recorder) pub(sessionID, _ string, _ *uint64, typ, _ string, payload ma
 func newRig(t *testing.T, cfg Config, store *fakeStore) (*Reconciler, *recorder) {
 	t.Helper()
 	rec := newRecorder(store)
-	r := NewWithClock(store, rec.pub, cfg, func() time.Time { return rbase })
+	r, err := NewWithClock(store, rec.pub, cfg, func() time.Time { return rbase })
+	if err != nil {
+		t.Fatalf("newRig 装配失败: %v", err)
+	}
 	return r, rec
 }
 
@@ -283,17 +286,17 @@ func TestInterruptedBeatsReadErrorDegradesButIsReported(t *testing.T) {
 	}
 }
 
-func TestInterruptedNegativeLeaseTTLDisablesBeatsRead(t *testing.T) {
+func TestInterruptedDisableHeartbeatSkipsBeatsRead(t *testing.T) {
 	store := &fakeStore{
 		sessions: []Session{{ID: "s1", Owner: "replica-b", CreatedAt: rbase.Add(-time.Hour)}},
 		last:     map[string]time.Time{"s1": rbase.Add(-(DefaultDeadOwner + time.Second))},
 		beats:    map[string]time.Time{"replica-b": rbase.Add(-time.Second)}, // 若读了就会免检
 	}
-	r, _ := newRig(t, Config{InstanceID: "replica-a", LeaseTTL: -1}, store)
+	r, _ := newRig(t, Config{InstanceID: "replica-a", DisableHeartbeat: true}, store)
 
 	n := mustRecover(t, r, false)
 	if store.beatsCall != 0 {
-		t.Fatalf("LeaseTTL<0（关闭心跳面）不得读 ListBeats, got %d 次", store.beatsCall)
+		t.Fatalf("DisableHeartbeat=true（显式关闭心跳面）不得读 ListBeats, got %d 次", store.beatsCall)
 	}
 	if n != 1 {
 		t.Fatalf("心跳面关闭时他副本回落事件静默并超阈应收敛, n=%d", n)

@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/oekit/pkg/errors"
+
 	"github.com/yi-nology/goagent-kernel/eventbus"
 )
 
@@ -113,25 +115,31 @@ func TestClockInjectionMakesBoundaryDeterministic(t *testing.T) {
 
 // ── 装配 ────────────────────────────────────────────────────────────────
 
-func TestNewRejectsMissingDeps(t *testing.T) {
+func TestNewRejectsMissingDepsAndNegativeDurations(t *testing.T) {
 	pub := func(string, string, *uint64, string, string, map[string]any) {}
 	for _, tc := range []struct {
-		name  string
-		store Store
-		pub   Pub
-		cfg   Config
+		name     string
+		store    Store
+		pub      Pub
+		cfg      Config
+		wantHint string
 	}{
-		{"nil store", nil, pub, Config{InstanceID: "a"}},
-		{"nil pub", &fakeStore{}, nil, Config{InstanceID: "a"}},
-		{"空 InstanceID", &fakeStore{}, pub, Config{}},
+		{"nil store", nil, pub, Config{InstanceID: "a"}, "Store"},
+		{"nil pub", &fakeStore{}, nil, Config{InstanceID: "a"}, "Pub"},
+		{"空 InstanceID", &fakeStore{}, pub, Config{}, "InstanceID"},
+		{"负 LeaseTTL（不得静默关闭心跳面，issue #615）", &fakeStore{}, pub, Config{InstanceID: "a", LeaseTTL: -1}, "DisableHeartbeat"},
+		{"负 LeaseTTL 即使带开关也拒", &fakeStore{}, pub, Config{InstanceID: "a", LeaseTTL: -time.Second, DisableHeartbeat: true}, "DisableHeartbeat"},
+		{"负 BootGrace（不得静默关闭启动路，issue #615）", &fakeStore{}, pub, Config{InstanceID: "a", Boot: rbase, BootGrace: -time.Second}, "DisableBootRecovery"},
+		{"负 BootGrace 即使带开关也拒", &fakeStore{}, pub, Config{InstanceID: "a", Boot: rbase, BootGrace: -time.Second, DisableBootRecovery: true}, "DisableBootRecovery"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			defer func() {
-				if recover() == nil {
-					t.Fatal("装配缺件应 fail fast panic")
-				}
-			}()
-			New(tc.store, tc.pub, tc.cfg)
+			r, err := New(tc.store, tc.pub, tc.cfg)
+			if r != nil || !errors.Is(err, ErrInvalidConfig) {
+				t.Fatalf("应返回 ErrInvalidConfig，got r=%v err=%v", r, err)
+			}
+			if !strings.Contains(err.Error(), tc.wantHint) {
+				t.Fatalf("错误应包含指引 %q，got %v", tc.wantHint, err)
+			}
 		})
 	}
 }
@@ -143,9 +151,12 @@ func TestSessionFinishedCarriesByAttribution(t *testing.T) {
 	}
 	var got map[string]any
 	var gotTyp string
-	r := NewWithClock(store, func(_, _ string, _ *uint64, typ, _ string, payload map[string]any) {
+	r, err := NewWithClock(store, func(_, _ string, _ *uint64, typ, _ string, payload map[string]any) {
 		gotTyp, got = typ, payload
 	}, Config{InstanceID: "replica-a"}, func() time.Time { return rbase })
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	if _, err := r.RecoverInterrupted(context.Background()); err != nil {
 		t.Fatalf("扫描不应带错: %v", err)

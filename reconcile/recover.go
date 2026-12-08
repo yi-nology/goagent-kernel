@@ -18,15 +18,15 @@ import (
 // 无须等 Stall 事件静默。他副本名下的会话**不在本路**（归 RecoverInterrupted
 // 的租约/静默判定管）。
 //
-// 两个关闭态：BootGrace < 0（conf 显式关闭）与 Boot 零值（无启动事实，防
-// 零值锚点误收全量）——都直接返回，不碰存储。
+// 两个关闭态：DisableBootRecovery=true（显式关闭启动路）与 Boot 零值（无启动事实，
+// 防零值锚点误收全量）——都直接返回，不碰存储。
 //
 // 返回 (收敛数, 聚合错误)：单会话的读事实失败/收敛失败**不中止整轮扫描**
 // （一个会话的问题不该让其余孤儿滞留），错误经 errors.Append 聚合带出，
 // 由宿主留痕；ListRunning 失败则整轮无从扫起，立即返回。
 func (r *Reconciler) RecoverBootOrphans(ctx context.Context) (int, error) {
-	if r.cfg.BootGrace < 0 {
-		return 0, nil // conf 显式关闭：回落常规恢复循环（事件静默路径）
+	if r.cfg.DisableBootRecovery {
+		return 0, nil // 显式关闭：回落常规恢复循环（事件静默路径）
 	}
 	if r.cfg.Boot.IsZero() {
 		return 0, nil // 无启动锚点（零值构造宿主）：防零锚点误收全量
@@ -88,7 +88,7 @@ func (r *Reconciler) RecoverBootOrphans(ctx context.Context) (int, error) {
 //     免检、无心跳行回落事件静默（DeadOwner 阈值）。
 //
 // 心跳面读失败**降级不停车**：全体走事件静默判定（恢复不因观测面抖动停摆），
-// 错误随返回值带出留痕。LeaseTTL < 0（conf 关闭心跳面）则根本不读 ListBeats。
+// 错误随返回值带出留痕。DisableHeartbeat=true（显式关闭心跳面）则根本不读 ListBeats。
 func (r *Reconciler) RecoverInterrupted(ctx context.Context) (int, error) {
 	// 每轮先补做待投递的终态事件：上一轮「Finalize 已提交、Flush 未完成」
 	// 或进程重启留下的 Outbox 行在这里重试（issue #272，稳定 ID 幂等）。
@@ -101,7 +101,7 @@ func (r *Reconciler) RecoverInterrupted(ctx context.Context) (int, error) {
 		return 0, errors.Append(errs, errors.Wrap(err, "列 running 会话失败"))
 	}
 	var beats map[string]time.Time
-	if r.lease > 0 {
+	if !r.cfg.DisableHeartbeat {
 		beats, err = r.store.ListBeats(ctx)
 		if err != nil {
 			errs = errors.Append(errs, errors.Wrap(err, "读心跳租约表失败（降级为事件静默判定）"))
