@@ -125,6 +125,152 @@ func splitMaturityRow(line string) []string {
 	return cells
 }
 
+// ── 1.0 收口台账（issue #630：v1.0 冻结集的前置台账）──
+//
+// 「1.0」此前只有一句显式不承诺（api-compat.md「到时候再定」）。本台账把
+// 「哪些包必须进 1.0 冻结集 / 哪些明文留 Experimental / 哪些走合并降级废弃」
+// 收成逐包收口清单，复用既有五分类与三维判据，不新造口径。三条判据：
+//
+//  1. **双向覆盖**：清单里每个 Experimental 包必须有台账行；台账行不许指向
+//     非 Experimental 包（与盘点表同生命周期）；
+//  2. **值域**：处置四值（晋级 / 明文留 / 待合并 / 待废弃）——「晋级候选」
+//     是盘点表的分类，台账的处置是**决定**，值域分开（写错类别 = 收口意图
+//     读不懂，不得静默降级成「不判」）；
+//  3. **处置的证据/理由二选一硬性**：处置 = 晋级 ⇒ 三维证据格必须非空且非
+//     「—」（与盘点表晋级候选同口径）；其余处置 ⇒ 理由格必须非空且非「—」
+//     ——明文留不是「不用解释」，是把「1.0 后升级风险自负」说清楚的机会。
+//
+// 另与盘点表交叉核对：处置 = 晋级 ⇒ 盘点表分类必须是晋级候选（台账说晋级、
+// 盘点说维持 = 两份登记面打架）；处置 = 待废弃 ⇒ 盘点表分类必须是待废弃。
+// 冻结入口：本判定接在 checkMaturity 里（make unit / check 恒判），打 v1.x
+// tag 的 CI run 因此必然过这道闸——不需要独立的版本触发器。
+const freezeHeader = "| pkg | 1.0 处置 | 三维证据或理由 | 目标版本 | 负责判据 | 状态 |"
+
+// 台账处置值域。
+const (
+	freezePromote = "晋级"
+	freezeKeep    = "明文留"
+	freezeMerge   = "待合并"
+	freezeRetire  = "待废弃"
+)
+
+// freezeDispositions 台账处置全量值域（顺序供报告用）。
+var freezeDispositions = []string{freezePromote, freezeKeep, freezeMerge, freezeRetire}
+
+// freezeRow 台账一行。
+type freezeRow struct {
+	Pkg      string
+	Disp     string // 1.0 处置
+	Evidence string // 三维证据或理由（晋级须证据，其余须理由）
+	Target   string // 目标版本
+	Judge    string // 负责判据
+	Status   string // 状态（open / 已收口）
+}
+
+// parseFreezeLedger 解析收口台账表（缺表 = 给不出结论：台账是冻结集的唯一
+// 声明面，缺了它「1.0 收什么口」没人判）。
+func parseFreezeLedger(body string) ([]freezeRow, error) {
+	lines := strings.Split(body, "\n")
+	idx := -1
+	for i, l := range lines {
+		if strings.TrimSpace(l) == freezeHeader {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return nil, fmt.Errorf("%s 找不到 1.0 收口台账（表头须逐字为：%s）", maturityName, freezeHeader)
+	}
+	if idx+1 >= len(lines) || !strings.HasPrefix(strings.TrimSpace(lines[idx+1]), "|---") {
+		return nil, fmt.Errorf("%s 收口台账表头之后缺分隔行（|---| 形态）", maturityName)
+	}
+	var rows []freezeRow
+	for i := idx + 2; i < len(lines); i++ {
+		line := strings.TrimSpace(lines[i])
+		if !strings.HasPrefix(line, "|") {
+			break
+		}
+		cells := splitMaturityRow(line)
+		if len(cells) < 6 {
+			return nil, fmt.Errorf("%s 收口台账行只有 %d 列（须 6 列：%s），行内容：%s",
+				maturityName, len(cells), strings.Trim(freezeHeader, "|"), line)
+		}
+		rows = append(rows, freezeRow{
+			Pkg:      cells[0],
+			Disp:     cells[1],
+			Evidence: cells[2],
+			Target:   cells[3],
+			Judge:    cells[4],
+			Status:   cells[5],
+		})
+	}
+	if len(rows) == 0 {
+		return nil, fmt.Errorf("%s 收口台账一行都没有（表头下没有数据行）", maturityName)
+	}
+	return rows, nil
+}
+
+// checkFreezeLedger 判台账与 Experimental 集合、盘点表的三向一致。
+func checkFreezeLedger(rows []freezeRow, experimental map[string]bool, inventory []maturityRow) []string {
+	probs := []string{}
+	invClass := map[string]string{}
+	for _, r := range inventory {
+		invClass[r.Pkg] = r.Class
+	}
+	seen := map[string]bool{}
+	for _, r := range rows {
+		if seen[r.Pkg] {
+			probs = append(probs, fmt.Sprintf("%s：收口台账包 %s 重复登记——同一包两行，收口结论读哪行无从定位", maturityName, r.Pkg))
+		}
+		seen[r.Pkg] = true
+		if !experimental[r.Pkg] {
+			probs = append(probs, fmt.Sprintf("%s：收口台账行 %s 不是清单里的 Experimental 包——台账只收 Experimental 的口", maturityName, r.Pkg))
+		}
+		knownDisp := false
+		for _, d := range freezeDispositions {
+			if r.Disp == d {
+				knownDisp = true
+				break
+			}
+		}
+		if !knownDisp {
+			probs = append(probs, fmt.Sprintf("%s：包 %s 的 1.0 处置 %q 不在值域（%s）里——处置是收口决定，值域外读不懂",
+				maturityName, r.Pkg, r.Disp, strings.Join(freezeDispositions, " / ")))
+		}
+		if strings.TrimSpace(r.Target) == "" || r.Target == "—" {
+			probs = append(probs, fmt.Sprintf("%s：包 %s 的目标版本为空——没有目标的收口无从验收", maturityName, r.Pkg))
+		}
+		if strings.TrimSpace(r.Judge) == "" || r.Judge == "—" {
+			probs = append(probs, fmt.Sprintf("%s：包 %s 的负责判据为空——收口决定没有判据就无从复核", maturityName, r.Pkg))
+		}
+		if strings.TrimSpace(r.Status) == "" || r.Status == "—" {
+			probs = append(probs, fmt.Sprintf("%s：包 %s 的状态为空——open/已收口必须显式", maturityName, r.Pkg))
+		}
+		if r.Disp == freezePromote {
+			if strings.TrimSpace(r.Evidence) == "" || r.Evidence == "—" {
+				probs = append(probs, fmt.Sprintf("%s：包 %s 处置=晋级但三维证据格为空——冻结集不收没有三维证据的晋级（缺证据 = 愿望，不是收口）", maturityName, r.Pkg))
+			}
+			if invClass[r.Pkg] != classPromote {
+				probs = append(probs, fmt.Sprintf("%s：包 %s 台账处置=晋级但盘点表分类=%s——两份登记面打架（晋级处置必须以晋级候选分类为前提）", maturityName, r.Pkg, invClass[r.Pkg]))
+			}
+			continue
+		}
+		if strings.TrimSpace(r.Evidence) == "" || r.Evidence == "—" {
+			probs = append(probs, fmt.Sprintf("%s：包 %s 处置=%s 但理由格为空——明文留也要把「1.0 后升级风险自负」说清楚", maturityName, r.Pkg, r.Disp))
+		}
+		if r.Disp == freezeRetire && invClass[r.Pkg] != classRetire && invClass[r.Pkg] != classDemote {
+			probs = append(probs, fmt.Sprintf("%s：包 %s 台账处置=待废弃但盘点表分类=%s——两份登记面打架", maturityName, r.Pkg, invClass[r.Pkg]))
+		}
+	}
+	for pkg := range experimental {
+		if !seen[pkg] {
+			probs = append(probs, fmt.Sprintf("%s：清单里的 Experimental 包 %s 没有收口台账行——1.0 冻结集不许有没被收口决定的包（漏一行 = 那个包对 1.0 隐形）",
+				maturityName, pkg))
+		}
+	}
+	return probs
+}
+
 // checkMaturity 判盘点面与清单 Experimental 集合是否一致。
 //
 // 读不到盘点面 = 给不出结论（error，退出码 2）——盘点面是晋级判据的执行体，
@@ -195,6 +341,13 @@ func checkMaturity(root string, m *Manifest) ([]string, error) {
 				maturityName, pkg))
 		}
 	}
+
+	// 1.0 收口台账（issue #630）：与盘点表共用同一份 body。
+	freezeRows, err := parseFreezeLedger(string(body))
+	if err != nil {
+		return nil, err
+	}
+	probs = append(probs, checkFreezeLedger(freezeRows, experimental, rows)...)
 	return probs, nil
 }
 

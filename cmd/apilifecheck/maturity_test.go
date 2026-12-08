@@ -165,3 +165,91 @@ func hasProb(probs []string, sub string) bool {
 	}
 	return false
 }
+
+// —— 1.0 收口台账（issue #630）——
+
+// TestCheckFreezeLedgerMissingRow 漏一行台账 ⇒ 红并点名包名
+// （验收判据的「门禁红并点名包名」形态）。
+func TestCheckFreezeLedgerMissingRow(t *testing.T) {
+	root := writeMiniRepo(t)
+	body := readFile(t, root, maturityName)
+	body = strings.Replace(body, "| internal/deep | 明文留 | 夹具——嵌套包示例，1.0 后升级风险自负 | 1.0 | apilifecheck | open |\n", "", 1)
+	writeFile(t, root, maturityName, body)
+	m, _ := LoadManifest(filepath.Join(root, manifestName))
+	probs, err := checkMaturity(root, m)
+	if err != nil {
+		t.Fatalf("不该给不出结论：%v", err)
+	}
+	if !containsStr(probs, "internal/deep 没有收口台账行") {
+		t.Fatalf("漏台账行必须红并点名包名，实得：%v", probs)
+	}
+}
+
+// TestCheckFreezeLedgerPromoteWithoutEvidence 处置=晋级但证据为空 ⇒ 红。
+// （「冻结集内包缺三维证据」场景——v1.0 tag 的 CI run 必然撞上这道闸。）
+func TestCheckFreezeLedgerPromoteWithoutEvidence(t *testing.T) {
+	root := writeMiniRepo(t)
+	body := readFile(t, root, maturityName)
+	// 先把盘点表 beta 行改成晋级候选（三维证据齐），台账才允许处置=晋级；
+	// 然后台账证据格挖空——两处只挖台账 ⇒ 红。
+	body = strings.Replace(body,
+		"| beta | 维持演进 | — | — | — | 夹具——仍在演进示例 |",
+		"| beta | 晋级候选 | 无 breaking 窗口 | runtime import | TestFault | 夹具——晋级候选示例 |", 1)
+	body = strings.Replace(body,
+		"| beta | 明文留 | 夹具——演进面未定型，1.0 后升级风险自负 | 1.0 | apilifecheck | open |",
+		"| beta | 晋级 | — | 1.0 | apilifecheck | open |", 1)
+	writeFile(t, root, maturityName, body)
+	m, _ := LoadManifest(filepath.Join(root, manifestName))
+	probs, err := checkMaturity(root, m)
+	if err != nil {
+		t.Fatalf("不该给不出结论：%v", err)
+	}
+	if !containsStr(probs, "beta 处置=晋级但三维证据格为空") {
+		t.Fatalf("晋级缺证据必须红，实得：%v", probs)
+	}
+}
+
+// TestCheckFreezeLedgerBadDisposition 处置值域外 ⇒ 红（静默降级封口）。
+func TestCheckFreezeLedgerBadDisposition(t *testing.T) {
+	root := writeMiniRepo(t)
+	body := readFile(t, root, maturityName)
+	body = strings.Replace(body,
+		"| beta | 明文留 |", "| beta | 看情况 |", 1)
+	writeFile(t, root, maturityName, body)
+	m, _ := LoadManifest(filepath.Join(root, manifestName))
+	probs, err := checkMaturity(root, m)
+	if err != nil {
+		t.Fatalf("不该给不出结论：%v", err)
+	}
+	if !containsStr(probs, "不在值域") {
+		t.Fatalf("值域外处置必须红，实得：%v", probs)
+	}
+}
+
+// TestCheckFreezeLedgerLedgerInventoryClash 台账说晋级、盘点说维持 ⇒ 红
+// （两份登记面打架）。
+func TestCheckFreezeLedgerLedgerInventoryClash(t *testing.T) {
+	root := writeMiniRepo(t)
+	body := readFile(t, root, maturityName)
+	body = strings.Replace(body,
+		"| beta | 明文留 | 夹具——演进面未定型，1.0 后升级风险自负 | 1.0 | apilifecheck | open |",
+		"| beta | 晋级 | 无 breaking 窗口；runtime import；TestFault | 1.0 | apilifecheck | open |", 1)
+	writeFile(t, root, maturityName, body)
+	m, _ := LoadManifest(filepath.Join(root, manifestName))
+	probs, err := checkMaturity(root, m)
+	if err != nil {
+		t.Fatalf("不该给不出结论：%v", err)
+	}
+	if !containsStr(probs, "两份登记面打架") {
+		t.Fatalf("台账与盘点打架必须红，实得：%v", probs)
+	}
+}
+
+func containsStr(list []string, sub string) bool {
+	for _, s := range list {
+		if strings.Contains(s, sub) {
+			return true
+		}
+	}
+	return false
+}
