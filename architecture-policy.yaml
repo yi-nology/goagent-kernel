@@ -78,7 +78,7 @@ modules:
 
   - id: eventbus
     roots: [eventbus]
-    requires: ["ext:github.com/oekit/pkg", "ext:github.com/oagentkit/runtime", "ext:github.com/oekit/logx", "ext:github.com/oekit/concurrency"] # onDrop 留痕回调的 panic 隔离复用 subhub（已上移 oekit/pkg/subhub，v0.57.0）；退订监听走 async.GoWithContext（#378 自建逐订阅方克隆的扇出）
+    requires: ["ext:github.com/oekit/pkg", "ext:github.com/oekit/logx", "ext:github.com/oekit/concurrency"] # onDrop 留痕回调的 panic 隔离复用 subhub（oekit/pkg/subhub）；退订监听走 async.GoWithContext（#378 后不再依赖 oagentkit/runtime）
     owner: harness
     managed: true
     notes: 进程内有损广播（缓冲 chan）；持久化在发布点由宿主负责；durable 发布面（#160 写侧）与 event-tail 补灌面（#166 读侧）各为可选接缝，包仍零 DB 依赖
@@ -157,7 +157,7 @@ modules:
   # 从未被执行过，连漂移都没人发现（执行体见 archcheck/deps.go）。
   - id: ptc
     roots: [ptc]
-    requires: [egress, "ext:github.com/oagentkit/guardx", "ext:github.com/oagentkit/runtime", "ext:github.com/oagentkit/toolname", "ext:github.com/oekit/concurrency", "ext:github.com/oekit/pkg", "ext:github.com/oekit/logx"] # guardx 含 sandbox/wire（跨进程协议；执行档位与后端协议自 v0.35.0 起直连） # runtime/procx 管「子进程能看见什么环境」（白名单，非全量继承）；工具名→JS 标识符的规整规则唯一的真相在 oekit/pkg/toolname（v0.58.0 上移）
+    requires: [egress, "ext:github.com/oagentkit/guardx", "ext:github.com/oagentkit/toolname", "ext:github.com/oekit/concurrency", "ext:github.com/oekit/pkg", "ext:github.com/oekit/logx"] # guardx 含 sandbox/wire/logredact；子进程最小环境白名单直连单源 oekit/pkg/procx（已迁出弃用壳 oagentkit/runtime/procx）；工具名→JS 标识符单源 oagentkit/toolname
     owner: harness
     managed: true
     notes: 程序化工具编排沙箱（goja VM，三重预算替代 OS 沙盘）
@@ -802,7 +802,7 @@ modules:
   # 互不改判据。
   - id: dispatch
     roots: [dispatch]
-    requires: ["ext:github.com/oagentkit/toolgate", "ext:github.com/oagentkit/guardx", "ext:github.com/oekit/pkg"]
+    requires: ["ext:github.com/oagentkit/toolgate", "ext:github.com/oagentkit/guardx"]
     owner: harness
     managed: true
     notes: |

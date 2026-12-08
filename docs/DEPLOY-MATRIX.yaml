@@ -63,7 +63,7 @@ capabilities:
       - kind: contract
         ref: sideeffect/key_scope.go#ActionKeyBuilder
       - kind: contract
-        ref: worker/managed.go#ManagedWork
+        ref: worker/managed_types.go#ManagedWork
     delivered_by: "#261"
 
   - id: context-cancellation
@@ -82,7 +82,7 @@ capabilities:
     state: available
     evidence:
       - kind: contract
-        ref: taskboard/taskboard.go#Board
+        ref: taskboard/board.go#Board
       - kind: contract
         ref: https://github.com/oagentkit/goagent-runtime/blob/main/sqliteadapter/board.go#Store.Board
       - kind: contract
@@ -129,7 +129,7 @@ capabilities:
     state: available
     evidence:
       - kind: contract
-        ref: taskboard/taskboard.go#Board
+        ref: taskboard/board.go#Board
       - kind: contract
         ref: https://github.com/oagentkit/goagent-runtime/blob/main/pgstore/board.go#BoardStore
 

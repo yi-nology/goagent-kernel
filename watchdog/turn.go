@@ -82,6 +82,13 @@ type Config struct {
 	OpenTTL time.Duration
 	// SweepEvery 清扫间隔；缺省（<=0）复用 sweepEvery。
 	SweepEvery time.Duration
+	// Now 时钟注入点（活动打点、空闲 TTL 清扫与开放轮括号泄漏判定的唯一时钟源）。
+	// 零值 = time.Now；测试注入 oekit/pkg/timex/clocktest.FakeClock 即可确定性
+	// 推进 TTL 窗口，不再依赖墙钟等待。
+	//
+	// @seam: no-reentry no-blocking panic-caller
+	// 单协程消费内联调用：不得重入 Watcher.Run/observe、不得阻塞、panic 由调用方兜。
+	Now func() time.Time
 }
 
 // turnBracket 一个开放中的轮括号。
@@ -128,7 +135,7 @@ func (w *Watcher) observeTurnStarted(ev eventbus.Event) {
 		}
 		return
 	}
-	w.turnOpen[ev.SessionID] = turnBracket{openedAt: time.Now(), caseID: ev.CaseID}
+	w.turnOpen[ev.SessionID] = turnBracket{openedAt: w.now(), caseID: ev.CaseID}
 }
 
 // observeTurnEnded 闭括号：配对 + 归因 + status 词表三条独立判定，各自告警。

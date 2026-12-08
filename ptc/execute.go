@@ -4,13 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/oekit/pkg/errors"
 	"strings"
 	"time"
 
 	"github.com/dop251/goja"
 	"github.com/oagentkit/guardx/invoke"
 	"github.com/oekit/concurrency/async"
+	"github.com/oekit/pkg/errors"
 )
 
 // execute 执行一段程序源码的**共同执行面**：语法预检 → 建 VM → 挂绑定 → 跑 → 收口。
@@ -87,8 +87,10 @@ func executeProgram(
 	done := make(chan struct{})
 	defer close(done)
 	async.GoSafeLabeled("ptc.execute.interrupt", func() {
+		timer := time.NewTimer(timeout)
+		defer timer.Stop()
 		select {
-		case <-time.After(timeout):
+		case <-timer.C:
 			cancelRun(errDeadline)
 			vm.Interrupt(errDeadline)
 		case <-ctx.Done():

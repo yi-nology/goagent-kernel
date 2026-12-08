@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/oekit/concurrency/async"
 	"github.com/oekit/pkg/errors"
 
 	"github.com/yi-nology/goagent-kernel/taskboard"
@@ -34,11 +35,11 @@ type claimed struct {
 	nextRenew     time.Time // 本地时钟下的下次续期时刻（零值 = 立即到期）
 }
 
-// scheduleRenew 安排下一次续期（本地时钟；TTL 是调用方与存储的共同刻度，
-// 不与存储的绝对 Until 比较——两边时钟可能对不上）。
-func (c *claimed) scheduleRenew(d time.Duration) {
+// scheduleRenew 安排下一次续期（at 由调用方按 Loop 时钟算好，本方法不碰
+// 墙钟——外部时钟单源在 Loop.now，避免与存储时钟或未注入墙钟混用）。
+func (c *claimed) scheduleRenew(at time.Time) {
 	c.mu.Lock()
-	c.nextRenew = time.Now().Add(d)
+	c.nextRenew = at
 	c.mu.Unlock()
 }
 
@@ -76,12 +77,22 @@ const noRenewAfterLeaseLost = time.Hour
 // 此前整个闭包（含宿主 OnLeaseLost 回调）都在锁内，回调回查本包即二次
 // 抢锁死锁、panic 则掀翻心跳协程（issue #326）。
 //
+// 宿主 renew 回调经 oekit/concurrency/async.RunSafeCtxRet 隔离 panic：
+// 与批量路径 renewBatchCall 同口径（issue #368）——宿主 Renew panic 会就地
+// 收编为 *async.PanicError 并上报全局 PanicHandler，随后走同一条
+// recordRenewLocked 计数与退避，既不会因未推进 nextRenew 造成紧循环空转，
+// 也不会因漏记 renewFails 导致 ErrLeaseUnconfirmed 封口判据失效。
+//
+// now 由调用方在锁外取自 Loop 时钟接缝传入（#366/#369：禁止持锁调用注入时钟，
+// 且以调用前时刻作续期锚点比调用后更保守，不会因网络 RTT 虚增租约余量）。
+//
 // timeout > 0 时单条续期有独立的截止时间（issue #266）：超时按「超时」
 // 单独计数（renewTimeouts），不吞进普通失败；成功并重排下次续期。
 // renewAfter 是成功后的续期间隔（TTL − 安全余量），retryAfter 是失败后的
 // 重试间隔（心跳节拍）。
 func (c *claimed) renew(
 	ctx context.Context,
+	now time.Time,
 	timeout time.Duration,
 	renew func(context.Context) (taskboard.Task, error),
 	renewAfter, retryAfter time.Duration,
@@ -98,15 +109,16 @@ func (c *claimed) renew(
 	if timeout > 0 {
 		rctx, cancel = context.WithTimeout(ctx, timeout)
 	}
-	_, err := renew(rctx)
+	_, err := async.RunSafeCtxRet(rctx, renew)
 	timedOut := rctx.Err() == context.DeadlineExceeded || errors.Is(err, context.DeadlineExceeded)
 	cancel()
 
-	return c.recordRenewLocked(err, timedOut, ctx.Err() != nil, renewAfter, retryAfter, failMax)
+	return c.recordRenewLocked(now, err, timedOut, ctx.Err() != nil, renewAfter, retryAfter, failMax)
 }
 
-// recordRenewLocked 记录一次续期结果并给出结论（持 mu 调用）。
+// recordRenewLocked 记录一次续期结果并给出结论（持 mu 调用；now 由调用方锁外传入）。
 func (c *claimed) recordRenewLocked(
+	now time.Time,
 	err error, timedOut, outerCanceled bool,
 	renewAfter, retryAfter time.Duration,
 	failMax int,
@@ -114,11 +126,11 @@ func (c *claimed) recordRenewLocked(
 	switch {
 	case err == nil:
 		c.renewFails, c.renewTimeouts = 0, 0
-		c.nextRenew = time.Now().Add(renewAfter)
+		c.nextRenew = now.Add(renewAfter)
 		return renewOK
 	case errors.Is(err, taskboard.ErrLeaseLost):
 		c.renewFails, c.renewTimeouts = 0, 0
-		c.nextRenew = time.Now().Add(noRenewAfterLeaseLost)
+		c.nextRenew = now.Add(noRenewAfterLeaseLost)
 		return renewTakenOver
 	default:
 		if timedOut {
@@ -131,13 +143,13 @@ func (c *claimed) recordRenewLocked(
 			return renewRetry // 外层停机：不把抖动升级成「资格无法确认」
 		}
 		if c.renewFails+c.renewTimeouts >= failMax {
-			c.nextRenew = time.Now().Add(noRenewAfterLeaseLost)
+			c.nextRenew = now.Add(noRenewAfterLeaseLost)
 			return renewUnconfirmed
 		}
 		if retryAfter <= 0 {
 			retryAfter = time.Millisecond // 直构测试的兜底，生产恒为正
 		}
-		c.nextRenew = time.Now().Add(retryAfter)
+		c.nextRenew = now.Add(retryAfter)
 		return renewRetry
 	}
 }

@@ -3,6 +3,8 @@ package ptc
 import (
 	"context"
 	"slices"
+
+	"github.com/oekit/pkg/ctxscope"
 )
 
 // RunEnv 一次运行的 PTC 环境（批三百零五 ctx 缝）：runner 在装配完成点（全部工具追加
@@ -21,7 +23,7 @@ type ToolTableEntry struct {
 	Run  func(ctx context.Context, args string) (string, error)
 }
 
-type envKey struct{}
+var envScopeKey = ctxscope.NewKey[RunEnv]("goagent-kernel/ptc.RunEnv")
 
 // WithEnv 注入 PTC 环境（runner 装配点调用）。
 //
@@ -31,7 +33,7 @@ type envKey struct{}
 // 元素里的 func 值不可变，slices.Clone 足够。
 func WithEnv(ctx context.Context, env RunEnv) context.Context {
 	env.Table = slices.Clone(env.Table)
-	return context.WithValue(ctx, envKey{}, env)
+	return ctxscope.With(ctx, envScopeKey, env)
 }
 
 // EnvOf 取 PTC 环境（零值=未装配——run_program 如实回包不假跑）。
@@ -39,7 +41,10 @@ func WithEnv(ctx context.Context, env RunEnv) context.Context {
 // 取出侧同样拷贝（issue #389）：读取方改写拿到的表不得写穿 ctx 里那份；
 // 注入侧与取出侧必须成对，只修一侧另一个方向仍能改穿。
 func EnvOf(ctx context.Context) RunEnv {
-	env, _ := ctx.Value(envKey{}).(RunEnv)
+	if ctx == nil {
+		return RunEnv{}
+	}
+	env, _ := ctxscope.From(ctx, envScopeKey)
 	env.Table = slices.Clone(env.Table)
 	return env
 }

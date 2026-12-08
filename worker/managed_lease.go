@@ -237,7 +237,12 @@ func (s *leaseSession) renewLoop() {
 			inFlightCancel = rcancel
 			inFlightTimedOut = false
 			async.GoSafeLabeled("worker.leaseSession.renew", func() {
-				_, err := s.board.Renew(rctx, s.id, s.token, taskboard.ClaimRequest{TTL: s.ttl})
+				// 走 async.RunSafeCtxRet 收编宿主 Renew panic 并立即投递 *async.PanicError：
+				// 若只靠外层 GoSafeLabeled 吞掉，ch 永不收到值，外层会白白卡满整段 timeout
+				// 且把 inFlight 槽位卡死至 pastDeadline。
+				_, err := async.RunSafeCtxRet(rctx, func(callCtx context.Context) (taskboard.Task, error) {
+					return s.board.Renew(callCtx, s.id, s.token, taskboard.ClaimRequest{TTL: s.ttl})
+				})
 				ch <- err
 			})
 		} else if s.pastDeadline() {

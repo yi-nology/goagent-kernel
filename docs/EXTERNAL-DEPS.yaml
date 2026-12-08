@@ -993,45 +993,21 @@ deps:
       exempt: ""
       reason: 把外部量写进记录；结论不在本层产生（判定在读到该记录的那一层）
     - package: watchdog
-      function: Watcher.maybeSweep
+      function: Watcher.now
       deps:
         - clock
       role: decide
-      seam: ""
-      exempt: '**待补接缝**（不是永久豁免）：清扫节奏与空闲 TTL 的刻度都是墙钟量，而 Watcher 目前没有时钟接缝；给 Watcher 补一个可注入时钟后删掉本条。'
-      reason: '**待补接缝**（不是永久豁免）：清扫节奏与空闲 TTL 的刻度都是墙钟量，而 Watcher 目前没有时钟接缝；给 Watcher 补一个可注入时钟后删掉本条。'
-    - package: watchdog
-      function: Watcher.observeToolCall
-      deps:
-        - clock
-      role: stamp
-      seam: ""
+      seam: Config.Now
       exempt: ""
-      reason: 把外部量写进记录；结论不在本层产生（判定在读到该记录的那一层）
-    - package: watchdog
-      function: Watcher.observeToolResult
-      deps:
-        - clock
-      role: stamp
-      seam: ""
-      exempt: ""
-      reason: 把外部量写进记录；结论不在本层产生（判定在读到该记录的那一层）
-    - package: watchdog
-      function: Watcher.observeTurnStarted
-      deps:
-        - clock
-      role: stamp
-      seam: ""
-      exempt: ""
-      reason: 把外部量写进记录；结论不在本层产生（判定在读到该记录的那一层）
+      reason: 清扫节奏与空闲/轮括号 TTL 均通过 Config.Now 单源时钟接缝注入（缺省 time.Now），测试注入 clocktest.FakeClock 即可零 sleep 确定性推进
     - package: worker
-      function: Loop.heartbeat
+      function: Loop.now
       deps:
         - clock
       role: decide
-      seam: ""
-      exempt: '**待补接缝**（不是永久豁免）：本包已有注册表时钟接缝（WithRegistryClock），但续期链走的是 Loop 自己的节奏（TTL 与存储的绝对刻度不可比，见 inflight.go 包头）⇒ 两个接缝不是同一刻度、不能互相顶替；给 Loop 补时钟接缝后删掉本条。'
-      reason: '**待补接缝**（不是永久豁免）：本包已有注册表时钟接缝（WithRegistryClock），但续期链走的是 Loop 自己的节奏（TTL 与存储的绝对刻度不可比，见 inflight.go 包头）⇒ 两个接缝不是同一刻度、不能互相顶替；给 Loop 补时钟接缝后删掉本条。'
+      seam: Config.Now
+      exempt: ""
+      reason: 驱动本地续期调度与重试节拍通过 Config.Now 单源时钟接缝注入（缺省 time.Now，与注册表时钟接缝相互独立且锁外调用），测试注入 clocktest.FakeClock 即可确定性驱动
     - package: worker
       function: MemRegistry.nowValue
       deps:
@@ -1048,19 +1024,3 @@ deps:
       seam: leaseSession.now
       exempt: ""
       reason: 把外部量写进记录；结论不在本层产生（判定在读到该记录的那一层）
-    - package: worker
-      function: claimed.recordRenewLocked
-      deps:
-        - clock
-      role: decide
-      seam: ""
-      exempt: '**待补接缝**（不是永久豁免）：同 Loop.heartbeat——续期时刻的刻度是 Loop 的节奏，与注册表接缝不同源；给 Loop 补时钟接缝后删掉本条。'
-      reason: '**待补接缝**（不是永久豁免）：同 Loop.heartbeat——续期时刻的刻度是 Loop 的节奏，与注册表接缝不同源；给 Loop 补时钟接缝后删掉本条。'
-    - package: worker
-      function: claimed.scheduleRenew
-      deps:
-        - clock
-      role: decide
-      seam: ""
-      exempt: '**待补接缝**（不是永久豁免）：同 Loop.heartbeat——续期时刻的刻度是 Loop 的节奏，与注册表接缝不同源；给 Loop 补时钟接缝后删掉本条。'
-      reason: '**待补接缝**（不是永久豁免）：同 Loop.heartbeat——续期时刻的刻度是 Loop 的节奏，与注册表接缝不同源；给 Loop 补时钟接缝后删掉本条。'

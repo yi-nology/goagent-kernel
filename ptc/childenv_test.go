@@ -6,14 +6,19 @@ import (
 	"testing"
 )
 
-// 子进程环境必须是**白名单**，不是全量继承：宿主进程里的凭据类变量不得递出去。
+// 子进程环境必须是**白名单**，不是全量继承：宿主进程里的凭据类变量与
+// agent CLI 登录配置目录键（旧 runtime/procx 兼容壳曾额外透传）均不得递出去。
 func TestChildBaseEnvIsAllowlist(t *testing.T) {
 	const secret = "HARNESS_TEST_PROVIDER_KEY"
 	t.Setenv(secret, "deadbeef")
+	t.Setenv("CLAUDE_CONFIG_DIR", "/tmp/secret-agent-cfg")
+	t.Setenv("OPENCODE_CONFIG", "/tmp/secret-opencode-cfg")
 
 	got := envMap(childBaseEnv())
-	if _, hit := got[secret]; hit {
-		t.Fatalf("凭据类变量被透传给了子进程（全量继承又回来了）: %v", got)
+	for _, forbidden := range []string{secret, "CLAUDE_CONFIG_DIR", "OPENCODE_CONFIG"} {
+		if _, hit := got[forbidden]; hit {
+			t.Fatalf("敏感/非基础变量 %s 不应透传给不可信沙箱子进程: %v", forbidden, got)
+		}
 	}
 	// 协议三件必须**字面注入**：子进程靠它们认出自己是被 ptc 拉起来的。
 	for _, want := range [][2]string{
