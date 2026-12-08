@@ -13,7 +13,7 @@
 
 ## 怎么读这份文档
 
-**按需跳读，不必全接。** 本文覆盖 45 个 kernel import 包（README/USAGE 代码块
+**按需跳读，不必全接。** 本文覆盖 46 个 kernel import 包（README/USAGE 代码块
 import 去重；`make hostsurfacecheck` 的报告行同口径），分 10 组彼此独立的能力，
 典型接入顺序如下：
 

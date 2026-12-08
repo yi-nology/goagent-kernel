@@ -117,7 +117,7 @@ updated: 2026-12-09
 `controlplane` / `invocation` / `tenant` / `worker` / `coord` / `deadline`
 七包于 2026-12-06 补齐（USAGE §3.26–§3.32）；2026-12-08 复勘新检出的 `sop` /
 `worktree` 两包亦已补齐（USAGE §3.36–§3.37）。按现登记口径（README/USAGE
-代码块的 kernel import 去重，45 条），goagent-runtime 真用的 19 个 kernel import
+代码块的 kernel import 去重，46 条），goagent-runtime 真用的 19 个 kernel import
 在 USAGE 全部有接入节 / import（19/19，与 `docs/HOST-SURFACE.md` 口径对齐）——
 **教学面欠账清单归零**；新包新增宿主面时按同一条纪律随包补节。
 
