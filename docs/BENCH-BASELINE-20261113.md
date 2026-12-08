@@ -14,7 +14,7 @@
 | 机器 | Apple M6（darwin/arm64），GOMAXPROCS=12 |
 | 工具链 | go 1.27.4 |
 | 构建口径 | `CGO_ENABLED=0`（Makefile GOENV 同款），`GOWORK=off` |
-| 跑法 | `go test -run '^$' -bench 'BenchmarkPTCRun(InProcess|Compiled)\|BenchmarkGuardSet\|BenchmarkCheckpoint\|BenchmarkTaskBoard\|BenchmarkSideEffect' -benchmem -count=1 ./ptc/ ./guardset/ ./checkpoint/ ./taskboard/ ./sideeffect/`（= `make bench`） |
+| 跑法 | `go test -run '^$' -bench 'BenchmarkPTCRun(InProcess|Compiled)\|BenchmarkGuardSet\|BenchmarkCheckpoint\|BenchmarkTaskBoard\|BenchmarkSideEffect\|BenchmarkFairPicker\|BenchmarkQuotaStore' -benchmem -count=1 ./ptc/ ./guardset/ ./checkpoint/ ./taskboard/ ./sideeffect/ ./scheduling/`（= `make bench`） |
 
 复跑入口：**`make bench`**。它是独立目标，**不在 `make check` 里**——基线是
 记录与量级参照，不是每次 PR 都要真跑的提交前门禁（见 issue #101 验收）。
@@ -163,6 +163,27 @@ CSR 图（`indeg`/`head`/`to`/`cursor`/`queue`，每一个都要按该租户的�
 真实存储的原子判定（条件写 / 行锁）才是宿主要量化的部分。
 （allocs 9→10：脱离 ctx 的 `withoutCancelCtx` 保护性包装——关停不连坐
 在途施加；判定为**合理增量**不治，2026-11-28 随录。）
+
+### Scheduling（公平选择 + 配额账本；2026-12-09 增录，issue #634）
+
+规模：FairPicker 三档参与者数（权重全 1），每轮 Pick+Record；QuotaStore 为
+内存参考实现的并发预留+归还成对（RunParallel，稳态在途 ≤ 工作线程数）。
+同机器同工具链（Apple M6 / go 1.27.4），与上表同口径可并读。
+
+| 基准 | 规模 | ns/op | B/op | allocs/op |
+|---|---|---:|---:|---:|
+| `BenchmarkFairPicker/participants=10` | 10 参与者 | 183.9 | 0 | 0 |
+| `BenchmarkFairPicker/participants=100` | 100 参与者 | 1,598 | 0 | 0 |
+| `BenchmarkFairPicker/participants=1000` | 1000 参与者 | 19,971 | 0 | 0 |
+| `BenchmarkQuotaStoreReserveRelease` | 并发预留+归还成对 | 411.1 | 23 | 2 |
+
+量级结论：Pick 的「最欠者优先」是线性扫描（约 18ns/参与者），参与者上千
+（~20μs/次）时应换堆/索引形态——曲线现在是数字不是猜测；零堆分配说明
+热路径无装箱。QuotaStore 成对 2 allocs（lease 值 + 令牌串）亚微秒——
+参考实现账本成本不构成瓶颈，真实共享存储的原子判定（条件写 / 行锁）
+才是宿主要量化的部分。公平性**正确性**上界（偏差 ≤1）由
+`scheduling.TestFairPickerShareDeviationBounded` 机判，与基线互为表里：
+基线管多快，性质测试管多公平。
 
 ## 演进纪律
 
