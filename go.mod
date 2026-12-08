@@ -32,7 +32,7 @@ go 1.27.4
 
 require (
 	github.com/dop251/goja v0.0.0-20261110204830-f493a2b600d6
-	github.com/oagentkit/guardx v0.30.1
+	github.com/oagentkit/guardx v0.31.0
 	github.com/oagentkit/runtime v0.14.1
 	github.com/oagentkit/toolgate v0.17.6
 	github.com/oagentkit/toolname v0.2.1
