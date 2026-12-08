@@ -17,7 +17,6 @@ import (
 	"github.com/oagentkit/guardx/sandbox"
 	"github.com/oagentkit/toolgate/policy"
 
-	"github.com/yi-nology/goagent-kernel/egress"
 	"github.com/yi-nology/goagent-kernel/preset"
 )
 
@@ -26,8 +25,8 @@ func richEgressPreset() preset.Preset {
 		Name:  "rich",
 		Level: sandbox.LevelProcess,
 		Mode:  policy.ModeAuto,
-		Egress: egress.Spec{
-			Mode:   egress.ModeProxy,
+		Egress: sandbox.EgressSpec{
+			Mode:   sandbox.EgressProxy,
 			Proxy:  "http://127.0.0.1:3128",
 			Allow:  []string{"allow.example.com"},
 			Bypass: []string{"bypass.example.com"},
@@ -144,14 +143,14 @@ func TestConcurrentResolveAndMutationNoRace(t *testing.T) {
 }
 
 // TestKeyIgnoresLazyDimsOutsideProxyMode 非代理模式下 Proxy/Allow/Bypass 不参与
-// 兑现（egress.Spec.Env 在 unrestricted 直接返回 base、在 denied 直接报错），
+// 兑现（sandbox.EgressSpec.Env 在 unrestricted 直接返回 base、在 denied 直接报错），
 // 因而不得进入语义键：有效约束相同的两份预设必须被判为同一份并拒收。
 func TestKeyIgnoresLazyDimsOutsideProxyMode(t *testing.T) {
 	base := preset.Preset{
 		Name:   "u-base",
 		Level:  sandbox.LevelProcess,
 		Mode:   policy.ModeAuto,
-		Egress: egress.Spec{Mode: egress.ModeUnrestricted},
+		Egress: sandbox.EgressSpec{Mode: sandbox.EgressUnrestricted},
 	}
 	withAllow := base
 	withAllow.Name = "u-allow"
@@ -173,11 +172,11 @@ func TestKeyIgnoresLazyDimsOutsideProxyMode(t *testing.T) {
 
 	deniedA := base
 	deniedA.Name = "d-a"
-	deniedA.Egress = egress.Spec{Mode: egress.ModeDenied, Allow: []string{"x.example.com"}}
+	deniedA.Egress = sandbox.EgressSpec{Mode: sandbox.EgressDenied, Allow: []string{"x.example.com"}}
 	deniedB := base
 	deniedB.Name = "d-b"
-	deniedB.Egress = egress.Spec{
-		Mode:   egress.ModeDenied,
+	deniedB.Egress = sandbox.EgressSpec{
+		Mode:   sandbox.EgressDenied,
 		Proxy:  "http://127.0.0.1:3128",
 		Bypass: []string{"y.example.com"},
 	}
@@ -196,8 +195,8 @@ func TestKeyEscapesListElements(t *testing.T) {
 		Name:  "proxy-comma",
 		Level: sandbox.LevelProcess,
 		Mode:  policy.ModeAuto,
-		Egress: egress.Spec{
-			Mode:  egress.ModeProxy,
+		Egress: sandbox.EgressSpec{
+			Mode:  sandbox.EgressProxy,
 			Proxy: "http://127.0.0.1:3128",
 		},
 	}

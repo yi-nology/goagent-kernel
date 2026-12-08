@@ -56,7 +56,7 @@ updated: 2026-12-06
 |---|---|---|---|---|---|
 | trajectory | 维持演进 | — | — | — | 轮次模型明文未冻结、投影字段随上游事件流扩充（11-24 仍在改） |
 | ptc | 维持演进 | 两轮 BREAKING 落本包（v0.31/v0.33 缺省即拒绝、内存上限） | — | SIGKILL/OOM 注入、预算耗尽回收（非 TestFault 名但为真注入） | 71 条提交高频仍在动，VM 编排面未定型 |
-| egress | 维持演进 | — | — | — | 声明 / 判据面已齐（Env/Verify + SatisfiedVerdict 四档强度 + e2e 三条真请求）；强制件在上游 guardx/egressproxy、宿主部署形态随上游，故不单独冻结语义 |
+| egress | 待废弃 | — | — | — | 声明面与兑现判据已下沉上游 `oagentkit/guardx/sandbox` v0.31.0（guardx#233/#234，`EgressSpec`/`EgressStrength`/`EgressVerifier`），本包已转为纯类型/常量别名 Deprecated 兼容门面（受 `facades` 门禁约束），仓内消费方 `gatecheck`/`preset`/`ptc` 已直连上游，零下游生产引用，计划下一 minor 拆除 |
 | gatecheck | 维持演进 | — | — | — | 审批×沙箱联合口径随上游两层各自演进，未定型 |
 | preset | 维持演进 | — | — | — | 档位×审批×出口三件其一未冻结，组合面随动 |
 | skilldisclose | 维持演进 | — | — | — | 三信号触发权重校准中、检索面未冻结；有 USAGE 教学面故不到待废弃 |

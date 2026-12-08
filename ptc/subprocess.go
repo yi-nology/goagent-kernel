@@ -49,8 +49,6 @@ import (
 	"github.com/oekit/concurrency/async"
 	"github.com/oekit/pkg/errors"
 	"github.com/oekit/pkg/procx"
-
-	"github.com/yi-nology/goagent-kernel/egress"
 )
 
 // SubprocessProviderID 子进程后端的标识（登记在 policy 的 sandbox_providers 段）。
@@ -89,7 +87,7 @@ type SubprocessOptions struct {
 	// 为什么这个字段必须在**配置**上而不是靠子进程自己读环境：子进程起来之后
 	// 它的出站流量完全在本进程 netguard 之外，父侧唯一能施加影响的时点就是
 	// spawn 之前。装配（谁决定这一档）归宿主；兑现与判据归 egress。
-	Egress egress.Spec
+	Egress sandbox.EgressSpec
 	// EgressBackend 兑现 Egress 声明的那个对象（通常是宿主起的强制代理）。
 	//
 	// # 为什么必须有这一格
@@ -104,9 +102,9 @@ type SubprocessOptions struct {
 	// 不填它而 Egress 又要求了限制 ⇒ **拒绝执行**（fail closed）。安全判据里
 	// 沉默必须按最弱处理：「没人反对」不等于「做得到」。不要求限制时它不被问。
 	//
-	// 判据在 egress.Spec.SatisfiedBy，本字段只负责把兑现者带到位——判定与
+	// 判据在 sandbox.EgressSpec.SatisfiedBy，本字段只负责把兑现者带到位——判定与
 	// 声明面同源，不在本包另立一套。
-	EgressBackend egress.Enforcer
+	EgressBackend sandbox.EgressEnforcer
 	// ExePath 子进程可执行文件路径。空 = 用宿主自己的可执行文件（re-exec）。
 	//
 	// **re-exec 宿主自己的二进制**是默认：随包发小二进制要宿主额外安装，

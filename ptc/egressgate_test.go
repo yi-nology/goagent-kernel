@@ -11,17 +11,17 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yi-nology/goagent-kernel/egress"
+	"github.com/oagentkit/guardx/sandbox"
 )
 
 // fakeEgress 一个只会自报档位的兑现者（真实实现是宿主的强制代理）。
-type fakeEgress struct{ m egress.Mode }
+type fakeEgress struct{ m sandbox.EgressMode }
 
-func (f fakeEgress) Egress() egress.Mode { return f.m }
+func (f fakeEgress) Egress() sandbox.EgressMode { return f.m }
 
 // proxySpec 一份**合法**的代理档声明（Validate 能过）。
-func proxySpec() egress.Spec {
-	return egress.Spec{Mode: egress.ModeProxy, Proxy: "http://127.0.0.1:3128"}
+func proxySpec() sandbox.EgressSpec {
+	return sandbox.EgressSpec{Mode: sandbox.EgressProxy, Proxy: "http://127.0.0.1:3128"}
 }
 
 // TestSpawnRefusedWhenNoEgressBackend 钉住：要求了限制却没有兑现者 ⇒ 不起子进程。
@@ -44,7 +44,7 @@ func TestSpawnRefusedWhenNoEgressBackend(t *testing.T) {
 // 「不要求」的后端在代理档要求下不满足——这一条是 SatisfiedBy 的档位比较在
 // 子进程路径上真的被用到的证据（若这里只判「有没有实现接口」，它会被放过）。
 func TestSpawnRefusedWhenBackendTooWeak(t *testing.T) {
-	p, err := newChildPipes("sh", proxySpec(), fakeEgress{m: egress.ModeUnrestricted})
+	p, err := newChildPipes("sh", proxySpec(), fakeEgress{m: sandbox.EgressUnrestricted})
 	if err == nil {
 		p.closeAll()
 		t.Fatal("后端只能不限制，而要求代理 ⇒ 必须拒绝")
@@ -53,7 +53,7 @@ func TestSpawnRefusedWhenBackendTooWeak(t *testing.T) {
 
 // TestSpawnAllowedWhenBackendDeclares 配对：后端声明了同档 ⇒ 正常建管道。
 func TestSpawnAllowedWhenBackendDeclares(t *testing.T) {
-	p, err := newChildPipes("sh", proxySpec(), fakeEgress{m: egress.ModeProxy})
+	p, err := newChildPipes("sh", proxySpec(), fakeEgress{m: sandbox.EgressProxy})
 	if err != nil {
 		t.Fatalf("后端已声明能兑现，不该拒绝: %v", err)
 	}
@@ -73,7 +73,7 @@ func TestSpawnAllowedWhenBackendDeclares(t *testing.T) {
 // 零值 Egress 是旧调用点的常态。若这一门改成「先要求兑现者」，所有既有调用会
 // 在第一行就失败——那是把一次安全收紧闭做成一次破坏性变更。
 func TestSpawnUnrestrictedIgnoresBackend(t *testing.T) {
-	p, err := newChildPipes("sh", egress.Spec{}, nil)
+	p, err := newChildPipes("sh", sandbox.EgressSpec{}, nil)
 	if err != nil {
 		t.Fatalf("不要求出口时不得因缺兑现者而拒绝: %v", err)
 	}

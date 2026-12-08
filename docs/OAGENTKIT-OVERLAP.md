@@ -124,6 +124,7 @@ RECORD 375 条 0 条含 test）。版本差为补丁级，以下均为**行为**
 | `pii` | **已上移上游** | `oekit/pkg/pii`（v0.66.0） | 个人信息**价值面**脱敏；上游 `guardx/logredact` 是**凭据**脱敏（互补）。**互补不等于不用**：`ptc` 的子进程 stderr 已在落进 `ExecutionAborted.Stderr` 前过 `logredact`（凭据形态打码），而 `pii` 管手机号/身份证（个人信息，无键名可依）——两者判的不是同一件事 |
 | `cmdpolicy` | **已上移上游** | `oagentkit/tools/cmdpolicy`（v0.73.0） | 前缀规则 + 三态裁决 + 规则自带样例（判据面归本仓）；**分词面归上游**（`shellx.Split` / `shellx.QuoteArgv`，2026-11-11 收编）；**事实面归上游**（`bashguard` 真 AST 的全调用集/全重定向集/动态词，同日收编——前缀判据的多段/命令替换/写重定向三类绕过由此闭合，本仓不手写 shell 解析器。bashguard 的只读/不可逆风险分级不用：那是另一套语义） |
 | `netguard` | **已上移上游** | `oagentkit/guardx/netguard`（v0.73.0） | 解析层 + 名字层 + 拨号层闭窗是真差异化（`guardx/egress` **不解析 DNS**，IP 策略单源它） |
+| `egress` | **已下沉上游（Deprecated 门面）** | `oagentkit/guardx/sandbox`（guardx v0.31.0，guardx#233/#234） | 出口策略声明面与兑现判据（`EgressSpec`/`EgressStrength`/`EgressVerifier`/`EgressVerdict`）已并入 `guardx/sandbox` 与既有 `EgressMode`/`EgressEnforcer` 收成单源；本仓 `egress` 仅保留编译期同一类型/常量别名门面（受 `facades` 门禁守住不回胖），仓内 `gatecheck`/`preset`/`ptc` 已直连上游，计划下一 minor 拆除 |
 | `budget` / `offload` / `pending` / `spill` / `sessionref` / `memorypipe` / `roundguard` | **已上移上游** | 对话域七包（v0.77.0，`c163b47`） | 2026-11-26 整批上抛上游，本仓不再提供 |
 | `toolname` | **已上移上游** | `oagentkit/toolname`（v0.70.0 归位） | 工具名 → JS 标识符的单一真相（v0.69.0 曾误移 `oekit/pkg`，v0.70.0 纠偏归位 `oagentkit/toolname`；被 `tooldisclose` + `ptc` 共用） |
 | `tooldisclose` | 本仓 | — | 渐进披露 + 两类失败二分（模型面；上游 `mcpkit.Catalog` 是 server 面） |

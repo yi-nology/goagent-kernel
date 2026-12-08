@@ -6,8 +6,6 @@ import (
 	"github.com/oagentkit/guardx/sandbox"
 	"github.com/oagentkit/toolgate/policy"
 	"github.com/oekit/pkg/errors"
-
-	"github.com/yi-nology/goagent-kernel/egress"
 )
 
 // errNoInner 受管后端没有内层真后端。
@@ -17,7 +15,7 @@ var errNoInner = errors.New("gatecheck: 受管后端缺少内层执行后端")
 // 取**更严一档**生效（ModeUnrestricted < ModeProxy < ModeDenied）；同档时
 // 明细归请求侧（Proxy/Allow/Bypass 是这次调用的执行细节）。返回的 spec
 // 交给 Check 判——钉死的档位由此不被任何调用放宽（issue #212）。
-func effectiveEgress(pinned, req egress.Spec) egress.Spec {
+func effectiveEgress(pinned, req sandbox.EgressSpec) sandbox.EgressSpec {
 	if pinned.Mode > req.Mode {
 		return pinned
 	}
@@ -86,7 +84,7 @@ type Managed struct {
 	//（ModeUnrestricted < ModeProxy < ModeDenied，见 effectiveEgress），
 	// 同档时明细（Proxy/Allow/Bypass）归请求侧。钉死的档位不被任何调用
 	// 放宽——「策略写得很严，实际流量自由出网」正是这条拦的形态。
-	Egress egress.Spec
+	Egress sandbox.EgressSpec
 	// OpFunc 从「程序 + 预算」推出审批层要判的操作。
 	//
 	// 缺省时用 `OpToolCall` 且**不设变更标记**（三态 nil=未知）——上游对

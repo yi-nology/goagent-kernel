@@ -157,7 +157,7 @@ modules:
   # 从未被执行过，连漂移都没人发现（执行体见 archcheck/deps.go）。
   - id: ptc
     roots: [ptc]
-    requires: [egress, "ext:github.com/oagentkit/guardx", "ext:github.com/oagentkit/toolname", "ext:github.com/oekit/concurrency", "ext:github.com/oekit/pkg", "ext:github.com/oekit/logx"] # guardx 含 sandbox/wire/logredact；子进程最小环境白名单直连单源 oekit/pkg/procx（已迁出弃用壳 oagentkit/runtime/procx）；工具名→JS 标识符单源 oagentkit/toolname
+    requires: ["ext:github.com/oagentkit/guardx", "ext:github.com/oagentkit/toolname", "ext:github.com/oekit/concurrency", "ext:github.com/oekit/pkg", "ext:github.com/oekit/logx"] # guardx 含 sandbox（含已下沉的 EgressSpec）/wire/logredact；子进程最小环境白名单与限时收尸直连单源 oekit/pkg/procx；工具名→JS 标识符单源 oagentkit/toolname
     owner: harness
     managed: true
     notes: 程序化工具编排沙箱（goja VM，三重预算替代 OS 沙盘）
@@ -245,7 +245,7 @@ modules:
 
   - id: preset
     roots: [preset]
-    requires: [egress, gatecheck, "ext:github.com/oagentkit/guardx", "ext:github.com/oagentkit/toolgate", "ext:github.com/oekit/pkg"]
+    requires: [gatecheck, "ext:github.com/oagentkit/guardx", "ext:github.com/oagentkit/toolgate", "ext:github.com/oekit/pkg"]
     owner: harness
     managed: true
     notes: |
@@ -270,7 +270,7 @@ modules:
 
   - id: egress
     roots: [egress]
-    requires: ["ext:github.com/oekit/pkg", "ext:github.com/oagentkit/guardx"]
+    requires: ["ext:github.com/oagentkit/guardx"]
     owner: harness
     managed: true
     notes: |
@@ -295,7 +295,7 @@ modules:
 
   - id: gatecheck
     roots: [gatecheck]
-    requires: [egress, "ext:github.com/oagentkit/guardx", "ext:github.com/oagentkit/toolgate", "ext:github.com/oekit/pkg"]
+    requires: ["ext:github.com/oagentkit/guardx", "ext:github.com/oagentkit/toolgate", "ext:github.com/oekit/pkg"]
     owner: harness
     managed: true
     notes: |
@@ -1751,7 +1751,16 @@ rules:
 # v0.35.0：五个门面包（dispatch/policy/reminder/toolfail/sandbox）整包删除，
 # 消费方直连上游（oagentkit/agent·toolgate·guardx）。清单置空——规则与执行体
 # 保留，本仓若再设门面包，按上述四类合法形态登记即可。
-facades: []
+# 2026-12-09：egress 出口声明面已下沉上游 oagentkit/guardx/sandbox（v0.31.0，guardx#233/#234），
+# 本仓 egress 转为纯类型/常量别名 Deprecated 门面，登记于此由 harness-facade-stays-facade 守住不回胖；
+# 计划下一 minor 拆除后本清单再次置空。
+facades:
+  - package: egress
+    desc: egress 已下沉至 oagentkit/guardx/sandbox（v0.31.0），本包仅保留纯类型/常量别名门面，不得回胖
+    severity: error
+    upstream:
+      - github.com/oagentkit/guardx/sandbox
+    allowed_imports: []
 
 # ── 包间依赖方向 ──
 #

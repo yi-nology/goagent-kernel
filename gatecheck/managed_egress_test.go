@@ -12,8 +12,6 @@ import (
 
 	"github.com/oagentkit/guardx/sandbox"
 	"github.com/oagentkit/toolgate/policy"
-
-	"github.com/yi-nology/goagent-kernel/egress"
 )
 
 // TestManagedCheckRequestEgressNotDropped（验收原案）：Managed + 请求级
@@ -25,7 +23,7 @@ func TestManagedCheckRequestEgressNotDropped(t *testing.T) {
 
 	d := m.Check(context.Background(), Request{
 		Op:      policy.Op{Type: policy.OpToolCall, Mutating: policy.Mutating(false)},
-		Egress:  egress.Spec{Mode: egress.ModeDenied},
+		Egress:  sandbox.EgressSpec{Mode: sandbox.EgressDenied},
 		Program: "print(1)",
 	})
 	if d.Outcome == OutcomeProceed {
@@ -44,7 +42,7 @@ func TestManagedCheckEgressSilentProviderShort(t *testing.T) {
 
 	d := m.Check(context.Background(), Request{
 		Op:     policy.Op{Type: policy.OpToolCall, Mutating: policy.Mutating(false)},
-		Egress: egress.Spec{Mode: egress.ModeProxy, Proxy: "http://127.0.0.1:3128"},
+		Egress: sandbox.EgressSpec{Mode: sandbox.EgressProxy, Proxy: "http://127.0.0.1:3128"},
 	})
 	if d.Outcome != OutcomeEgressShort {
 		t.Fatalf("沉默的后端兑现不了出口要求（实得 %v：%s）", d.Outcome, d.Reason)
@@ -59,7 +57,7 @@ func TestManagedPinnedEgressJudgedOnBothEntries(t *testing.T) {
 	inner := countingProvider{level: sandbox.LevelProcess, calls: &calls}
 	m := NewManaged(inner, gateOf(policy.VerdictAuto),
 		registryWith(fakeProvider{level: sandbox.LevelProcess}), sandbox.LevelNone)
-	m.Egress = egress.Spec{Mode: egress.ModeDenied}
+	m.Egress = sandbox.EgressSpec{Mode: sandbox.EgressDenied}
 	// 审批层给个确定性 auto（变更标记显式声明），让判定走到出口那一维。
 	m.OpFunc = func(string, sandbox.Budget) policy.Op {
 		return policy.Op{Type: policy.OpToolCall, Mutating: policy.Mutating(false)}
@@ -84,11 +82,11 @@ func TestManagedPinnedEgressJudgedOnBothEntries(t *testing.T) {
 func TestManagedPinnedEgressNotRelaxedByRequest(t *testing.T) {
 	m := NewManaged(fakeProvider{level: sandbox.LevelProcess}, gateOf(policy.VerdictAuto),
 		registryWith(fakeProvider{level: sandbox.LevelProcess}), sandbox.LevelNone)
-	m.Egress = egress.Spec{Mode: egress.ModeDenied}
+	m.Egress = sandbox.EgressSpec{Mode: sandbox.EgressDenied}
 
 	d := m.Check(context.Background(), Request{
 		Op:      policy.Op{Type: policy.OpToolCall, Mutating: policy.Mutating(false)},
-		Egress:  egress.Spec{Mode: egress.ModeUnrestricted}, // 请求想完全不设防
+		Egress:  sandbox.EgressSpec{Mode: sandbox.EgressUnrestricted}, // 请求想完全不设防
 		Program: "print(1)",
 	})
 	if d.Outcome != OutcomeEgressShort {
@@ -99,15 +97,15 @@ func TestManagedPinnedEgressNotRelaxedByRequest(t *testing.T) {
 // TestManagedPinnedEgressRequestStricterAllowed 请求比钉死策略更严 ⇒ 允许：
 // 钉 Proxy、请求 Denied ⇒ 按 Denied 判，声明了该档能力的后端放行。
 func TestManagedPinnedEgressRequestStricterAllowed(t *testing.T) {
-	m := NewManaged(egressProvider{level: sandbox.LevelOS, mode: egress.ModeDenied},
+	m := NewManaged(egressProvider{level: sandbox.LevelOS, mode: sandbox.EgressDenied},
 		gateOf(policy.VerdictAuto),
-		registryWith(egressProvider{level: sandbox.LevelOS, mode: egress.ModeDenied}),
+		registryWith(egressProvider{level: sandbox.LevelOS, mode: sandbox.EgressDenied}),
 		sandbox.LevelNone)
-	m.Egress = egress.Spec{Mode: egress.ModeProxy, Proxy: "http://127.0.0.1:3128"}
+	m.Egress = sandbox.EgressSpec{Mode: sandbox.EgressProxy, Proxy: "http://127.0.0.1:3128"}
 
 	d := m.Check(context.Background(), Request{
 		Op:     policy.Op{Type: policy.OpToolCall, Mutating: policy.Mutating(false)},
-		Egress: egress.Spec{Mode: egress.ModeDenied}, // 比钉死的 Proxy 更严
+		Egress: sandbox.EgressSpec{Mode: sandbox.EgressDenied}, // 比钉死的 Proxy 更严
 	})
 	if d.Outcome != OutcomeProceed {
 		t.Fatalf("更严的请求要求必须被受理（实得 %v：%s）", d.Outcome, d.Reason)
