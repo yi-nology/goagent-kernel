@@ -173,3 +173,14 @@ memory.max = 128MB，attach 一个狂分配内存的子进程
 | bridge-work（Ubuntu，root，裸机） | ✅ | ✅ | ✅（仅统一层级根下） | ✅ |
 
 **只有最后一格能验真兜底**。⇒ 这类机制的验收**不能只靠 CI**。
+
+---
+
+## 六、验收路径机器可读证据（issue #606 / #483）
+
+```
+acceptance-path-id: ptc-memory-limit
+acceptance-path-ran-at: 2026-10-21
+acceptance-path-conclusion: pass
+```
+

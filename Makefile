@@ -189,7 +189,7 @@ GOVULNCHECK_VERSION := v1.7.0
 BENCH_PKGS := ./ptc/ ./guardset/ ./checkpoint/ ./taskboard/ ./sideeffect/
 BENCH_PATTERN := BenchmarkPTCRunInProcess|BenchmarkGuardSet|BenchmarkCheckpoint|BenchmarkTaskBoard|BenchmarkSideEffect
 
-.PHONY: build fmt-check vet lint test race contract fault-injection gates cover cover-gate vuln crossbuild versioncheck architecture-check architecture-check-types docsync seamcheck apilifecheck deploycheck storagecheck ledgercheck acceptancecheck routecheck invariantcheck hostsurfacecheck semanticscheck planecheck issue-state releasecheck integration bench site check tidy devlink devunlink hygiene clean
+.PHONY: build fmt-check vet lint test race contract fault-injection gates cover cover-gate vuln crossbuild versioncheck architecture-check architecture-check-types docsync seamcheck apilifecheck deploycheck storagecheck ledgercheck acceptancecheck routecheck invariantcheck hostsurfacecheck semanticscheck planecheck issue-state releasecheck capabilityprobe integration bench site check tidy devlink devunlink hygiene clean
 
 build: ## 编译架构门禁二进制
 	$(EXPORT) $(GOENV) go build -ldflags "-X main.version=$(VERSION)" -o bin/$(BIN) ./cmd/$(BIN)
@@ -439,7 +439,7 @@ architecture-check-types: ## 架构门禁严格档（go/types 类型感知：覆
 # 在 tag 推送时判那四条发版纪律）。
 unit: fmt-check vet lint
 	$(EXPORT) $(GOENV) go test ./... -count=1 -skip '^TestFault' -timeout $(TEST_GO_TIMEOUT)
-	$(MAKE) --no-print-directory architecture-check docsync seamcheck apilifecheck deploycheck storagecheck ledgercheck acceptancecheck routecheck invariantcheck hostsurfacecheck semanticscheck planecheck releasecheck modreplace modwork hygiene cijobname
+	$(MAKE) --no-print-directory architecture-check docsync seamcheck apilifecheck deploycheck storagecheck ledgercheck acceptancecheck routecheck invariantcheck hostsurfacecheck semanticscheck planecheck releasecheck modreplace modwork hygiene cijobname capabilityprobe
 
 # contract：契约套件层（六大共享契约套件自测 + 本仓宿主接入，issue #607）。
 # 判「判据自身没坏（含变异打红）」且「本仓实现与套件不脱钩」。
@@ -489,6 +489,10 @@ bench: ## 性能基线复跑（issue #101；独立目标，不在 check——基
 	$(EXPORT) $(GOENV) go test -run '^$$' -bench '$(BENCH_PATTERN)' -benchmem -count=1 $(BENCH_PKGS)
 	@echo "基线数字与口径见 docs/BENCH-BASELINE-20261113.md（allocs/op 是判据，ns/op 是参照）"
 
+ptc-memlimit-e2e: ## ptc 子进程 cgroup v2 memory.max 真 OOM 验收（需特权 Linux 机；严格探针 + 禁止静默 skip，issue #606）  #acceptance-path: ptc-memory-limit
+	$(EXPORT) $(GOENV) go run ./cmd/capabilityprobe --strict
+	$(EXPORT) $(GOENV) AGENT_HARNESS_REQUIRE_MEMORY_LIMIT=1 go test -v ./ptc -run 'TestSubprocessMemoryLimitKillsChild|TestStressSubprocessOOMKillRecycles' -count=1
+
 releaseaudit: ## 全量核对 git tag ↔ GitHub Releases 一致性（缺任一 Release 即红，issue #603）
 	$(EXPORT) $(GOENV) go run ./cmd/releasecheck -check-releases
 
@@ -508,6 +512,27 @@ releasecheck: ## 发版纪律门禁（annotated tag / CHANGELOG 含本版段 / �
 	@# 而它们各自对应一种「只有下游才会发现」的残缺（tag 快照缺本版说明 /
 	@# 编码损坏 / 行为变更藏进依赖段 / 轻量 tag 无说明）。
 	$(EXPORT) $(GOENV) go run ./cmd/releasecheck
+
+capabilityprobe: ## 环境能力探针（独立探测 + 与 ptc 交叉对账 + 基线对账；严格档见 make ptc-memlimit-e2e）
+	@# 守的是 AGENTS.md「门禁绿 ≠ 机制成立」那条教训的**机制化欠账**（issue #606）：
+	@# ptc 的两条内存兜底 e2e 验收用例靠能力探测，探测失败即 t.Skip——
+	@# 而「CI 上真跑吗」此前**只有注释在断言**。runner 底座一翻 ⇒ 用例无声消失、
+	@# 全绿依旧。本探针**独立**判一次（不复用 ptc 的判定逻辑）：
+	@# 读 cgroup.controllers → 真建子 cgroup → 写 memory.max → 读回。
+	@#
+	@# 常规档三条判据：
+	@#   1. 独立探针 ↔ ptc.MemoryLimitSupported() 必须一致（漂移即红）；
+	@#   2. 能力成立 ⇒ 绿；平台不适用（非 Linux）⇒ 显式打印理由并 exit 0；
+	@#   3. Linux 上能力缺失 ⇒ 与基线 docs/capability-baseline.yaml 对账：
+	@#      登记 true  ⇒ 判红（能力回归：环境底座变了 / 委派丢了）；
+	@#      登记 false ⇒ 显式告警但不红（已登记的平台限制）；
+	@#      基线缺失 / 不可读 / 未登记该能力 ⇒ 判红（判据失能）。
+	@#
+	@# 为什么不是「能力缺失即硬红」：2026-12-08 实测托管 runner 的两个候选位置
+	@# mkdir 均 permission denied ⇒ 硬红会让 CI 永久红 ⇒ 门禁被整体绕过 ⇒
+	@# 比「静默跳过」更坏。真正该抓的是「能力**从有变无**」，那由基线对账判红。
+	@# 特权 Linux 验收机跑 make ptc-memlimit-e2e（--strict：能力缺失即红 + 禁 skip）。
+	$(EXPORT) $(GOENV) go run ./cmd/capabilityprobe
 
 apilifecheck: ## API 生命周期门禁（清单 ↔ 包注释 ↔ 生产包覆盖 ↔ 错误登记表，issue #113/#104）
 	@# 与 architecture-check / docsync 同一条纪律：声明面（api-lifecycle.yaml +
@@ -692,7 +717,7 @@ cijobname: ## ci.yml 的 job 名长度（超长 ⇒ GitHub 截断 ⇒ 分支保�
 	if [ "$$ok" != 1 ]; then exit 1; fi; \
 	echo "ci.yml job 名长度 ✓（均 ≤ 90 字节，GitHub 不会截断）"
 
-check: versioncheck cijobname fmt-check vet lint test cover-gate vuln race crossbuild architecture-check docsync seamcheck apilifecheck deploycheck storagecheck ledgercheck acceptancecheck routecheck invariantcheck hostsurfacecheck semanticscheck planecheck releasecheck modreplace modwork hygiene
+check: versioncheck cijobname fmt-check vet lint test cover-gate vuln race crossbuild architecture-check docsync seamcheck apilifecheck deploycheck storagecheck ledgercheck acceptancecheck routecheck invariantcheck hostsurfacecheck semanticscheck planecheck releasecheck modreplace modwork hygiene capabilityprobe
 
 tidy:
 	$(EXPORT) $(GOENV) go mod tidy
