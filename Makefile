@@ -184,10 +184,10 @@ TEST_GO_TIMEOUT := 15m
 CROSS_TARGETS := linux/amd64 linux/arm64 darwin/arm64 windows/amd64
 # govulncheck 版本口径：CI 装这个版本，与本机验证过的一致（同 lint 的理由）。
 GOVULNCHECK_VERSION := v1.7.0
-# 性能基线五包（issue #101）：基线是记录不是提交前门禁，bench 目标不在 check 里。
+# 性能基线六包（issue #101；scheduling 于 #634 增录）：基线是记录不是提交前门禁，bench 目标不在 check 里。
 # 数字口径与演进纪律见 docs/BENCH-BASELINE-20261113.md。
-BENCH_PKGS := ./ptc/ ./guardset/ ./checkpoint/ ./taskboard/ ./sideeffect/
-BENCH_PATTERN := BenchmarkPTCRunInProcess|BenchmarkGuardSet|BenchmarkCheckpoint|BenchmarkTaskBoard|BenchmarkSideEffect
+BENCH_PKGS := ./ptc/ ./guardset/ ./checkpoint/ ./taskboard/ ./sideeffect/ ./scheduling/
+BENCH_PATTERN := BenchmarkPTCRunInProcess|BenchmarkGuardSet|BenchmarkCheckpoint|BenchmarkTaskBoard|BenchmarkSideEffect|BenchmarkFairPicker|BenchmarkQuotaStore
 
 .PHONY: build fmt-check vet lint test race contract fault-injection gates cover cover-gate vuln crossbuild versioncheck architecture-check architecture-check-types docsync seamcheck apilifecheck deploycheck storagecheck ledgercheck acceptancecheck routecheck invariantcheck hostsurfacecheck semanticscheck planecheck issue-state releasecheck capabilityprobe integration bench site check tidy devlink devunlink hygiene clean
 
