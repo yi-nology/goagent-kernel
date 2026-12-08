@@ -1,0 +1,40 @@
+# CI 环境能力基线（issue #606）——「能力探测型用例在 CI 上真跑吗」的答案落在这里。
+#
+# # 这份文件是什么
+#
+# ptc 的两条内存兜底端到端验收用例靠**能力探测**决定跑不跑：探测失败即
+# `t.Skip`——而「这条路径在 CI 上会被执行吗」此前**只有注释在断言**。
+#
+# 2026-12-08 实测（GitHub 托管 runner ubuntu-24.04）：
+#
+#   在 /sys/fs/cgroup/system.slice/hosted-compute-agent.service 下建子 cgroup
+#     → permission denied
+#   在 /sys/fs/cgroup 下建子 cgroup
+#     → permission denied
+#
+# ⇒ **托管 runner 确实建不出带 memory.max 的子 cgroup** ⇒ 那两条验收用例在
+# CI 上**一直**是静默跳过的（这正是 issue #606 说的「无声消失」病灶）。
+#
+# # 怎么用这份文件
+#
+# `cmd/capabilityprobe` 独立探测本环境能力，并与本文件对账：
+#
+#   - 本文件写 `true`、探测说没有 ⇒ **能力回归** ⇒ 判红（环境底座变了）；
+#   - 本文件写 `false`、探测说没有 ⇒ 已知的平台限制 ⇒ 显式告警但不红；
+#   - 探测说有 ⇒ 绿（能力齐备，验收用例真跑）。
+#
+# ⚠️ **这不是「能力豁免」**：它记录的是**实测事实**，不是「我们决定不看」。
+# 若哪天 CI 换到能建子 cgroup 的 runner（如自托管机 / 特权容器），把对应行
+# 改成 true ⇒ 能力缺失时立刻判红 ⇒ 那两条验收用例的静默跳过被抓住。
+#
+# # 格式
+#
+# `<能力名>: <true|false>`，逐行；`#` 开头是注释。
+#
+# 能力名：
+#   memory_max_cgroup —— 能在某个 cgroup 之下建出带 memory.max 的子 cgroup
+#                        （cgroup v2 统一层级的 memory 控制器可委派 + 该层级可写）。
+
+# 实测（2026-12-08，GitHub 托管 runner ubuntu-24.04）：两个候选位置 mkdir
+# 均 permission denied ⇒ 托管 runner 无此能力 ⇒ 登记 false。
+memory_max_cgroup: false

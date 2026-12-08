@@ -509,13 +509,22 @@ releasecheck: ## 发版纪律门禁（annotated tag / CHANGELOG 含本版段 / �
 	@# 编码损坏 / 行为变更藏进依赖段 / 轻量 tag 无说明）。
 	$(EXPORT) $(GOENV) go run ./cmd/releasecheck
 
-capabilityprobe: ## 环境能力探针（Linux 上内存兜底能力必须成立；非 Linux 显式跳过）
+capabilityprobe: ## 环境能力探针（能力成立=绿；平台不适用=显式跳过；能力缺失=基线对账）
 	@# 守的是 AGENTS.md「门禁绿 ≠ 机制成立」那条教训的**机制化欠账**（issue #606）：
 	@# ptc 的两条内存兜底 e2e 验收用例靠能力探测，探测失败即 t.Skip——
 	@# 而「CI 上真跑吗」此前**只有注释在断言**。runner 底座一翻 ⇒ 用例无声消失、
 	@# 全绿依旧。本探针**独立**判一次（不调 ptc.MemoryLimitSupported）：
 	@# 读 cgroup.controllers → 真建子 cgroup → 写 memory.max → 读回。
-	@# Linux 上能力缺失 = 环境回归 ⇒ 判红；非 Linux 显式打印理由并 exit 0。
+	@#
+	@# 判定面 = 三级 + 基线对账（docs/capability-baseline.yaml）：
+	@#   能力成立 ⇒ 绿；平台不适用（非 Linux）⇒ 显式打印理由并 exit 0；
+	@#   Linux 上能力缺失 ⇒ 基线登记 true  ⇒ 判红（能力回归：环境底座变了）；
+	@#                        基线登记 false ⇒ 显式告警但不红（已登记的平台限制）；
+	@#                        基线缺失/不可读/未登记该能力 ⇒ 判红（判据失能）。
+	@#
+	@# 为什么不是「能力缺失即硬红」：2026-12-08 实测托管 runner 的两个候选位置
+	@# mkdir 均 permission denied ⇒ 硬红会让 CI 永久红 ⇒ 门禁被整体绕过 ⇒
+	@# 比「静默跳过」更坏。真正该抓的是「能力**从有变无**」，那由基线对账判红。
 	$(EXPORT) $(GOENV) go run ./cmd/capabilityprobe
 
 apilifecheck: ## API 生命周期门禁（清单 ↔ 包注释 ↔ 生产包覆盖 ↔ 错误登记表，issue #113/#104）
@@ -701,7 +710,7 @@ cijobname: ## ci.yml 的 job 名长度（超长 ⇒ GitHub 截断 ⇒ 分支保�
 	if [ "$$ok" != 1 ]; then exit 1; fi; \
 	echo "ci.yml job 名长度 ✓（均 ≤ 90 字节，GitHub 不会截断）"
 
-check: versioncheck cijobname fmt-check vet lint test cover-gate vuln race crossbuild architecture-check docsync seamcheck apilifecheck deploycheck storagecheck ledgercheck acceptancecheck routecheck invariantcheck hostsurfacecheck semanticscheck planecheck releasecheck modreplace modwork hygiene
+check: versioncheck cijobname fmt-check vet lint test cover-gate vuln race crossbuild architecture-check docsync seamcheck apilifecheck deploycheck storagecheck ledgercheck acceptancecheck routecheck invariantcheck hostsurfacecheck semanticscheck planecheck releasecheck modreplace modwork hygiene capabilityprobe
 
 tidy:
 	$(EXPORT) $(GOENV) go mod tidy
