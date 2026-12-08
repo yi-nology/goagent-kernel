@@ -1,9 +1,14 @@
 package invocation_test
 
 import (
+	"cmp"
+	"context"
+	"slices"
+	"sync"
 	"testing"
 
 	"github.com/yi-nology/goagent-kernel/invocation"
+	"github.com/yi-nology/goagent-kernel/invocation/invocationtest"
 )
 
 // TestCanTransition 合法转移表逐条钉住。
@@ -248,4 +253,87 @@ func TestDigest(t *testing.T) {
 	if invocation.Digest([]byte("{\"k\":1}")) == invocation.Digest([]byte("{\"k\":2}")) {
 		t.Fatal("不同参数摘要应不同")
 	}
+}
+
+// predecessorStore 用本包导出的 invocation.Predecessors 驱动转移的参考实现
+// （与宿主 SQL 侧「WHERE state IN (Predecessors(to))」同路径，issue #607）。
+type predecessorStore struct {
+	mu   sync.Mutex
+	rows map[string]invocation.Entry
+	seq  uint64
+}
+
+func (s *predecessorStore) Plan(_ context.Context, e invocation.Entry) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	k := e.SessionID + "\x00" + e.CallID
+	if prev, ok := s.rows[k]; ok {
+		if prev.Tool != e.Tool || prev.ArgsDigest != e.ArgsDigest {
+			return invocation.ErrIdentityConflict
+		}
+		return nil
+	}
+	s.seq++
+	e.Seq = s.seq
+	s.rows[k] = e
+	return nil
+}
+
+func (s *predecessorStore) Get(_ context.Context, sessionID, callID string) (invocation.Entry, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e, ok := s.rows[sessionID+"\x00"+callID]
+	if !ok {
+		return invocation.Entry{}, invocation.ErrNotFound
+	}
+	return e, nil
+}
+
+func (s *predecessorStore) List(_ context.Context, sessionID string) ([]invocation.Entry, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []invocation.Entry
+	for _, e := range s.rows {
+		if e.SessionID == sessionID {
+			out = append(out, e)
+		}
+	}
+	slices.SortFunc(out, func(a, b invocation.Entry) int { return cmp.Compare(a.Seq, b.Seq) })
+	return out, nil
+}
+
+func (s *predecessorStore) Advance(_ context.Context, sessionID, callID string, to invocation.State, u invocation.Update) (invocation.Entry, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	k := sessionID + "\x00" + callID
+	cur, ok := s.rows[k]
+	if !ok {
+		return invocation.Entry{}, invocation.ErrNotFound
+	}
+	if !invocation.Known(to) {
+		return invocation.Entry{}, invocation.ErrIllegalTransition
+	}
+	if cur.State == to {
+		return cur, nil
+	}
+	if !slices.Contains(invocation.Predecessors(to), cur.State) {
+		return invocation.Entry{}, invocation.ErrIllegalTransition
+	}
+	cur.State = to
+	if len(u.Result) > 0 {
+		cur.Result = u.Result
+	}
+	if u.Reason != "" {
+		cur.Reason = u.Reason
+	}
+	s.rows[k] = cur
+	return cur, nil
+}
+
+// TestConformancePredecessorsStore 宿主接入（issue #607）：把 invocationtest
+// 共享契约套件对到本包 Predecessors 驱动的实现上，验「契约 ↔ 本包出口」整条链。
+func TestConformancePredecessorsStore(t *testing.T) {
+	invocationtest.Run(t, func(*testing.T) invocation.Store {
+		return &predecessorStore{rows: map[string]invocation.Entry{}}
+	})
 }

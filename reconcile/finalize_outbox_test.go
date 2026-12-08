@@ -23,7 +23,10 @@ func TestFinalizeOutboxNoLossNoDuplicate(t *testing.T) {
 		return nil
 	}
 	cfg := Config{InstanceID: "replica-a", FinalizeDispatch: dispatch}
-	r := NewWithClock(store, pub.fn, cfg, func() time.Time { return rbase })
+	r, err := NewWithClock(store, pub.fn, cfg, func() time.Time { return rbase })
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	n, err := r.RecoverInterrupted(context.Background())
 	if err == nil {
@@ -44,7 +47,10 @@ func TestFinalizeOutboxNoLossNoDuplicate(t *testing.T) {
 
 	// 进程重启：新的 Reconciler 从同一存储补做。
 	fail = false
-	r2 := NewWithClock(store, pub.fn, cfg, func() time.Time { return rbase })
+	r2, err := NewWithClock(store, pub.fn, cfg, func() time.Time { return rbase })
+	if err != nil {
+		t.Fatal(err)
+	}
 	delivered, ferr := r2.FlushFinalizeOutbox(context.Background())
 	if ferr != nil {
 		t.Fatalf("补做不应失败: %v", ferr)
@@ -79,7 +85,10 @@ func TestFinalizeAtomicFailureNoSplit(t *testing.T) {
 	store := newFinalizeStore()
 	store.finalizeErr = errDeliveryBoom
 	pub := &dropPub{}
-	r := NewWithClock(store, pub.fn, Config{InstanceID: "replica-a"}, func() time.Time { return rbase })
+	r, err := NewWithClock(store, pub.fn, Config{InstanceID: "replica-a"}, func() time.Time { return rbase })
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	n, err := r.RecoverInterrupted(context.Background())
 	if n != 0 || err == nil {
@@ -124,7 +133,10 @@ func TestFinalizeOutboxMarkFailureReplays(t *testing.T) {
 		ids = append(ids, ev.ID)
 		return nil
 	}
-	r := NewWithClock(store, pub.fn, Config{InstanceID: "replica-a", FinalizeDispatch: dispatch}, func() time.Time { return rbase })
+	r, err := NewWithClock(store, pub.fn, Config{InstanceID: "replica-a", FinalizeDispatch: dispatch}, func() time.Time { return rbase })
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	n, err := r.RecoverInterrupted(context.Background())
 	if n != 1 || err == nil {
@@ -154,21 +166,30 @@ func TestFinalizeOutboxMarkFailureReplays(t *testing.T) {
 
 // TestFinalizeGuaranteeReportsModes 可查事实的三种组合。
 func TestFinalizeGuaranteeReportsModes(t *testing.T) {
-	legacy := NewWithClock(newLegacySplitStore(), (&dropPub{}).fn,
+	legacy, err := NewWithClock(newLegacySplitStore(), (&dropPub{}).fn,
 		Config{InstanceID: "replica-a"}, func() time.Time { return rbase })
+	if err != nil {
+		t.Fatal(err)
+	}
 	if g := legacy.FinalizeGuarantee(); g.Atomic || g.ConfirmedDelivery {
 		t.Fatalf("legacy: %+v", g)
 	}
 
-	atomic := NewWithClock(newFinalizeStore(), (&dropPub{}).fn,
+	atomic, err := NewWithClock(newFinalizeStore(), (&dropPub{}).fn,
 		Config{InstanceID: "replica-a", FinalizeDispatch: func(context.Context, FinalizeEvent) error { return nil }},
 		func() time.Time { return rbase })
+	if err != nil {
+		t.Fatal(err)
+	}
 	if g := atomic.FinalizeGuarantee(); !g.Atomic || !g.ConfirmedDelivery {
 		t.Fatalf("atomic+dispatch: %+v", g)
 	}
 
-	unconfirmed := NewWithClock(newFinalizeStore(), (&dropPub{}).fn,
+	unconfirmed, err := NewWithClock(newFinalizeStore(), (&dropPub{}).fn,
 		Config{InstanceID: "replica-a"}, func() time.Time { return rbase })
+	if err != nil {
+		t.Fatal(err)
+	}
 	if g := unconfirmed.FinalizeGuarantee(); !g.Atomic || g.ConfirmedDelivery {
 		t.Fatalf("atomic+legacy-pub: %+v", g)
 	}
@@ -189,9 +210,12 @@ func TestRecoveryLoopAutoFlushesOutbox(t *testing.T) {
 		ids = append(ids, ev.ID)
 		return nil
 	}
-	r := NewWithClock(store, pub.fn,
+	r, err := NewWithClock(store, pub.fn,
 		Config{InstanceID: "replica-a", FinalizeDispatch: dispatch},
 		func() time.Time { return rbase })
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	n, err := r.RecoverInterrupted(context.Background())
 	if n != 1 || err == nil {

@@ -441,12 +441,15 @@ unit: fmt-check vet lint
 	$(EXPORT) $(GOENV) go test ./... -count=1 -skip '^TestFault' -timeout $(TEST_GO_TIMEOUT)
 	$(MAKE) --no-print-directory architecture-check docsync seamcheck apilifecheck deploycheck storagecheck ledgercheck acceptancecheck routecheck invariantcheck hostsurfacecheck semanticscheck planecheck releasecheck modreplace modwork hygiene cijobname
 
-# contract：契约套件层（sidetest / taskboard/boardtest / invocationtest /
-# delegate/delegatetest / artifact/artifacttest 的套件自测）。判「共享契约套件
-# 本身是绿的」——宿主实现跑套件前先知道判据自身没坏。
+# contract：契约套件层（六大共享契约套件自测 + 本仓宿主接入，issue #607）。
+# 判「判据自身没坏（含变异打红）」且「本仓实现与套件不脱钩」。
 contract:
-	$(EXPORT) $(GOENV) go test ./sidetest/... ./taskboard/boardtest/... ./invocation/invocationtest/... ./delegate/delegatetest/... ./artifact/artifacttest/... -count=1
-	@echo "契约套件自测 ✓（sidetest + boardtest + invocationtest + delegatetest + artifacttest）"
+	$(EXPORT) $(GOENV) go test ./sidetest/... ./taskboard/boardtest/... ./invocation/invocationtest/... ./delegate/delegatetest/... ./artifact/artifacttest/... ./runner/runnertest/... -count=1
+	$(EXPORT) $(GOENV) go test ./invocation -run '^TestConformance' -count=1
+	$(EXPORT) $(GOENV) go test ./runner -run '^TestSelectorContract' -count=1
+	$(EXPORT) $(GOENV) go test ./coord -run 'Board|Store' -count=1
+	$(EXPORT) $(GOENV) go test ./sideeffect -run 'Contract|Suite' -count=1
+	@echo "契约套件自测 + 本仓宿主接入 ✓（sidetest + boardtest + invocationtest + delegatetest + artifacttest + runnertest）"
 
 # fault-injection：故障注入层（checkpoint 的注入矩阵 + ptc 的注入场景 +
 # worker/faultmatrix 的跨部署模式故障矩阵，issue #193）。
@@ -485,6 +488,9 @@ gates: versioncheck cover-gate vuln crossbuild
 bench: ## 性能基线复跑（issue #101；独立目标，不在 check——基线是记录不是门禁）  #acceptance-path: bench-baseline
 	$(EXPORT) $(GOENV) go test -run '^$$' -bench '$(BENCH_PATTERN)' -benchmem -count=1 $(BENCH_PKGS)
 	@echo "基线数字与口径见 docs/BENCH-BASELINE-20261113.md（allocs/op 是判据，ns/op 是参照）"
+
+releaseaudit: ## 全量核对 git tag ↔ GitHub Releases 一致性（缺任一 Release 即红，issue #603）
+	$(EXPORT) $(GOENV) go run ./cmd/releasecheck -check-releases
 
 docsync: ## README 包表 ↔ 仓库实际（生产行数 / 外部依赖）一致性门禁
 	$(EXPORT) $(GOENV) go run ./cmd/docsync
@@ -592,7 +598,9 @@ planecheck: ## 三平面对账（映射覆盖 + 跨面方向逐对登记 + 禁�
 # 本目标是**唯一允许调 gh 的地方**，它刷新 docs/issue-state.yaml；
 # make ledgercheck 只读那份快照、一个网络调用都没有。
 #
-# ⚠ 本目标**不在** make check 里（它需要网络）。发版前跑一次即可。
+# ⚠ 本目标**不在** make check 里（它需要网络）。
+# 保鲜责任（issue #611）：每轮发版后及大批量合入/关闭 PR 后必须重跑一次，
+# 防止 CI 上 gh 限流回退到陈旧快照时新单号全部「无主」。
 issue-state: ## 刷新 docs/issue-state.yaml（需要 gh 与网络；ledgercheck 只读它、不联网）
 	@command -v gh >/dev/null 2>&1 || { echo "issue-state: 需要 gh CLI（https://cli.github.com/）"; exit 1; }
 	@{ \

@@ -2158,6 +2158,15 @@ egress_paths:
         环境可能带凭据，而 git 的本地子命令用不到它们。
         将来若有人在这里加 fetch / push，本条目必须同步改成 proxy 并补上兑现的两半
         （env 生成 + 后端能力问询），否则门禁会在那个提交上直接红。
+    - path: cmd/releasecheck/releases.go
+      fn: fetchReleases
+      mode: unrestricted
+      notes: |
+        发版纪律门禁判据 6（issue #603）的 GitHub Releases 拉取点：起 `gh release list
+        --limit 1000 --json tagName` 只读子进程，核对 git tag ↔ GitHub Releases 一致性。
+        登记成 unrestricted 是**事实**（同 cmd/ledgercheck/issuestate.go 的 fetchIssueStates）：
+        gh 持 token 出站、本进程是门禁工具不跑 netguard；子进程环境走唯一事实源
+        procx.ChildEnv（仅白名单基础变量 + 按名放行 GH_TOKEN / GITHUB_TOKEN），不继承全量 environ。
     - path: cmd/hygiene/main.go
       fn: gitOut
       mode: unrestricted

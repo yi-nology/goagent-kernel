@@ -39,9 +39,9 @@
 // # 误收面（如实声明，issue (e) 原文）
 //
 // 双进程重叠窗口的静默长步骤存在误收面（常规路径有 recoverStall 缓冲）——
-// 生产单副本 rsync 发版（杀旧起新无重叠）不受影响；conf
-// cluster.recover_boot_grace 正值=额外宽限（last_event < boot-grace 才收），
-// 负=整体关闭（回落纯静默路径）。
+// 生产单副本 rsync 发版（杀旧起新无重叠）不受影响；Config.BootGrace 正值=额外
+// 宽限（last_event < boot-grace 才收），显式关闭启动路用 DisableBootRecovery=true
+// （负时长不再用作关闭开关，装配期返回 ErrInvalidConfig，遵循 harness#24 纪律）。
 //
 // # closed_by 归因
 //
@@ -106,8 +106,14 @@ import (
 	"context"
 	"time"
 
+	"github.com/oekit/pkg/errors"
+
 	"github.com/yi-nology/goagent-kernel/eventbus"
 )
+
+// ErrInvalidConfig 装配期配置或依赖非法（缺 Store/Pub/InstanceID，或 LeaseTTL/
+// BootGrace 传负值——关闭心跳/启动路必须走显式开关而非负时长符号约定，issue #615）。
+var ErrInvalidConfig = errors.New("reconcile: 装配配置非法")
 
 // 归因标识（Cause.By；宿主 turn 括号的 closed_by 与事件载荷按此分辨收敛路径）。
 // 四条路各一个标识——审计靠它分辨「发版重启的正常收割」与「死主回收」。
@@ -211,7 +217,7 @@ type Store interface {
 //     对账协程）；失败请经返回值/自有留痕处理。
 type Pub func(sessionID, caseID string, stepID *uint64, typ, level string, payload map[string]any)
 
-// Config 装配配置（构造时定值；阈值 0=取包内缺省，与宿主 conf 旋钮同语义）。
+// Config 装配配置（构造时定值；正时长覆盖缺省，关闭面走显式布尔开关而非负时长）。
 type Config struct {
 	// InstanceID 本副本标识（必填）：owner 判定的「本副本」零点。
 	InstanceID string
@@ -221,14 +227,21 @@ type Config struct {
 	// Stall 事件静默阈值（0=DefaultStall；<=0 一律取缺省——静默路不可关，
 	// 关掉它等于没有任何死亡证据）。仅作用于 owner=本副本/空的会话。
 	Stall time.Duration
-	// DeadOwner 他副本无心跳行时的回落静默阈值（0=DefaultDeadOwner）。
+	// DeadOwner 他副本无心跳行时的回落静默阈值（0=DefaultDeadOwner；<=0 取缺省）。
 	DeadOwner time.Duration
-	// LeaseTTL 心跳租约缺省 TTL（0=DefaultLeaseTTL；**负=关闭心跳判定**，
-	// 不读 ListBeats、全体回落事件静默）。
+	// LeaseTTL 心跳租约缺省 TTL（0=DefaultLeaseTTL；负值非法，装配期返回
+	// ErrInvalidConfig——关闭心跳判定请显式设 DisableHeartbeat=true，不以符号表开关）。
 	LeaseTTL time.Duration
+	// DisableHeartbeat 显式关闭他副本心跳租约判定（true = 不读 ListBeats、
+	// 全体回落事件静默）。替代旧版 LeaseTTL<0 的隐式符号约定（issue #615）。
+	DisableHeartbeat bool
 	// BootGrace 启动路额外宽限（>0=更保守，last < boot-grace 才收；
-	// 0=无额外宽限；**负=整体关闭启动路**，回落纯静默路径）。
+	// 0=无额外宽限；负值非法，装配期返回 ErrInvalidConfig——关闭启动路请显式设
+	// DisableBootRecovery=true）。
 	BootGrace time.Duration
+	// DisableBootRecovery 显式关闭启动孤儿对账路（true = RecoverBootOrphans
+	// 直接返回，不碰存储，回落常规静默路径）。替代旧版 BootGrace<0（issue #615）。
+	DisableBootRecovery bool
 	// FinalizeDispatch 终态事件的可确认投递面（issue #272 Outbox 补做）。
 	//
 	// 返回 error = 未投递（Outbox 行保留，下一轮/进程重启后补做）；
@@ -254,13 +267,13 @@ type Reconciler struct {
 	// 阈值归一在构造期冻结（Config 本就按值传入，宿主 conf 变更走重建）。
 	stall     time.Duration
 	deadOwner time.Duration
-	lease     time.Duration // <0 = 心跳判定关闭
+	lease     time.Duration // 恒 >0；是否启用心跳判定由 cfg.DisableHeartbeat 显式控制
 
 	now func() time.Time // 时钟注入（租约/静默判定的确定性测试面）
 }
 
-// New 构造（时钟取 time.Now）。
-func New(store Store, pub Pub, cfg Config) *Reconciler {
+// New 构造（时钟取 time.Now）。装配缺件或 LeaseTTL/BootGrace 为负返回 ErrInvalidConfig。
+func New(store Store, pub Pub, cfg Config) (*Reconciler, error) {
 	return NewWithClock(store, pub, cfg, time.Now)
 }
 
@@ -277,17 +290,24 @@ func New(store Store, pub Pub, cfg Config) *Reconciler {
 //   - **不得阻塞**：回调在每轮对账的到期判定前被调用，必须立即返回。
 //   - **panic 由调用方兜**（panic-caller）：内核不 recover 该回调的 panic。
 //
-// store / pub / InstanceID 任一缺失即 panic：装配期 fail fast，不留到运行时
-// （没有存储的对账无从判定，没有 InstanceID 会把他副本名下判成反面）。
-func NewWithClock(store Store, pub Pub, cfg Config, now func() time.Time) *Reconciler {
-	if store == nil {
-		panic("reconcile: 需要 Store（判定与收敛的事实全在存储接缝之后）")
-	}
-	if pub == nil {
-		panic("reconcile: 需要 Pub（收敛必须发 session_finished——不发等于静默收敛）")
-	}
-	if cfg.InstanceID == "" {
-		panic("reconcile: 需要 Config.InstanceID（空标识会把「本副本」判定面退化成只有无主行）")
+// store / pub / InstanceID 缺失，或 LeaseTTL / BootGrace 为负时均返回 ErrInvalidConfig
+// （装配期 fail fast，不把负时长静默吞成「关闭开关」，issue #615）。
+func NewWithClock(store Store, pub Pub, cfg Config, now func() time.Time) (*Reconciler, error) {
+	switch {
+	case store == nil:
+		return nil, errors.Wrap(ErrInvalidConfig, "reconcile: 需要 Store（判定与收敛的事实全在存储接缝之后）")
+	case pub == nil:
+		return nil, errors.Wrap(ErrInvalidConfig, "reconcile: 需要 Pub（收敛必须发 session_finished——不发等于静默收敛）")
+	case cfg.InstanceID == "":
+		return nil, errors.Wrap(ErrInvalidConfig, "reconcile: 需要 Config.InstanceID（空标识会把「本副本」判定面退化成只有无主行）")
+	case cfg.LeaseTTL < 0:
+		return nil, errors.Wrap(ErrInvalidConfig,
+			"reconcile: LeaseTTL 不能为负（显式关闭心跳判定请设 Config.DisableHeartbeat=true）",
+			"leaseTTL", cfg.LeaseTTL.String())
+	case cfg.BootGrace < 0:
+		return nil, errors.Wrap(ErrInvalidConfig,
+			"reconcile: BootGrace 不能为负（显式关闭启动路请设 Config.DisableBootRecovery=true）",
+			"bootGrace", cfg.BootGrace.String())
 	}
 	if now == nil {
 		now = time.Now
@@ -299,7 +319,7 @@ func NewWithClock(store Store, pub Pub, cfg Config, now func() time.Time) *Recon
 	if fs, ok := store.(FinalizeStore); ok {
 		r.finalizer = fs
 	}
-	// 阈值归一（与宿主 conf 旋钮同语义：0=缺省、LeaseTTL 负=关闭）。
+	// 阈值归一：Stall / DeadOwner 不可关（<=0 归缺省）；LeaseTTL 已拒负，0 归缺省。
 	r.stall = cfg.Stall
 	if r.stall <= 0 {
 		r.stall = DefaultStall
@@ -312,5 +332,5 @@ func NewWithClock(store Store, pub Pub, cfg Config, now func() time.Time) *Recon
 	if r.lease == 0 {
 		r.lease = DefaultLeaseTTL
 	}
-	return r
+	return r, nil
 }

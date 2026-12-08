@@ -100,6 +100,12 @@ type LeaseSessionConfig struct {
 	// 调度策略的正式化（按到期时刻动态安排、抖动、退避）是 #266 的车道；
 	// 本字段是换装点，不是最终形态。
 	RenewInterval time.Duration
+	// RenewTimeout 单拍续期超时（零值 = TTL/4，与 worker.Loop 口径一致；负值非法）。
+	//
+	// 防止持续网络分区下宿主的 Renew 实现忽略 ctx 挂死导致 renewLoop 永远到不了
+	// pastDeadline 判定（issue #614）。超时后取消本拍 ctx 并按失败路径走
+	// pastDeadline 资格截止判定。
+	RenewTimeout time.Duration
 	// Now 本地单调时钟注入点（持续故障失格判定的唯一时钟源）。
 	// 零值 = time.Now；测试注入假时钟，否则「超过 TTL 未确认」场景
 	// 恒不触发、判据退化成空断言。
@@ -112,13 +118,14 @@ type LeaseSessionConfig struct {
 
 // leaseSession LeaseSession 的机制面实现（每次认领一个实例）。
 type leaseSession struct {
-	board taskboard.RenewingBoard
-	id    taskboard.TaskID
-	token string
-	fence taskboard.Fence
-	ttl   time.Duration
-	every time.Duration
-	now   func() time.Time
+	board        taskboard.RenewingBoard
+	id           taskboard.TaskID
+	token        string
+	fence        taskboard.Fence
+	ttl          time.Duration
+	every        time.Duration
+	renewTimeout time.Duration
+	now          func() time.Time
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -154,78 +161,168 @@ func NewLeaseSession(ctx context.Context, board taskboard.RenewingBoard, task ta
 			"worker: 续期节拍必须短于 TTL（节拍是资格容忍窗里的巡逻频率，不是补票）",
 			"ttl", cfg.TTL.String(), "renewInterval", every.String())
 	}
+	if cfg.RenewTimeout < 0 {
+		return nil, errors.Wrap(ErrInvalidConfig, "worker: 租约会话的单拍续期超时不能为负", "renewTimeout", cfg.RenewTimeout.String())
+	}
+	renewTimeout := cfg.RenewTimeout
+	if renewTimeout == 0 {
+		if renewTimeout = cfg.TTL / 4; renewTimeout <= 0 {
+			renewTimeout = cfg.TTL
+		}
+	}
 	now := cfg.Now
 	if now == nil {
 		now = time.Now
 	}
 	sctx, cancel := context.WithCancel(ctx)
 	s := &leaseSession{
-		board:  board,
-		id:     task.ID,
-		token:  task.Lease.Token,
-		fence:  task.Lease.Fence,
-		ttl:    cfg.TTL,
-		every:  every,
-		now:    now,
-		ctx:    sctx,
-		cancel: cancel,
-		done:   make(chan struct{}),
+		board: board, id: task.ID, token: task.Lease.Token, fence: task.Lease.Fence,
+		ttl: cfg.TTL, every: every, renewTimeout: renewTimeout, now: now,
+		ctx: sctx, cancel: cancel, done: make(chan struct{}),
+		confirmedAt: now(), // 认领是最近一次资格确认：资格截止从这一刻起算
 	}
-	// 认领是最近一次资格确认：资格截止从这一刻起算。
-	s.confirmedAt = now()
 	// 走 async.GoSafe 而非裸 go（本仓门禁：panic 无法被外层 recover）。
 	async.GoSafe(s.renewLoop)
 	return s, nil
 }
 
-// renewLoop 续期协程：按节拍 Renew，直到会话 ctx 取消。
+// renewLoop 续期协程：按节拍发起单拍有界的 Renew，直到会话 ctx 取消。
 //
-//   - 成功 → 记录本地确认时刻，下一拍；
+//   - 单拍有界（issue #614）：Renew 在独立 GoSafe 协程中执行，本环只等待
+//     min(剩余资格截止, renewTimeout)——即便宿主 Renew 忽略 ctx 挂死，也能按期
+//     进入 pastDeadline 判定并主动失格，不把可取消性托付给上游实现；
+//   - 成功（且未超时）→ 记录本地确认时刻，下一拍；
 //   - ErrLeaseLost → 失格：记因 + 取消会话 ctx（在途施加段封口）+ 退出；
-//   - 其它错误 → **先查本地资格截止**再决定重试：超过「最近确认 + TTL
-//   - margin」仍未确认持有权 ⇒ 主动失格（存储可能已把任务判给别人，
-//     不能再等业务动作继续）；未超过 ⇒ 存储抖动，下一拍重试。
+//   - 其它错误/单拍超时 → **先查本地资格截止**再决定重试：超过「最近确认 + TTL
+//   - margin」仍未确认持有权 ⇒ 主动失格；未超过 ⇒ 存储抖动，下一拍重试。
 func (s *leaseSession) renewLoop() {
 	defer close(s.done)
 	ticker := time.NewTicker(s.every)
 	defer ticker.Stop()
+
+	var (
+		inFlight         chan error
+		inFlightCancel   context.CancelFunc
+		inFlightTimedOut bool
+	)
+	cancelInFlight := func() {
+		if inFlightCancel != nil {
+			inFlightCancel()
+			inFlightCancel = nil
+		}
+	}
+	defer cancelInFlight()
+
 	for {
 		select {
 		case <-s.ctx.Done():
 			return
+		case err := <-inFlight:
+			cancelInFlight()
+			inFlight = nil
+			timedOut := inFlightTimedOut
+			inFlightTimedOut = false
+			if s.handleRenewResult(err, timedOut) {
+				return
+			}
+			continue
 		case <-ticker.C:
 		}
-		_, err := s.board.Renew(s.ctx, s.id, s.token, taskboard.ClaimRequest{TTL: s.ttl})
-		switch {
-		case err == nil:
-			// 锁外取时钟（#369：注入回调可能重入本包，持锁调用即死锁）。
-			confirmedAt := s.now()
-			s.mu.Lock()
-			s.confirmedAt = confirmedAt
-			s.mu.Unlock()
-			continue
-		case errors.Is(err, taskboard.ErrLeaseLost):
-			s.lose(errors.Wrap(err, "worker: 租约续期被拒（任务已归新持有者或已过期）", "task", string(s.id)))
+
+		timeout := s.tickTimeout()
+		if inFlight == nil {
+			rctx, rcancel := context.WithTimeout(s.ctx, timeout)
+			ch := make(chan error, 1)
+			inFlight = ch
+			inFlightCancel = rcancel
+			inFlightTimedOut = false
+			async.GoSafe(func() {
+				_, err := s.board.Renew(rctx, s.id, s.token, taskboard.ClaimRequest{TTL: s.ttl})
+				ch <- err
+			})
+		} else if s.pastDeadline() {
+			// 上一拍 Renew 仍挂死且本地资格截止已过：不必再等一轮计时。
+			s.lose(errors.Wrap(taskboard.ErrLeaseLost,
+				"worker: 续期挂死且超过本地资格截止仍未确认持有权，主动撤销执行资格",
+				"task", string(s.id), "ttl", s.ttl.String()))
 			return
-		default:
-			if s.ctx.Err() != nil {
+		}
+
+		timer := time.NewTimer(timeout)
+		select {
+		case <-s.ctx.Done():
+			timer.Stop()
+			return
+		case err := <-inFlight:
+			timer.Stop()
+			cancelInFlight()
+			inFlight = nil
+			timedOut := inFlightTimedOut
+			inFlightTimedOut = false
+			if s.handleRenewResult(err, timedOut) {
 				return
 			}
-			if s.pastDeadline() {
-				s.lose(errors.Wrap(taskboard.ErrLeaseLost,
-					"worker: 超过本地资格截止仍未确认持有权（持续存储故障），主动撤销执行资格",
-					"task", string(s.id), "ttl", s.ttl.String()))
+		case <-timer.C:
+			cancelInFlight()
+			inFlightTimedOut = true
+			if s.handleRenewResult(context.DeadlineExceeded, true) {
 				return
 			}
-			// 存储抖动：下一拍重试（未过本地资格截止前，自愈语义仍成立）。
 		}
 	}
 }
 
+// tickTimeout 计算本拍等待上限：取 min(剩余资格截止, renewTimeout)，保证不大于
+// 剩余资格窗；剩余窗口已 ≤0 时仍取 renewTimeout（让健康存储有机会当拍续回，
+// 挂死存储在单拍上限后即刻落入 pastDeadline）。
+func (s *leaseSession) tickTimeout() time.Duration {
+	d := s.renewTimeout
+	s.mu.Lock()
+	confirmedAt := s.confirmedAt
+	s.mu.Unlock()
+	margin := s.ttl / 10
+	if rem := confirmedAt.Add(s.ttl - margin).Sub(s.now()); rem > 0 && rem < d {
+		return rem
+	}
+	return d
+}
+
+// handleRenewResult 处理单拍续期结果；返回 true 表示续期环应立即退出。
+func (s *leaseSession) handleRenewResult(err error, timedOut bool) bool {
+	switch {
+	case err == nil:
+		if timedOut {
+			// 已超时的迟到回包不再推进 confirmedAt，等待下一拍正常续期确认。
+			return false
+		}
+		// 锁外取时钟（#369：注入回调可能重入本包，持锁调用即死锁）。
+		confirmedAt := s.now()
+		s.mu.Lock()
+		s.confirmedAt = confirmedAt
+		s.mu.Unlock()
+		return false
+	case errors.Is(err, taskboard.ErrLeaseLost):
+		s.lose(errors.Wrap(err, "worker: 租约续期被拒（任务已归新持有者或已过期）", "task", string(s.id)))
+		return true
+	default:
+		if s.ctx.Err() != nil {
+			return true
+		}
+		if s.pastDeadline() {
+			s.lose(errors.Wrap(taskboard.ErrLeaseLost,
+				"worker: 超过本地资格截止仍未确认持有权（持续存储故障），主动撤销执行资格",
+				"task", string(s.id), "ttl", s.ttl.String()))
+			return true
+		}
+		// 存储抖动或单拍超时但仍在资格窗内：下一拍重试（自愈语义仍成立）。
+		return false
+	}
+}
+
 // pastDeadline 本地资格截止判定：最近一次续期成功时刻 + TTL - margin
-// （margin = TTL/10，吸收本地与存储时钟的传输漂移）。只读 confirmedAt，
-// 调用方决定处置——本方法不持锁（confirmedAt 的单次读竞态无害：判定的
-// 两端都是保守方向，多读一次少读一次不改变「必然失格」的结论）。
+// （margin = TTL/10，吸收本地与存储时钟的传输漂移）。本方法持锁读取
+// confirmedAt 后立即解锁，并在锁外调用 s.now()（#369：注入时钟可能重入本包，
+// 禁止持锁调用），以极小锁开销消除数据竞态。
 func (s *leaseSession) pastDeadline() bool {
 	s.mu.Lock()
 	confirmedAt := s.confirmedAt
@@ -271,8 +368,21 @@ func (s *leaseSession) AssertOwned(ctx context.Context) error {
 	return nil
 }
 
-func (s *leaseSession) Close(context.Context) error {
+func (s *leaseSession) Close(ctx context.Context) error {
 	s.cancel()
-	<-s.done // 等续期协程退出：Close 返回后不再有后台续期在跑
-	return nil
+	select {
+	case <-s.done:
+		return nil
+	default:
+	}
+	if ctx == nil {
+		<-s.done
+		return nil
+	}
+	select {
+	case <-s.done:
+		return nil // 续期协程已退出：Close 返回后不再有后台续期在跑
+	case <-ctx.Done():
+		return ctx.Err() // 遵守调用方收场上界，不永久阻塞（issue #614）
+	}
 }

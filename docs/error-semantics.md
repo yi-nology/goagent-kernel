@@ -239,6 +239,12 @@
 | `ErrInvalidSignature` | 绑定调用形态串非法（装配期缺陷，非程序问题） | 修声明：修正装配期签名 |
 | `ErrMemoryLimitUnsupported` | 本环境无法施加内存上限 | 换执行环境或去掉该要求；**与执行域异常终止是两类失败**，不得合并处置 |
 
+### reconcile
+
+| 哨兵 | 触发条件 | 调用方处置 |
+|---|---|---|
+| `ErrInvalidConfig` | 装配缺 Store / Pub / InstanceID，或 `LeaseTTL < 0` / `BootGrace < 0`（关闭心跳或启动路须用显式布尔开关，不以负时长承载开关语义） | 修声明：补齐依赖或改用 `DisableHeartbeat` / `DisableBootRecovery` 开关；重试无意义 |
+
 ### scheduling
 
 | 哨兵 | 触发条件 | 调用方处置 |

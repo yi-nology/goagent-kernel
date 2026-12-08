@@ -42,9 +42,10 @@
 
 > **编排是代码，LLM 只做单环节。**
 
-本仓只提供**确定性编排的机制面**（报告协议、环节状态机、事件总线、派发守卫、
-审计策略、溢出存档、PII 脱敏、出站守卫等 **48** 个机制面包；另有契约套件 /
-组合机制 / 门禁执行体三类，见 §1.3），**不认识任何领域概念**。
+本仓只提供**确定性编排的机制面**（报告协议、环节状态机、事件总线、派发失败面、
+续跑契约、副作用闸、SOP 契约、执行体匹配、控制面等——具体包数不抄死在散文里，
+以 [README 包清单](../README.md#包清单) 与 `make docsync` 输出为准；按职责分机制面 /
+契约套件 / 组合机制 / 门禁执行体四组，见 §1.3），**不认识任何领域概念**。
 
 ### 1.2 判定口诀（改任何代码前先问这一句）
 
@@ -94,33 +95,24 @@
 
 *图 1：判定口诀的决策路径——「需要」与「不需要」各有一条确定的落地序列。*
 
-### 1.3 49 个包分四组（另有 `taskboard/boardtest` 一个子包）
+### 1.3 仓内包分四组（口径以 README 包表与 `make docsync` / `make architecture-check` 为准）
 
-> 口径：与 README 包表（**49** 行，`make docsync` 判）逐行对齐；policy `modules` 段登记
-> **51 个 module id**（`make architecture-check` 打印的「51 个包的依赖方向」就是它）。
-> **51 与 49 差的 2 个不是「漏登记的包」**，而是**根目录不在一级目录**的 module：
-> `ptcchild`（根在 `cmd/ptcchild`）、`ledgerstatus`（根在 `internal/ledgerstatus`）
-> ——README 包表只收一级目录，故它们不进表，但**照样在依赖方向门禁下**。
-> （`examples/*` 五个 module 与 `internal/subhub` 已随边界迁移迁出，2026-11-22 起
-> 不再出现在本仓 policy 里。）
-> ⚠️ **两个数不是同一种量**：51 数的是 **module id**（`archcheck` 打印
-> `len(pol.Modules)`），这些 id 覆盖的 **root 目录共 52 个**——`taskboard` 有两个
-> root（第二个是子包 `taskboard/boardtest`，它计在 `taskboard` 行内，**不是独立的
-> module id**）。
-> 本表此前写「51 个包 / 门面 4 个」，与实际差在三处：`policy` / `reminder` /
-> `toolfail` / `sandbox` 四个门包在 v0.35.0 已整包删除（**本仓不再提供这四个包**，
-> 宿主直连上游矩阵 `oagentkit/toolgate/policy` 与 `oagentkit/guardx/*`），
-> 而 `scheduling` / `eval` / `coord` / `handoff` / `ownership` / `worker` /
-> `backend` / `metrics` / `cost` / `tenant` / `controlplane` / `roundguard`
-> 十二个包此前漏登记。
+> 口径：README 包表收本仓对外可见包与核心子包套件（由 `make docsync` 判）；policy `modules`
+> 段另登记一级目录之外的内部/CLI module（如 `cmd/ptcchild` 与 `internal/*`），具体 module id 数、
+> 包表行数与 `scan_roots` 数**一律以 `make architecture-check` 和 `make docsync` 当场输出为准，
+> 本节不抄死派生计数**（避免再现旧版把 51/49/48/43 四个互相打架的数字抄进散文的漂移，见 #609）。
+> （已上抛上游的包不再列于下表：`pii`/`subhub` → `oekit/pkg`、`toolname` → `oagentkit/toolname`、
+> `netguard`/`ticket` → `oagentkit/guardx`、`cmdpolicy` → `oagentkit/tools`、对话域七包
+> `spill`/`budget`/`offload`/`pending`/`sessionref`/`memorypipe`/`roundguard` → v0.77.0 `c163b47` 上抛；
+> 四个旧门面包 `policy`/`reminder`/`toolfail`/`sandbox` 与旧 `dispatch/guard.go` → v0.35.0 垫片清仓删除。）
 > **包名顺序与 README 包表一致**——两处表若各自排序，读者要自己对齐。
 
 | 组 | 包 | 特征 |
 |---|---|---|
-| **机制面**（43 个） | `protocol` `scheduling` `eventbus` `dispatch` `spill` `statemachine` `contract` `checkpoint` `commitgate` `budget` `offload` `tooldisclose` `sideeffect` `egress` `delta` `pending` `sessionref` `drain` `deadline` `reconcile` `finalize` `steer` `ptc` `backend` `watchdog` `guardset` `trajectory` `eval` `taskboard` `coord` `skilldisclose` `hookengine` `memorypipe` `delegate` `handoff` `ownership` `worker` `worktree` `metrics` `cost` `tenant` `controlplane` `roundguard` | 真正的逻辑所在。改这些包 = 改本仓的对外能力。（`pii` 上移 `oekit/pkg`、`toolname` 归位 `oagentkit/toolname`、`netguard`/`ticket` 上移 `oagentkit/guardx`、`cmdpolicy` 上移 `oagentkit/tools`，本仓不再提供。） |
-| **契约套件**（1 个 + 1 个子包） | `sidetest`（+ `taskboard/boardtest`） | 判「宿主的实现是否满足契约」的**判据**，不是能力本身。只给「怎么判」，不给「一份能用的实现」——见 AGENTS.md「共享契约测试套件」那条纪律。`boardtest` 是同一形态：`taskboard` 的原子性由存储保证，本仓只能给判据（`ConcurrentClaim` 跑一遍，成功者必须恰好 1 个）。 |
-| **组合机制**（3 个） | `retryplan` `gatecheck` `preset` | 把多个机制的既有判定**组合**成一条结论（与 `guardset` 同族：**组合逻辑归内核，判定归各自机制**）。`retryplan` 只回答「该走哪条路径」；`gatecheck` 把审批层与沙箱层合成一条判定（两层都同意才放行）；`preset` 把档位 × 审批 × 出口收成一份具名组合。三者都**不重新判定**任何东西。**依赖方向是 preset → gatecheck**（高层组装件认识低层判据，反过来不行）。 |
-| **门禁执行体**（2 个 + 2 个 CLI） | `archcheck` `raceprobe` / `cmd/archcheck` `cmd/docsync` | policy 与 race 门禁的可执行面。可导入包，宿主可复用同一套判据（race 门禁的六种失败形态判定层，v0.72.0 从 `cmd/raceprobe` 下沉）。 |
+| **机制面** | `protocol` `scheduling` `eventbus` `dispatch` `statemachine` `contract` `checkpoint` `commitgate` `tooldisclose` `sideeffect` `invocation` `egress` `delta` `drain` `deadline` `runner` `reconcile` `finalize` `steer` `ptc` `backend` `watchdog` `guardset` `trajectory` `eval` `taskboard` `coord` `skilldisclose` `hookengine` `delegate` `artifact` `sop` `handoff` `ownership` `worker` `worktree` `metrics` `cost` `tenant` `controlplane` | 真正的逻辑所在。改这些包 = 改本仓的对外能力。 |
+| **契约套件** | `sidetest` `taskboard/boardtest` `invocation/invocationtest` `delegate/delegatetest` `artifact/artifacttest` `runner/runnertest` | 判「宿主实现是否满足契约」的**共享判据**（只给「怎么判」，不给生产实现；硬失败不静默跳过；各自配坏实现变异打红验证，由 `make contract` 执行）。 |
+| **组合机制** | `retryplan` `gatecheck` `preset` | 把多个机制的既有判定**组合**成一条结论（与 `guardset` 同族：**组合逻辑归内核，判定归各自机制**）。`retryplan` 只回答「该走哪条路径」；`gatecheck` 把审批层与沙箱层合成一条判定（两层都同意才放行）；`preset` 把档位 × 审批 × 出口收成一份具名组合。三者都**不重新判定**任何东西。**依赖方向是 preset → gatecheck**（高层组装件认识低层判据，反过来不行）。 |
+| **门禁执行体** | `archcheck` `raceprobe` / `cmd/*` | policy 与 race 门禁的可执行面。`archcheck` 与 `raceprobe` 为可导入包，宿主可复用同一套判据；CLI 工具位于 `cmd/`。 |
 
 > **门包不可变是硬约束，不是建议**（当前 policy `facades: []`，清单为空；规则与
 > 执行体仍在）。`docs/OAGENTKIT-OVERLAP.md` 里那句「保持门面，别再在本仓加逻辑」
@@ -163,9 +155,9 @@
   <text x="412" y="138" font-size="12" fill="#9aa7b8">Gate.Check 从不调 Catalog.Load</text>
   <line x1="24" y1="154" x2="736" y2="154" stroke="#262e3d" stroke-width="1"/>
   <circle cx="398" cy="186" r="4" fill="#58a6ff"/>
-  <text x="40" y="190" font-size="12.5" fill="#e6edf3">「额度判定调用后查也一样」</text>
-  <text x="412" y="182" font-size="12" fill="#e6edf3">一律在调用前：调用后查 = 最后一次昂贵调用已发生</text>
-  <text x="412" y="200" font-size="12" fill="#9aa7b8">roundguard.CheckRounds / CheckTool</text>
+  <text x="40" y="190" font-size="12.5" fill="#e6edf3">「资格检查施加后再判也一样」</text>
+  <text x="412" y="182" font-size="12" fill="#e6edf3">一律在施加前：施加后被拒只说明没记账，副作用已生效</text>
+  <text x="412" y="200" font-size="12" fill="#9aa7b8">sideeffect.ExecuteWith / gatecheck.ExecuteAndRun</text>
   <line x1="24" y1="216" x2="736" y2="216" stroke="#262e3d" stroke-width="1"/>
   <circle cx="398" cy="248" r="4" fill="#58a6ff"/>
   <text x="40" y="252" font-size="12.5" fill="#e6edf3">「文档里的数字差一点不红」</text>
@@ -183,22 +175,12 @@
 
 *图 2：五条与直觉相反的现行事实——每条后面的证据都能在仓里逐字查到。*
 
-### 1.6 `roundguard` 的几条反直觉语义（接它之前必须知道）
+### 1.6 历史注记：对话域七包已上抛（v0.77.0）
 
-`roundguard` 是本仓**最晚下沉**的机制包（`api-lifecycle.yaml` 定级 **Experimental，
-自 v0.60.0**），**本仓没有生产调用方**，集成参考只有 `docs/USAGE.md` 里的伪码——
-若你被要求「接上 roundguard」，先知道它**还没被第二个宿主验证过**。
-
-| 事实 | 出处 |
-|---|---|
-| 四个词表（`Reason` 10 值 / `Limit` 5 值 / `StopPolicy` 2 值 / `Shape` 6 值）**取值决定结论**，别处出现必须引用本包常量，**不得手抄** | `roundguard/roundguard.go:48-51`、`architecture-policy.yaml` 的 `word_tables` 段 |
-| `Reason` 零值是**空串、不在词表内**（`Valid` 判假）；`Decision` 里的 `Limit` / `Shape` 被**显式初始化**为 `LimitNone` / `ShapeNone`（合法取值，不是「未设」） | `roundguard/roundguard.go:54-58`、`roundguard/decide.go:85` |
-| `StopPolicy.Valid()` **不要**用来校验 `Budget.Policy`——`Budget.Policy` 的零值是**合法缺省**（= 强制收尾），校验预算声明用 `Budget.Validate`，取生效口径用 `Budget.EffectivePolicy` | `roundguard/budget.go:26-35` |
-| `Budget` **必须先经 `Validate()`**：未校验的负值上限是 **fail-open**（上限 ≤ 0 一律判成「不限」）；`Validate` 自身对非法值报错，**不静默降级为不限** | `roundguard/budget.go:74-80, 149-151` |
-| `CheckTool` 对**未知**工具 ID 返回 `Allowed=true`（未登记的工具不消耗单工具额度） | `roundguard/budget.go:180-183` |
-| 额度判定**一律在模型调用前**：调用后判意味着**最后一次昂贵调用已经发生** | `roundguard/budget.go:145-151` |
-| `Decision.Used` 与 `Snapshot.Used` **共享同一份 `Tools` 映射**（不是副本）——判定不受影响，但**别拿它当审计凭据** | `roundguard/decide.go:50-54` |
-| `Meter` 是**进程内**的：跨进程续跑时回合数**不随之累计**（跨进程累计要宿主自己落库） | `roundguard/meter.go:5-10` |
+原 §1.6 所讲的 `roundguard` 连同其余对话域六包（`spill` / `budget` / `offload` / `pending` /
+`sessionref` / `memorypipe`）已于 **v0.77.0（commit `c163b47`，2026-11-26）** 整批上抛上游，
+本仓不再提供该七个包，也不再保留其目录与 `api-lifecycle.yaml` 条目（详见 #609）。
+若任务涉及这七个包，请前往上游仓库操作，不要在本仓新建或找旧路径。
 
 ---
 
@@ -210,7 +192,7 @@
 |---|---|---|---|
 | 1 | [README](../README.md) 的「边界」与「包清单」两节 | 3 min | 哪个包管什么事 |
 | 2 | [AGENTS.md](../AGENTS.md) 的「边界纪律」+「工程门禁」 | 5 min | 什么不能做、什么会红 |
-| 3 | `architecture-policy.yaml` 的 `modules` 段（51 个 id + requires） | 2 min | 哪个包能依赖哪个 |
+| 3 | `architecture-policy.yaml` 的 `modules` 段（全部 module id + requires，以 `make architecture-check` 输出为准） | 2 min | 哪个包能依赖哪个 |
 | 4 | 你要动的那一个包的包头注释 | 3 min | 这个包为什么长这样 |
 | 5 | 那个包的 `_test.go` | — | 契约的实际形状（比注释准） |
 
@@ -223,31 +205,29 @@
 **上手第一步就跑一次**，这样后面每次红都知道是自己造成的，不是本来就红的。
 
 ```bash
-cd /Users/zhangyi/my_project/goagent-kernel
-
-make test                 # ① 全量单测（当前 444 个测试文件）
-make architecture-check   # ② 架构门禁（规则 / 门包 / 包数见输出）
+make test                 # ① 全量单测（测试文件数以 README「工程底座」与 make docsync 为准）
+make architecture-check   # ② 架构门禁（规则 / 门包 / 包数以当场输出为准）
 make docsync              # ③ README 包表与「工程底座」三项确定性量
 make ledgercheck          # ④ 演进台账纪律
 ```
 
-**绿长什么样**（实测输出，数字随代码变，以当场输出为准）：
+**绿长什么样**（输出形态示例；**所有计数随代码演进变动，此处刻意不抄死数值，一律以当场机器输出为准**）：
 
 ```
 # ① make test —— 每行一个包，结尾无 FAIL，退出码 0
-ok  	github.com/yi-nology/goagent-kernel/protocol	0.482s
-ok  	github.com/yi-nology/goagent-kernel/ptc	2.913s
-ok  	github.com/yi-nology/goagent-kernel/worker	3.859s
-ok  	github.com/yi-nology/goagent-kernel/worker/faultmatrix	0.436s
+ok  	github.com/yi-nology/goagent-kernel/protocol	...
+ok  	github.com/yi-nology/goagent-kernel/ptc	...
+ok  	github.com/yi-nology/goagent-kernel/worker	...
+ok  	github.com/yi-nology/goagent-kernel/worker/faultmatrix	...
 
 # ② make architecture-check
-架构门禁通过（12 条规则 + 0 个门面包 + 51 个包的依赖方向，policy version 1；无阻断级违反）
+架构门禁通过（<R> 条规则 + 0 个门面包 + <P> 个包的依赖方向，policy version 1；无阻断级违反）
 
 # ③ make docsync
-README 与仓库一致（49 个包；工程底座 65291 行 / 348 文件 / 444 个测试文件；ADR 9 条 / docs 20 篇已登记）；USAGE 口径已判✓
+README 与仓库一致（<P> 个包；工程底座 <L> 行 / <F> 文件 / <T> 个测试文件；ADR <A> 条 / docs <D> 篇已登记）；USAGE 口径已判✓
 
 # ④ make ledgercheck
-台账校验通过：145 个单号 / 621 处出现点 / 322 条 issue 状态已对账✓
+台账校验通过：<I> 个单号 / <O> 处出现点 / <S> 条 issue 状态已对账✓
 ```
 
 **四条都绿再动手。** 任一条红 ⇒ 先查它是不是本来就红的（见 §4.2），别把自己的改动
@@ -298,12 +278,9 @@ README 与仓库一致（49 个包；工程底座 65291 行 / 348 文件 / 444 �
 | 执行沙箱的档位语义与后端协议 | 上游 `guardx/sandbox`（**本仓不再提供该包**）| 档位是后端**自报**的，内核不校验其真实性；要求档位**无满足者即拒绝**，不降级 |
 | 续跑快照、序号闸 | `checkpoint` | 「续跑而非重放」三条硬规则 + 依赖声明（并行组乱序采信）|
 | 终态独占提交闸 | `commitgate` | 放闸靠**令牌**，不靠内容比对认人 |
-| 输入侧上下文预算 | `budget` | 分段计量（区分工具面膨胀 vs 历史膨胀） |
-| 输出溢出取回 | `spill` | 与 `offload` 是姊妹机制，别搞混职责 |
-| 大对象外置 | `offload` | **两阶段**：首次只标记不替换 |
-| 出站 SSRF | `netguard` | 拨号层闭窗 + 放行面具名 |
+| 出站 SSRF | 上游 `guardx/netguard`（**本仓不再提供该包**，v0.73.0 上移） | 拨号层闭窗 + 放行面具名 |
 | 个人信息脱敏 | 上游 `oekit/pkg/pii`（**本仓不再提供该包**，v0.66.0 上移）| 只回报信号，**阻断动作归宿主** |
-| 回合守卫（结局分类 / 额度 / 无进展 / 组合结论） | `roundguard` | Experimental、无生产调用方；额度判定**一律在调用前**；`Budget` 必须先 `Validate()`（§1.6）|
+| 对话域七包（budget / spill / offload / pending / sessionref / memorypipe / roundguard） | 已于 v0.77.0（`c163b47`）上抛上游（**本仓不再提供**） | 见 §1.6 历史注记 |
 | 依赖方向 / 门禁规则 | `archcheck` + `architecture-policy.yaml` | 先改 policy 再写代码 |
 
 ---
@@ -424,10 +401,12 @@ README 与仓库一致（49 个包；工程底座 65291 行 / 348 文件 / 444 �
    - 新包若声明错误哨兵 / 导出错误类型，**同一提交**里登记进
      [docs/error-semantics.md](error-semantics.md)（同门禁双向判定）。
 
-6. **验收**：
+6. **评估是否补 `TestFault*` 故障注入形态（issue #608）**：新增带核心判定的包（尤其涉及版本/摘要/租约/围栏/失效传播等高危失败面）必须评估是否补 `TestFault*` 用例挂进 `make fault-injection` 独立层——避免坏实现对照混在全量单测里被几百条绿灯淹没。
+
+7. **验收**：
 
    ```bash
-   make architecture-check && make docsync && make apilifecheck && make test
+   make architecture-check && make docsync && make apilifecheck && make test && make fault-injection
    ```
 
 **新包必带测试**：覆盖率门槛 `COV_MIN=60` 是真阈值，内核包新增必须带测试。
@@ -714,8 +693,8 @@ make check
 「红了先查哪条」= **第一条红的**。加了 `-j` 就是并行，顺序不再保证。
 
 <div align="center">
-<svg width="760" viewBox="0 0 760 452" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">
-  <rect x="0" y="0" width="760" height="452" rx="10" fill="#1c2330" stroke="#262e3d"/>
+<svg width="760" viewBox="0 0 760 512" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">
+  <rect x="0" y="0" width="760" height="512" rx="10" fill="#1c2330" stroke="#262e3d"/>
   <text x="30" y="26" font-size="12.5" fill="#9aa7b8">make check 的依赖链（自上而下执行）</text>
   <rect x="30" y="36" width="700" height="54" rx="10" fill="#161b26" stroke="#262e3d"/>
   <text x="44" y="68" font-size="12.5" fill="#e6edf3">口径层</text>
@@ -749,53 +728,66 @@ make check
   <rect x="316" y="246" width="102" height="22" rx="8" fill="#0d1117" stroke="#a371f7"/>
   <text x="367" y="261" font-size="12" fill="#e6edf3" text-anchor="middle">crossbuild</text>
   <text x="630" y="261" font-size="11" fill="#9aa7b8">覆盖 / 漏洞 / 平台</text>
-  <rect x="30" y="292" width="700" height="76" rx="10" fill="#161b26" stroke="#262e3d"/>
-  <text x="44" y="330" font-size="12.5" fill="#e6edf3">声明一致性</text>
-  <rect x="150" y="304" width="152" height="22" rx="8" fill="#0d1117" stroke="#f85149"/>
-  <text x="226" y="319" font-size="12" fill="#e6edf3" text-anchor="middle">architecture-check</text>
-  <rect x="310" y="304" width="84" height="22" rx="8" fill="#0d1117" stroke="#f85149"/>
-  <text x="352" y="319" font-size="12" fill="#e6edf3" text-anchor="middle">docsync</text>
-  <rect x="402" y="304" width="92" height="22" rx="8" fill="#0d1117" stroke="#f85149"/>
-  <text x="448" y="319" font-size="12" fill="#e6edf3" text-anchor="middle">seamcheck</text>
-  <rect x="502" y="304" width="108" height="22" rx="8" fill="#0d1117" stroke="#f85149"/>
-  <text x="556" y="319" font-size="12" fill="#e6edf3" text-anchor="middle">apilifecheck</text>
-  <rect x="150" y="334" width="100" height="22" rx="8" fill="#0d1117" stroke="#f85149"/>
-  <text x="200" y="349" font-size="12" fill="#e6edf3" text-anchor="middle">deploycheck</text>
-  <rect x="258" y="334" width="112" height="22" rx="8" fill="#0d1117" stroke="#f85149"/>
-  <text x="314" y="349" font-size="12" fill="#e6edf3" text-anchor="middle">storagecheck</text>
-  <rect x="378" y="334" width="108" height="22" rx="8" fill="#0d1117" stroke="#f85149"/>
-  <text x="432" y="349" font-size="12" fill="#e6edf3" text-anchor="middle">ledgercheck</text>
-  <rect x="494" y="334" width="108" height="22" rx="8" fill="#0d1117" stroke="#f85149"/>
-  <text x="548" y="349" font-size="12" fill="#e6edf3" text-anchor="middle">releasecheck</text>
-  <text x="630" y="330" font-size="11" fill="#9aa7b8">声明面漂移</text>
-  <rect x="30" y="378" width="700" height="54" rx="10" fill="#161b26" stroke="#262e3d"/>
-  <text x="44" y="410" font-size="12.5" fill="#e6edf3">仓库卫生</text>
-  <rect x="150" y="396" width="102" height="22" rx="8" fill="#0d1117" stroke="#9aa7b8"/>
-  <text x="201" y="411" font-size="12" fill="#e6edf3" text-anchor="middle">modreplace</text>
-  <rect x="260" y="396" width="92" height="22" rx="8" fill="#0d1117" stroke="#9aa7b8"/>
-  <text x="306" y="411" font-size="12" fill="#e6edf3" text-anchor="middle">modwork</text>
-  <rect x="360" y="396" width="80" height="22" rx="8" fill="#0d1117" stroke="#9aa7b8"/>
-  <text x="400" y="411" font-size="12" fill="#e6edf3" text-anchor="middle">hygiene</text>
-  <text x="630" y="410" font-size="11" fill="#9aa7b8">入库卫生</text>
+  <rect x="30" y="292" width="700" height="136" rx="10" fill="#161b26" stroke="#262e3d"/>
+  <text x="44" y="362" font-size="12.5" fill="#e6edf3">声明一致性</text>
+  <rect x="150" y="304" width="146" height="22" rx="8" fill="#0d1117" stroke="#f85149"/>
+  <text x="223" y="319" font-size="11.5" fill="#e6edf3" text-anchor="middle">architecture-check</text>
+  <rect x="304" y="304" width="80" height="22" rx="8" fill="#0d1117" stroke="#f85149"/>
+  <text x="344" y="319" font-size="11.5" fill="#e6edf3" text-anchor="middle">docsync</text>
+  <rect x="392" y="304" width="88" height="22" rx="8" fill="#0d1117" stroke="#f85149"/>
+  <text x="436" y="319" font-size="11.5" fill="#e6edf3" text-anchor="middle">seamcheck</text>
+  <rect x="488" y="304" width="104" height="22" rx="8" fill="#0d1117" stroke="#f85149"/>
+  <text x="540" y="319" font-size="11.5" fill="#e6edf3" text-anchor="middle">apilifecheck</text>
+  <rect x="150" y="334" width="96" height="22" rx="8" fill="#0d1117" stroke="#f85149"/>
+  <text x="198" y="349" font-size="11.5" fill="#e6edf3" text-anchor="middle">deploycheck</text>
+  <rect x="254" y="334" width="106" height="22" rx="8" fill="#0d1117" stroke="#f85149"/>
+  <text x="307" y="349" font-size="11.5" fill="#e6edf3" text-anchor="middle">storagecheck</text>
+  <rect x="368" y="334" width="100" height="22" rx="8" fill="#0d1117" stroke="#f85149"/>
+  <text x="418" y="349" font-size="11.5" fill="#e6edf3" text-anchor="middle">ledgercheck</text>
+  <rect x="476" y="334" width="120" height="22" rx="8" fill="#0d1117" stroke="#f85149"/>
+  <text x="536" y="349" font-size="11.5" fill="#e6edf3" text-anchor="middle">acceptancecheck</text>
+  <rect x="150" y="364" width="92" height="22" rx="8" fill="#0d1117" stroke="#f85149"/>
+  <text x="196" y="379" font-size="11.5" fill="#e6edf3" text-anchor="middle">routecheck</text>
+  <rect x="250" y="364" width="114" height="22" rx="8" fill="#0d1117" stroke="#f85149"/>
+  <text x="307" y="379" font-size="11.5" fill="#e6edf3" text-anchor="middle">invariantcheck</text>
+  <rect x="372" y="364" width="130" height="22" rx="8" fill="#0d1117" stroke="#f85149"/>
+  <text x="437" y="379" font-size="11.5" fill="#e6edf3" text-anchor="middle">hostsurfacecheck</text>
+  <rect x="150" y="394" width="122" height="22" rx="8" fill="#0d1117" stroke="#f85149"/>
+  <text x="211" y="409" font-size="11.5" fill="#e6edf3" text-anchor="middle">semanticscheck</text>
+  <rect x="280" y="394" width="96" height="22" rx="8" fill="#0d1117" stroke="#f85149"/>
+  <text x="328" y="409" font-size="11.5" fill="#e6edf3" text-anchor="middle">planecheck</text>
+  <rect x="384" y="394" width="104" height="22" rx="8" fill="#0d1117" stroke="#f85149"/>
+  <text x="436" y="409" font-size="11.5" fill="#e6edf3" text-anchor="middle">releasecheck</text>
+  <text x="630" y="362" font-size="11" fill="#9aa7b8">声明面漂移</text>
+  <rect x="30" y="438" width="700" height="54" rx="10" fill="#161b26" stroke="#262e3d"/>
+  <text x="44" y="470" font-size="12.5" fill="#e6edf3">仓库卫生</text>
+  <rect x="150" y="456" width="102" height="22" rx="8" fill="#0d1117" stroke="#9aa7b8"/>
+  <text x="201" y="471" font-size="12" fill="#e6edf3" text-anchor="middle">modreplace</text>
+  <rect x="260" y="456" width="92" height="22" rx="8" fill="#0d1117" stroke="#9aa7b8"/>
+  <text x="306" y="471" font-size="12" fill="#e6edf3" text-anchor="middle">modwork</text>
+  <rect x="360" y="456" width="80" height="22" rx="8" fill="#0d1117" stroke="#9aa7b8"/>
+  <text x="400" y="471" font-size="12" fill="#e6edf3" text-anchor="middle">hygiene</text>
+  <text x="630" y="470" font-size="11" fill="#9aa7b8">入库卫生</text>
 </svg>
 </div>
 
 *图 4：`make check` 的全链目标分层——自上而下逐条执行，第一条红的就先查它。*
 
-> **CI 执行面（2026-11-18 实测补记，2026-11-22 更新）**：CI 的**六个作业**
+> **CI 执行面（2026-11-18 实测补记，2026-12-08 更新）**：CI 的**六个作业**
 > （`unit` / `race` / `contract` / `fault-injection` / `gates` /
 > `windows-test`；`integration` 层已随参考实现迁至 goagent-runtime）执行的是**分层目标**，
 > **没有任何一个执行 `make check` 本身**
 > ⇒ **只挂在 `check` 上、没进任何分层目标的门禁，CI 上一次都不会跑**
-> （实测被漏掉的是 `deploycheck` 与 `releasecheck`——本轮已接进 `unit` 层）。
+> （实测被漏掉的是 `deploycheck` 与 `releasecheck`——已接进 `unit` 层）。
 > ⇒ **新增门禁时两处都要接**：接进 `check`（本地一条命令跑全）**还要**接进
 > CI 跑的那个分层目标（否则 CI 不判）。改 job 名要同步分支保护的 required
 > contexts（逐字相同），所以优先**不动 job 名**、只动分层目标里的门禁清单。
 > **当前状态**：`check` 的**全链目标全部**落在 CI 的分层目标里
 > （`unit` 覆盖 fmt/vet/lint/单测 + architecture-check/docsync/seamcheck/
-> apilifecheck/deploycheck/storagecheck/ledgercheck/releasecheck/modreplace/
-> modwork/hygiene/cijobname，`gates` 覆盖 versioncheck/cover-gate/vuln/
-> crossbuild，`race` 单列一层）。
+> apilifecheck/deploycheck/storagecheck/ledgercheck/acceptancecheck/routecheck/
+> invariantcheck/hostsurfacecheck/semanticscheck/planecheck/releasecheck/
+> modreplace/modwork/hygiene/cijobname，`gates` 覆盖 versioncheck/cover-gate/
+> vuln/crossbuild，`race` 单列一层）。
 
 | 目标 | 拦什么 | 红了怎么修 |
 |---|---|---|
@@ -817,7 +809,13 @@ make check
 | `deploycheck` | 部署配方能力清单的证据不可解析 / 状态与证据不符 / USAGE 逐行不一致（issue #277）| 见 `docs/DEPLOY-MATRIX.yaml`；**issue 证据只有在对应单号仍开着时才算缺口**（单号状态由台账派生） |
 | `storagecheck` | 存储选型判据：场景声明的 storage 必须在选型声明面的允许集内 + 该 storage 必须实际提供场景必需的全部能力 + 「该 storage 提供该能力」的断言必须能在代码里找到落点（issue #424）| 见 `docs/STORAGE-SELECTION.yaml`；**第三条是它与「写份文档让人读」的分界**——没有它，「SQLite 提供租户隔离」就成了一句没人验证的话 |
 | `ledgercheck` | 演进台账自身的纪律：同一单号各处状态矛盾 / 已合入却没给关闭 PR 号 / 关闭 PR 号形态不对 / 正文引用的单号没进登记面（单号漂浮 = 无主）| 台账 `docs/DISTRIBUTED-EVOLUTION-20261117.md`；单号 → 状态的派生器是 `internal/ledgerstatus`（登记列 / 状态列 / 散文标记三处约定）；PR 号要写成 `PR #N` 才不进单号视图 |
-| `releasecheck` | 发版纪律：annotated tag / CHANGELOG 含本版段 / 无 U+FFFD / 区间内无混装提交 / **段覆盖全部 tag**（历史段整批消失即红，issue #495） | 非 tag 提交**显式跳过**（打 tag 后必判）；口径见 §3.6 |
+| `acceptancecheck` | 验收路径「被执行过」证据对账：`docs/acceptance-paths.yaml` ↔ 证据文件机器块 ↔ Makefile `#acceptance-path:` 入口（issue #483） | 补齐证据文件三行机器块或在 Makefile 给自有目标标 `#acceptance-path: <id>` |
+| `routecheck` | 路线达成对账：`docs/ROUTE-LEDGER.yaml` 成员单号逐条必须在台账里已合入且带关闭 PR 号（issue #279） | 补齐成员单在台账的状态与关闭 PR 号 |
+| `invariantcheck` | 不变量绑定对账：`docs/INVARIANTS.md` 指针须指向仓内真实测试，步骤间隙不得既无场景又无书面豁免（issue #523） | 补齐对应测试或书面豁免 |
+| `hostsurfacecheck` | 接入面绑定对账：`docs/HOST-SURFACE.md` 覆盖 api-lifecycle 全集 + 六步对照两格非空 + 文档代码块 import 白名单（issue #524） | 新包同步登记 HOST-SURFACE，文档代码块不教内部件 |
+| `semanticscheck` | 交付语义分级对账：`docs/DELIVERY-SEMANTICS.md` 覆盖 Stable 全集 + 扫生产注释/文档把上界误写成 exactly-once（issue #526） | 补齐分级登记或修正失真承诺 |
+| `planecheck` | 三平面划分对账：`docs/PLANES.md` 覆盖 api-lifecycle 全集 + 跨面边逐对登记 + 禁止方向（E→C / C→R）命中即红（issue #527） | 新包登记主平面，跨面边合法则登记、禁止方向则改值传递或下沉 X 面 |
+| `releasecheck` | 发版纪律：annotated tag / CHANGELOG 含本版段 / 无 U+FFFD / 区间内无混装提交 / **段覆盖全部 tag**（issue #495）/ `make releaseaudit` 核对 tag ↔ GitHub Releases（issue #603） | 非 tag 提交**显式跳过**（打 tag 后必判）；口径见 §3.6 |
 | `modreplace` | go.mod 含 `replace` | 改用 `make devlink` |
 | `modwork` | go.work / go.work.sum 被跟踪 | `git rm --cached` |
 | `hygiene` | 仓库**跟踪**了编译产物二进制，**或**跟踪了命中 `.gitignore` 的文件（force-add 的文本产物 / 陈旧跟踪）| `git rm --cached <路径>` + 删掉工作树副本 + 确认路径已在 `.gitignore`；构建产物请用 `make` 目标或 `go build -o bin/` 产出 |
@@ -825,7 +823,7 @@ make check
 ### 4.1 架构门禁的规则表
 
 > **条数口径**：`make architecture-check` 打印的是「N 条规则 + 0 个门面包 + M 个包的
-> 依赖方向」——「N 条」指 policy `rules` 段的条目数（**当前 12 条**），
+> 依赖方向」——「N 条」指 policy `rules` 段的条目数（**以命令实时输出为准，不抄死在此处**），
 > **不含**用 `go/ast` 判的结构规则（条数随 `archcheck/*.go` 增减而变，
 > 以 `make architecture-check` 的输出为准）——后者含门包不变 / 依赖方向 /
 > 沙箱档位登记 / 执行路径 / 子进程出口 / 未受管逃逸 / 接缝契约三形态 /

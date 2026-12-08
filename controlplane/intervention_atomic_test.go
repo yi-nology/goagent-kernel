@@ -3,6 +3,7 @@ package controlplane
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	kerrors "github.com/oekit/pkg/errors"
@@ -19,10 +20,18 @@ type atomicTaskBoard struct {
 	calls        int // ForceReleaseWithAudit 被调次数
 	releaseCalls int // 分步 Release 被调次数（原子路径下必须为 0）
 	auditErr     error
+	// beforeAtomic 可选钩子：在 ForceReleaseWithAudit 判定令牌前模拟并发竞态
+	// （例如 Worker 在 List 之后、原子 CAS 之前已完成任务或拿走新令牌）。
+	beforeAtomic func(b *atomicTaskBoard)
 }
 
 func (b *atomicTaskBoard) ForceReleaseWithAudit(_ context.Context, id taskboard.TaskID, token string, entry AuditEntry) error {
 	b.calls++
+	if b.beforeAtomic != nil {
+		fn := b.beforeAtomic
+		b.beforeAtomic = nil
+		fn(b)
+	}
 	if b.auditErr != nil {
 		// 同一事务回滚的语义等价物：审计失败 ⇒ 释放不放行。
 		return b.auditErr
@@ -157,5 +166,69 @@ func TestForceReleaseAuditorCheckedBeforeMutation(t *testing.T) {
 	}
 	if board.calls != 0 {
 		t.Fatalf("拒绝不得触碰原子路径，got %d 次调用", board.calls)
+	}
+}
+
+// TestForceReleaseAtomicRaceConvergesLikeTwoStep 回归判据（issue #616）：
+// List 与 ForceReleaseWithAudit 之间 Worker 已收场（令牌作废、状态离开 claimed）
+// ⇒ 原子路径必须与两步路径一样重读重判，收敛为「已不在认领态」的带审计结论，
+// 不得把裸 taskboard.ErrLeaseLost 直接上抛。
+func TestForceReleaseAtomicRaceConvergesLikeTwoStep(t *testing.T) {
+	aud := &MemAuditor{}
+	board := &atomicTaskBoard{
+		memTaskBoard: memTaskBoard{task: claimedBoardTask()},
+		beforeAtomic: func(b *atomicTaskBoard) {
+			// 模拟并发 Worker 在 List 之后、CAS 之前完成任务。
+			b.task.State = taskboard.StateDone
+			b.task.Lease = taskboard.Lease{}
+		},
+	}
+	p, err := NewAuthoritativeStorePlane(NewMemStore(aud), aud, board, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = p.ForceRelease(tenant.WithContext(context.Background(), tenant.Context{Tenant: "acme"}), ForceRelease{
+		TaskID: "t1", Operator: "op", Basis: "合成竞态判据",
+	})
+	if !kerrors.Is(err, taskboard.ErrLeaseLost) {
+		t.Fatalf("丢 race 收敛后仍应归 ErrLeaseLost 链，got %v", err)
+	}
+	if !strings.Contains(err.Error(), "不在认领态") {
+		t.Fatalf("原子路径丢 race 必须重读重判给出「不在认领态」结论（不得裸抛 ErrLeaseLost），got %v", err)
+	}
+	entries, lerr := aud.Entries(context.Background(), "t1")
+	if lerr != nil {
+		t.Fatal(lerr)
+	}
+	if len(entries) != 1 || !strings.Contains(entries[0].Detail, "不在认领态") {
+		t.Fatalf("重读重判后必须留痕「不在认领态」，got %+v", entries)
+	}
+}
+
+// TestForceReleaseAtomicRaceRetriesOnReclaim 回归判据（issue #616）：
+// List 与 ForceReleaseWithAudit 之间任务被另一 Worker 接管（新令牌仍在 claimed）
+// ⇒ 原子路径重读拿到新令牌并完成强释，不因首次丢 race 误败。
+func TestForceReleaseAtomicRaceRetriesOnReclaim(t *testing.T) {
+	board := &atomicTaskBoard{
+		memTaskBoard: memTaskBoard{task: claimedBoardTask()},
+		beforeAtomic: func(b *atomicTaskBoard) {
+			// 模拟并发接管：任务仍在 claimed，但令牌已换代。
+			b.task.Lease = taskboard.Lease{Token: "tok-2", Fence: 2}
+		},
+	}
+	p := newAtomicTestPlane(t, board)
+
+	err := p.ForceRelease(tenant.WithContext(context.Background(), tenant.Context{Tenant: "acme"}), ForceRelease{
+		TaskID: "t1", Operator: "op", Basis: "合成接管重判",
+	})
+	if err != nil {
+		t.Fatalf("并发换代后重读重判应以新令牌完成强释，got %v", err)
+	}
+	if board.calls != 2 {
+		t.Fatalf("首次撞旧令牌 + 二次持新令牌成功应恰好调 2 次，got %d", board.calls)
+	}
+	if board.task.State != taskboard.StateOpen {
+		t.Fatalf("二次原子强释后任务应回 open，got %s", board.task.State)
 	}
 }

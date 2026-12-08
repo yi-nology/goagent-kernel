@@ -15,6 +15,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/oekit/pkg/errors"
 )
 
 func gitRun(t *testing.T, dir string, args ...string) {
@@ -145,5 +147,32 @@ func TestGitOutPropgatesFailure(t *testing.T) {
 	t.Chdir(dir)
 	if _, err := gitOut("definitely-not-a-git-subcommand"); err == nil {
 		t.Fatal("非法 git 子命令必须返回错误")
+	}
+}
+
+// TestRunCheckReleases 端到端验证 -check-releases 的三条路径：
+// 全部匹配绿 / 缺失任一 Release 红 / 数据源不可达返回 errInconclusive（不得静默变绿）。
+func TestRunCheckReleases(t *testing.T) {
+	dir := initRepo(t)
+	write(t, dir, "CHANGELOG.md", "# CHANGELOG\n")
+	commitAll(t, dir, "feat: init")
+	gitRun(t, dir, "tag", "-a", "v0.1.0", "-m", "r1")
+	gitRun(t, dir, "tag", "-a", "v0.2.0", "-m", "r2")
+	t.Chdir(dir)
+
+	if err := runCheckReleases(func() (map[string]bool, error) {
+		return map[string]bool{"v0.1.0": true, "v0.2.0": true}, nil
+	}); err != nil {
+		t.Fatalf("全部匹配应绿，实得 %v", err)
+	}
+	if err := runCheckReleases(func() (map[string]bool, error) {
+		return map[string]bool{"v0.1.0": true}, nil
+	}); err == nil || errors.Is(err, errInconclusive) {
+		t.Fatalf("缺失 v0.2.0 Release 应判违规红（非 inconclusive），实得 %v", err)
+	}
+	if err := runCheckReleases(func() (map[string]bool, error) {
+		return nil, errors.New("gh unavailable")
+	}); !errors.Is(err, errInconclusive) {
+		t.Fatalf("数据源不可达必须报 errInconclusive（exit 2），实得 %v", err)
 	}
 }

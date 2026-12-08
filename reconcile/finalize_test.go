@@ -238,7 +238,10 @@ var errDeliveryBoom = errors.New("reconcile-test: 注入终态事件投递失败
 func TestSettlementEventSplitReproduced(t *testing.T) {
 	store := newLegacySplitStore()
 	pub := &dropPub{drop: true}
-	r := NewWithClock(store, pub.fn, Config{InstanceID: "replica-a"}, func() time.Time { return rbase })
+	r, err := NewWithClock(store, pub.fn, Config{InstanceID: "replica-a"}, func() time.Time { return rbase })
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	n, err := r.RecoverInterrupted(context.Background())
 	if err != nil {

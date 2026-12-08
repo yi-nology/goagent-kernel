@@ -34,10 +34,13 @@ func (r StepRecord) clone() StepRecord {
 	return out
 }
 
-// Validate 判记录是否自洽（引用合法、输入步骤存在且不是自己）。
+// Validate 判记录是否自洽（步骤存在、引用合法、输入步骤存在且不是自己）。
 func (r StepRecord) Validate(v *Version, step StepID) error {
 	if v == nil {
 		return errors.New("sop: 产物记录校验缺版本（nil Version）")
+	}
+	if _, ok := v.Step(step); !ok {
+		return errors.Wrapf(ErrUnknownStep, "产物记录步骤 %s 不在版本内", step)
 	}
 	for dep, ref := range r.Inputs {
 		if dep == step {
@@ -61,11 +64,25 @@ func (r StepRecord) Validate(v *Version, step StepID) error {
 // CompleteStepWithResult 收口一次尝试**并记录产物引用**（K-03 的落点）。
 //
 // 与 CompleteStep 的区别只在「多记一份实际消费/产出的引用」；尝试归属判据
-// 完全一致（AcceptResult）。没有产物引用的步骤可以传空 StepRecord——它表示
-// 「已判定：本步骤无产物依赖」，与「没有记录」是两回事（后者 fail-closed）。
+// 完全一致（AcceptResult）。没有未跳过有效前驱的步骤可以传空 StepRecord——它表示
+// 「已判定：本步骤无产物依赖」，与「没有记录」是两回事（后者 fail-closed）；
+// 存在未跳过前驱时，rec.Inputs 必须覆盖全部未跳过 EffectiveDeps（issue #612：
+// 拒绝部分记录，防止未记录的前驱被静默当成已判定无依赖）。
 func (s RunState) CompleteStepWithResult(v *Version, step StepID, attempt AttemptID, rec StepRecord) (RunState, error) {
 	if err := rec.Validate(v, step); err != nil {
 		return RunState{}, err
+	}
+	st, ok := v.Step(step)
+	if !ok {
+		return RunState{}, errors.Wrapf(ErrUnknownStep, "步骤 %s 不在版本内", step)
+	}
+	for _, dep := range st.EffectiveDeps() {
+		if s.IsSkipped(dep) {
+			continue // 确定性跳过的前驱未执行、无产物引用
+		}
+		if _, exists := rec.Inputs[dep]; !exists {
+			return RunState{}, errors.Newf("sop: 步骤 %s 的产物记录缺少前驱 %s 的输入引用（未跳过的前驱必须全部登记）", step, dep)
+		}
 	}
 	out, err := s.CompleteStep(v, step, attempt)
 	if err != nil {

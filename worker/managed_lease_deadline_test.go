@@ -14,6 +14,7 @@ import (
 
 	kerrors "github.com/oekit/pkg/errors"
 
+	"github.com/yi-nology/goagent-kernel/coord"
 	"github.com/yi-nology/goagent-kernel/taskboard"
 )
 
@@ -94,5 +95,143 @@ func TestLeaseSessionSurvivesTransientFailuresWithinDeadline(t *testing.T) {
 	case <-session.Context().Done():
 		t.Fatal("未过本地资格截止不得失格")
 	default:
+	}
+}
+
+// hungRenewBoard 模拟持续网络分区下忽略 ctx、永久阻塞的 Renew 实现（issue #614）。
+type hungRenewBoard struct {
+	*coord.BoardAdapter
+	entered chan struct{} // 首次进入 Renew 时关闭，向测试发信号
+	release chan struct{} // 测试结束时关闭，释放阻塞协程防泄漏
+}
+
+func (b *hungRenewBoard) Renew(context.Context, taskboard.TaskID, string, taskboard.ClaimRequest) (taskboard.Task, error) {
+	select {
+	case <-b.entered:
+	default:
+		close(b.entered)
+	}
+	<-b.release
+	return taskboard.Task{}, context.DeadlineExceeded
+}
+
+// TestLeaseSessionLosesWhenRenewHangsPastDeadline 反向验证（issue #614）：
+// 宿主 Renew 忽略 ctx 永久阻塞 ⇒ 单拍超时到期必须按失败路径进入 pastDeadline
+// 判定并主动失格（坏实现 = 无单拍超时时本用例挂死）。
+func TestLeaseSessionLosesWhenRenewHangsPastDeadline(t *testing.T) {
+	clock := newTestClock()
+	inner := newTestBoard(clock)
+	inner.Seed(taskboard.Task{ID: "t1", State: taskboard.StateOpen})
+	task, err := inner.Claim(context.Background(), "t1", "w-a", taskboard.ClaimRequest{TTL: time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	board := &hungRenewBoard{
+		BoardAdapter: inner,
+		entered:      make(chan struct{}),
+		release:      make(chan struct{}),
+	}
+	defer close(board.release)
+
+	session, err := NewLeaseSession(context.Background(), board, task, LeaseSessionConfig{
+		TTL:           time.Minute,
+		RenewInterval: 20 * time.Millisecond,
+		RenewTimeout:  20 * time.Millisecond,
+		Now:           clock.Now,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = session.Close(context.Background()) }()
+
+	// 等 Renew 真正进入阻塞点（可观测事实），随后推进本地时钟越过资格截止。
+	select {
+	case <-board.entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("等待首次挂死 Renew 启动超时")
+	}
+	clock.Advance(time.Minute)
+
+	select {
+	case <-session.Context().Done():
+	case <-time.After(2 * time.Second):
+		t.Fatal("Renew 忽略 ctx 挂死且超过本地资格截止，会话必须主动失格")
+	}
+	if err := session.AssertOwned(context.Background()); !kerrors.Is(err, taskboard.ErrLeaseLost) {
+		t.Fatalf("失格后 AssertOwned 必须快速返回 ErrLeaseLost 链：%v", err)
+	}
+}
+
+// TestLeaseSessionCloseBoundsWaitWhenRenewHangs 反向验证（issue #614）：
+// Renew 忽略 ctx 挂死时，带期限的 Close 必须在期限内返回而非永久挂死；
+// 同时验证 done 未关时 Close 严格尊重调用方 ctx 上界并返回 ctx.Err()。
+func TestLeaseSessionCloseBoundsWaitWhenRenewHangs(t *testing.T) {
+	clock := newTestClock()
+	inner := newTestBoard(clock)
+	inner.Seed(taskboard.Task{ID: "t1", State: taskboard.StateOpen})
+	task, err := inner.Claim(context.Background(), "t1", "w-a", taskboard.ClaimRequest{TTL: time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	board := &hungRenewBoard{
+		BoardAdapter: inner,
+		entered:      make(chan struct{}),
+		release:      make(chan struct{}),
+	}
+	defer close(board.release)
+
+	session, err := NewLeaseSession(context.Background(), board, task, LeaseSessionConfig{
+		TTL:           time.Minute,
+		RenewInterval: 20 * time.Millisecond,
+		RenewTimeout:  5 * time.Second, // 远大于 Close 期限，确保测试走 Close 收口路径
+		Now:           clock.Now,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-board.entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("等待挂死 Renew 启动超时")
+	}
+
+	closeCtx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- session.Close(closeCtx) }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Renew 挂死时 renewLoop 应响应 ctx 退出使 Close 成功返回，got %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Close 在挂死 Renew 下永久阻塞")
+	}
+
+	// 直接验证 Close 在 done 未关闭时遵守调用方 ctx 截止并返回 DeadlineExceeded。
+	stalled := &leaseSession{
+		cancel: func() {},
+		done:   make(chan struct{}),
+	}
+	boundCtx, boundCancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
+	defer boundCancel()
+	if err := stalled.Close(boundCtx); !kerrors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("done 未关闭时 Close 必须遵守 ctx 上界返回 DeadlineExceeded，got %v", err)
+	}
+}
+
+func TestNewLeaseSessionRejectsNegativeRenewTimeout(t *testing.T) {
+	clock := newTestClock()
+	board := newTestBoard(clock)
+	board.Seed(taskboard.Task{ID: "t1", State: taskboard.StateOpen})
+	task, err := board.Claim(context.Background(), "t1", "w-a", taskboard.ClaimRequest{TTL: time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewLeaseSession(context.Background(), board, task, LeaseSessionConfig{
+		TTL:          time.Minute,
+		RenewTimeout: -time.Millisecond,
+	}); !kerrors.Is(err, ErrInvalidConfig) {
+		t.Fatalf("负 RenewTimeout 应报 ErrInvalidConfig，got %v", err)
 	}
 }
