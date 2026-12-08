@@ -16,7 +16,7 @@
 > USAGE §3 开篇 SVG 的「六段机制」是**接入分段轴**（按能力依赖顺序教学）。前者回答
 > 「链的每一步谁提供什么」，后者回答「按什么顺序学」。
 
-updated: 2026-12-06
+updated: 2026-12-08
 
 ## 一、主链六步对照（宿主提供 / kernel 兑现）
 
@@ -45,9 +45,9 @@ updated: 2026-12-06
 - **内部件**：本仓门禁执行体与 `internal/*` 判据包——Go 可见性或本仓 CI 已挡住，
   **宿主不该直接 import**，文档教到即红。
 
-**地面真相（如实登记，2026-12-06 复勘）**：按 **README / USAGE 代码块里的 kernel
-import 去重**（`make hostsurfacecheck` 报告行的「N 条文档 import」即此口径，当前 42；
-运行时的 15 个为跨仓人工统计），USAGE 教 42 个包的 import，goagent-runtime 参考实现
+**地面真相（如实登记，2026-12-08 复勘）**：按 **README / USAGE 代码块里的 kernel
+import 去重**（`make hostsurfacecheck` 报告行的「N 条文档 import」即此口径，当前 **43**；
+运行时的 15 个为跨仓人工统计），USAGE 教 43 个包的 import，goagent-runtime 参考实现
 真用 15 个，**交集 15（全覆盖）**；
 `backend` / `controlplane` / `invocation` / `tenant` / `worker` / `coord` 六包曾有
 「宿主真在用但 USAGE 没有接入节」的教学欠账，已于 2026-12-06 补齐（USAGE

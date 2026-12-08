@@ -52,9 +52,9 @@ func WithSomethingClock(clock func() time.Time) Option { ... }
 - 导出接口的方法（参数类型同上）；
 - 导出结构体的导出字段（字段类型同上）。
 
-判定排除 `_test.go`、`cmd/`、`examples/`。当前真实仓枚举到 **13 个声明点**
+判定排除 `_test.go`、`cmd/`、`examples/`。当前真实仓枚举到 **11 个声明点**
 （`coord`×2、`controlplane`、`handoff`×3、`reconcile`、`scheduling`、
-`sidetest`、`boardtest`、`ticket`×2、`worker`）。
+`sidetest`、`boardtest`、`worker`；原 `ticket`×2 已于 ece11ad 上抛 `oagentkit/guardx/ticket`）。
 
 口径差异（如实声明）：#369 的 **20 条**是「字段或参数类型为 `func() time.Time`」
 的条目数（字段与参数分开计）；本门禁按**声明点**计，一处 option 函数覆盖它
@@ -106,7 +106,7 @@ func WithSomethingClock(clock func() time.Time) Option { ... }
 1. 在导出声明处写 `@seam:` 三件套（`no-reentry no-blocking` + 一个 panic 处置）；
 2. 若内核**不**隔离 panic，写 `panic-caller` 并在正文说明由谁兜；
 3. 调用宿主回调前**先在锁内取快照、解锁后再调用**（照
-   `coord/store.go` 的 `nowAt` / `ticket/backend.go` 的 `Put`）；
+   `coord/store.go` 的 `nowAt` / `controlplane/storeplane.go` 的锁外时钟读取）；
 4. 批量/并发两条路径的 panic 归属必须同口径（#368）；
 5. 新增隔离原语时把它登记进 `seams.panic_scan.wrappers`；新增高危宿主调用
    登记进 `guarded_calls`；
@@ -119,5 +119,5 @@ func WithSomethingClock(clock func() time.Time) Option { ... }
 | #366 | `scheduling.MemQuotaStore` 三处时钟调用移出 `m.mu`；`quota_clock_reentry_test.go` 三条重入死锁用例（修复前 3s 超时实测）。 |
 | #367 | `controlplane.MemStore` 的 `nowLocked` 拆成锁外 `now`；`clock_reentry_test.go` 覆盖 `Claim`/`Renew`。 |
 | #368 | `worker.renewBatchCall` recover + `async.ReportPanic`；`renew_panic_test.go` 钉批量/并发同口径。 |
-| #369 | 本文档 + 13 个导出时钟接缝的标记；`seams_test.go` 覆盖真实仓清单。 |
+| #369 | 本文档 + 时钟接缝导出声明点的标记（当年 13 处，其中 `ticket`×2 已上抛 `guardx`，现存 11 处）；`seams_test.go` 覆盖真实仓清单。 |
 | #370 | `seamcontract.go` / `seamlock.go` / `seampanic.go` 三形态；本文档第 3 节记录取舍与漏判。 |
