@@ -104,6 +104,7 @@ import 去重**（`make hostsurfacecheck` 报告行的「N 条文档 import」�
 | taskboard/boardtest | 可选 | 任务板竞争契约测试套件（conformance + 负对照） |
 | handoff | 可选 | 跨进程任务交接（负责人改写与回执） |
 | ownership | 可选 | 跨区域所有权：Epoch + 两阶段转移确认 + 围栏 |
+| ownership/ownershiptest | 可选 | 所有权权威的共享契约套件（`Run` 11 场景，#631：提案不剥夺现任 / 原子换代 / 旧回执作废 / 并发确认收敛一代；硬失败不跳过；包注释带接入契约段） |
 | eval | 可选 | 任务评估判据面（收口评分的纯函数） |
 | coord | 可选 | 协调原语（认领就绪批量领取与记录面） |
 | scheduling | 可选 | 调度判据面：优先级 / 加权公平 / 配额 / 背压（不做队列） |
