@@ -181,8 +181,8 @@ func NewLeaseSession(ctx context.Context, board taskboard.RenewingBoard, task ta
 		ctx: sctx, cancel: cancel, done: make(chan struct{}),
 		confirmedAt: now(), // 认领是最近一次资格确认：资格截止从这一刻起算
 	}
-	// 走 async.GoSafe 而非裸 go（本仓门禁：panic 无法被外层 recover）。
-	async.GoSafe(s.renewLoop)
+	// 走 async.GoSafeLabeled 而非裸 go（本仓门禁 + 附带任务归属标签供 PanicHandler 聚合）。
+	async.GoSafeLabeled("worker.leaseSession.renewLoop", s.renewLoop)
 	return s, nil
 }
 
@@ -236,7 +236,7 @@ func (s *leaseSession) renewLoop() {
 			inFlight = ch
 			inFlightCancel = rcancel
 			inFlightTimedOut = false
-			async.GoSafe(func() {
+			async.GoSafeLabeled("worker.leaseSession.renew", func() {
 				_, err := s.board.Renew(rctx, s.id, s.token, taskboard.ClaimRequest{TTL: s.ttl})
 				ch <- err
 			})

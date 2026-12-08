@@ -41,10 +41,10 @@ package eventbus
 
 import (
 	"context"
-	"fmt"
 	"sync"
 	"time"
 
+	"github.com/oekit/pkg/errors"
 	"github.com/oekit/pkg/subhub"
 )
 
@@ -274,8 +274,8 @@ func (p *DurablePublisher) publishSerialized(ctx context.Context, ev Event) (Eve
 // 不能像 onDrop 那样静默吞掉——否则失败会变成一条「成功」的发布。
 func insertStore(ctx context.Context, store Store, ev Event) (id uint64, err error) {
 	defer func() {
-		if r := recover(); r != nil {
-			err = fmt.Errorf("eventbus: Store.Insert panic 已隔离: %v", r)
+		if perr := errors.Recovered(recover()); perr != nil {
+			err = errors.Wrap(perr, "eventbus: Store.Insert panic 已隔离")
 			id = 0
 		}
 	}()

@@ -69,6 +69,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/oekit/concurrency/async"
 	"github.com/oekit/pkg/errors"
 
 	"github.com/yi-nology/goagent-kernel/checkpoint"
@@ -261,7 +262,7 @@ func (e *ManagedExecutor) Execute(ctx context.Context, id taskboard.TaskID, work
 	if serr != nil {
 		return sideeffect.OutcomeContended, e.withRelease(ctx, id, token, serr)
 	}
-	defer func() { _ = session.Close(context.WithoutCancel(ctx)) }()
+	defer func() { _ = session.Close(async.DetachedContext(ctx)) }()
 
 	act := work.Action
 	if act.Key == "" || act.Resource == "" {

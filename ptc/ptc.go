@@ -47,6 +47,10 @@ import (
 	"github.com/oekit/pkg/errors"
 )
 
+// log 包级懒解析日志器（oekit/logx 家规：SDK/基础包禁裸 logx.Error 落 [default]，
+// 经 Delegating 携带组件名并随 logx.SetDefault 动态切换后端）。
+var log = logx.Delegating("oagentkit-ptc")
+
 // 三预算缺省（conf ptc.* 覆盖；run_program 构造时注入）。
 const (
 	DefaultTimeout  = 30 * time.Second
@@ -280,7 +284,7 @@ func runAny(ctx context.Context, p *Program, program string, bindings []Binding,
 					Bytes:     res.Bytes,
 					CallLog:   res.CallLog,
 				}
-				logx.Error("ptc: 执行被中断打断，收敛为结果返回", "kind", kind)
+				log.CtxError(ctx, "ptc: 执行被中断打断，收敛为结果返回", "kind", kind)
 			} else {
 				// 统一处理：panic 值 → error 走上游 errors.Recovered（见 panic.go）。
 				// 日志带**现场栈**——宿主侧崩溃最需要它；此前这里只有 %v 的值，
@@ -295,8 +299,8 @@ func runAny(ctx context.Context, p *Program, program string, bindings []Binding,
 					Bytes:   res.Bytes,
 					CallLog: res.CallLog,
 				}
-				logx.Error("ptc: 宿主绑定 panic，收敛为结果返回",
-					"panic", pe.Error(), "stack", string(pe.Stack))
+				log.CtxError(ctx, "ptc: 宿主绑定 panic，收敛为结果返回",
+					logx.ErrKey, pe, "stack", string(pe.Stack))
 			}
 		}
 		if !res.OK {

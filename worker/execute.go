@@ -14,18 +14,17 @@ import (
 )
 
 // invokeHandler 调用执行体并把 panic 收编成一次普通失败（issue #196）：
-// panic 不杀进程、不逃过收场（失败 ⇒ Release 回可重做），同池其它任务
-// 继续推进。上报走 async.ReportPanic——与 GoSafe 同一个观测面，宿主
-// 注入的 panic handler 不会漏接。
-func (l *Loop) invokeHandler(ctx context.Context, task taskboard.Task) (err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			async.ReportPanic(r)
-			err = errors.Wrap(errors.New("worker: 执行体 panic"),
-				"执行体 panic 已隔离，本任务按失败收场", "task", string(task.ID))
-		}
-	}()
-	return l.handler.Execute(ctx, task)
+// 走 oekit/concurrency/async.RunSafeCtxRet——panic 汇报自动携带 ctx（trace/租户不丢），
+// 返回的 *async.PanicError 保留原始 error 身份与现场栈，同池其它任务继续推进。
+func (l *Loop) invokeHandler(ctx context.Context, task taskboard.Task) error {
+	_, err := async.RunSafeCtxRet(ctx, func(runCtx context.Context) (struct{}, error) {
+		return struct{}{}, l.handler.Execute(runCtx, task)
+	})
+	var pe *async.PanicError
+	if errors.As(err, &pe) {
+		return errors.Wrap(err, "worker: 执行体 panic 已隔离，本任务按失败收场", "task", string(task.ID))
+	}
+	return err
 }
 
 // executeOne 执行一个在途任务：登记给心跳协程 → 跑 handler → 收场。
@@ -60,7 +59,7 @@ func (l *Loop) executeOne(ctx context.Context, set *inflight, task taskboard.Tas
 	set.remove(task.ID, c)
 	cancel()
 
-	finalCtx := context.WithoutCancel(ctx)
+	finalCtx := async.DetachedContext(ctx)
 	if execErr == nil {
 		if err := l.board.Complete(finalCtx, task.ID, c.token); err != nil {
 			if !errors.Is(err, taskboard.ErrLeaseLost) {

@@ -2228,7 +2228,8 @@ seams:
     # defer recover。清单是增量的（#368 的批量续期是第一条）；未登记的接缝
     # 由上面的契约标记完备性兜底（#400 的机判清单是后续工作）。
     guarded_calls: [RenewBatch]
-    wrappers: [async.GoSafe, async.RunSafe,
+    wrappers: [async.GoSafe, async.GoSafeLabeled, async.RunSafe, async.RunSafeLabeled,
+               async.RunSafeCtx, async.RunSafeCtxRet,
                async.GoSafeWithErr, async.GoSafeWithContext]
 
 # ── 判定词表登记面（issue #356 / #363 的共同根因）──

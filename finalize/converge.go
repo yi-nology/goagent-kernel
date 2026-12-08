@@ -3,6 +3,7 @@ package finalize
 import (
 	"context"
 
+	"github.com/oekit/logx"
 	"github.com/oekit/pkg/errors"
 )
 
@@ -87,7 +88,7 @@ func Converge(ctx context.Context, store Store, spec Spec) (Outcome, error) {
 	wctx := Detached(ctx)
 	if spec.Report != "" {
 		if err := store.SetReport(wctx, spec.Report); err != nil {
-			log.CtxWarn(wctx, "收尾终报写入失败（状态收敛照做）", "err", err)
+			log.CtxWarn(wctx, "收尾终报写入失败（状态收敛照做）", logx.ErrKey, err)
 		}
 	}
 	hit, err := store.Migrate(wctx, spec.From, spec.To)

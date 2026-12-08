@@ -248,6 +248,36 @@ func run(b *board) {
 	}
 }
 
+// TestSeamPanicScanAllowsGenericWrapper 泛型隔离包装器（如 async.RunSafeCtxRet[T]）
+// 的显式实例化与类型推断两种形态均不得误报。
+func TestSeamPanicScanAllowsGenericWrapper(t *testing.T) {
+	root := t.TempDir()
+	src := `package sample
+
+import (
+	"context"
+	"example.test/async"
+)
+
+type board struct{}
+
+func (b *board) RenewBatch() (int, error) { return 0, nil }
+
+func run(ctx context.Context, b *board) {
+	_, _ = async.RunSafeCtxRet[int](ctx, func(context.Context) (int, error) { return b.RenewBatch() })
+	_, _ = async.RunSafeCtxRet(ctx, func(context.Context) (int, error) { return b.RenewBatch() })
+}
+`
+	writeSeamFixture(t, root, map[string]string{"sample/r.go": src})
+	vs, err := seamPanicViolations(root, seamFixtureRules().panicScan())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(vs) != 0 {
+		t.Fatalf("RunSafeCtxRet 内不得误报:\n%s", textsOf(vs))
+	}
+}
+
 // TestSeamPanicScanAllowsRecoverGuard 函数自带 defer recover 不得误报。
 func TestSeamPanicScanAllowsRecoverGuard(t *testing.T) {
 	root := t.TempDir()

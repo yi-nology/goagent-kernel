@@ -84,7 +84,7 @@ func Run(ctx context.Context, store Store, spec Spec) (Outcome, error) {
 
 	hasQueue, qerr := store.HasQueue(wctx)
 	if qerr != nil {
-		log.CtxWarn(wctx, "接管收尾队列读取失败，按无排队判定", "err", qerr)
+		log.CtxWarn(wctx, "接管收尾队列读取失败，按无排队判定", logx.ErrKey, qerr)
 		hasQueue = false
 	}
 	dec := Decide(hasQueue)
@@ -97,7 +97,7 @@ func Run(ctx context.Context, store Store, spec Spec) (Outcome, error) {
 		}
 		if spec.FailReport != "" {
 			if rerr := store.SetReport(wctx, spec.FailReport); rerr != nil {
-				log.CtxWarn(wctx, "接管收尾失败报告写入失败（迁移已命中）", "err", rerr)
+				log.CtxWarn(wctx, "接管收尾失败报告写入失败（迁移已命中）", logx.ErrKey, rerr)
 			}
 		}
 		return out, nil
@@ -107,7 +107,7 @@ func Run(ctx context.Context, store Store, spec Spec) (Outcome, error) {
 	// 输家读了对事实无影响；写必须等仲裁命中。
 	body := DegradedReport()
 	if steps, serr := store.ReadSteps(wctx); serr != nil {
-		log.CtxWarn(wctx, "接管摘要环节读取失败，用降级正文", "err", serr)
+		log.CtxWarn(wctx, "接管摘要环节读取失败，用降级正文", logx.ErrKey, serr)
 	} else {
 		body = BuildSummary(steps, spec.Caps)
 	}
@@ -117,7 +117,7 @@ func Run(ctx context.Context, store Store, spec Spec) (Outcome, error) {
 	}
 	if rerr := store.SetReport(wctx, compose(spec.Header, body)); rerr != nil {
 		// 摘要写失败不阻断回迁：回迁丢的是展示面，不回迁丢的是整轮续跑。
-		log.CtxWarn(wctx, "接管摘要写入失败（回迁已命中）", "err", rerr)
+		log.CtxWarn(wctx, "接管摘要写入失败（回迁已命中）", logx.ErrKey, rerr)
 	}
 	return out, nil
 }

@@ -264,7 +264,7 @@ func (p *SubprocessProvider) run(ctx context.Context, lim runLimits, maxMemory i
 	// 走 async.GoSafe 而非裸 go func：本 goroutine 跑的是判定环与宿主绑定
 	// （宿主代码可能 panic），裸 goroutine 的 panic **无法被外层 recover 捕获**，
 	// 会直接杀掉整个宿主进程——那正是「兜住子进程、却让宿主陪葬」的形状。
-	async.GoSafe(func() {
+	async.GoSafeLabeled("ptc.subprocess.serve", func() {
 		defer close(serveDone)
 		_ = server.Serve(ctx)
 	})

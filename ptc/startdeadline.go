@@ -64,7 +64,7 @@ func startWithDeadline(ctx context.Context, starter *wire.Starter, start wire.St
 	ch := make(chan outcome, 1)
 	// 走 async.GoSafe 而非裸 go func：本仓的门禁禁止生产代码里的裸 goroutine
 	// （panic 无法被外层 recover 捕获，会直接杀掉宿主进程）。
-	async.GoSafe(func() {
+	async.GoSafeLabeled("ptc.subprocess.start", func() {
 		// 用 context.Background()：**不能**把 ctx 传下去——
 		// 上游忽略 ctx，但若将来上游改成尊重 ctx，
 		// 这里传 ctx 会让「期限到了」与「ctx 取消」两种放弃原因糊在一起，

@@ -95,7 +95,7 @@ func (l *Loop) runClaimsPool(ctx context.Context, set *inflight) error {
 		// 走 async.GoSafe 而非裸 go func（本仓门禁：panic 无法被外层
 		// recover）。执行体自身的 panic 已在 invokeHandler 内收编；这里
 		// 兜住执行/收场路径上的意外 panic，至少保证槽与 WaitGroup 归还。
-		async.GoSafe(func() {
+		async.GoSafeLabeled("worker.pool.execute", func() {
 			defer wg.Done()
 			defer func() { <-slots }()
 			if e := l.executeOne(execCtx, set, task); e != nil {

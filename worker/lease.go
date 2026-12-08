@@ -54,10 +54,7 @@ func (l *Loop) notifyLeaseLost(id taskboard.TaskID, cause LeaseLostCause) {
 	if l.cfg.OnLeaseLost == nil {
 		return
 	}
-	defer func() {
-		if r := recover(); r != nil {
-			async.ReportPanic(r)
-		}
-	}()
-	l.cfg.OnLeaseLost(id, cause)
+	async.RunSafeLabeled("worker.OnLeaseLost", func() {
+		l.cfg.OnLeaseLost(id, cause)
+	})
 }
