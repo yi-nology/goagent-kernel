@@ -4,7 +4,7 @@ title: 介绍
 
 # 介绍：这是什么
 
-> 🤖 本页要点已收录进 [llms.txt](https://oagentkit.github.io/goagent-kernel/llms.txt)——AI 代理可直接读取。
+> 🤖 本页要点已收录进 [llms.txt](https://yi-nology.github.io/goagent-kernel/llms.txt)——AI 代理可直接读取。
 
 **goagent-kernel 是多智能体编排的通用内核。** 一句话定位：**编排是代码，LLM 只做单环节**——
 
@@ -128,11 +128,12 @@ SemVer + 独立 CI。本仓站在它上面的是三块基础件：`oekit/pkg`（
 encoding 等微工具）、`oekit/concurrency`（GoSafe 等并发原语）、`oekit/logx`（日志门面）。🤖 AI 直读：[oekit.github.io/llms.txt](https://oekit.github.io/llms.txt)。
 
 **[oagentkit](https://oagentkit.github.io/) — Open Agent Kit**（Agent / LLM 编排工具链
-模块矩阵）13 个独立发版的 Go 模块：模型客户端、MCP 工具池、技能库、知识检索、
+模块矩阵）独立发版的 Go 模块：模型客户端、MCP 工具池、技能库、知识检索、
 Agent 编排、运行时基础设施；与 oekit 是姊妹项目（依赖其 pkg / concurrency / logx），
 同为「框架耦合分层」组织。本仓的判定语义核心多落在它上面——派发守卫核心在
 `oagentkit/agent/dispatch`、判定环与沙箱在 `oagentkit/guardx`（invoke / sandbox /
-injectband）、审计门在 `oagentkit/toolgate`、进程原语在 `oagentkit/runtime/procx`；
+injectband / wire / toolfail / logredact）、审计门在 `oagentkit/toolgate`、流式节流原语在
+`oagentkit/runtime/pacer`（子进程最小环境白名单已直连单源 `oekit/pkg/procx`）；
 本仓**不再保留转发门面**（`architecture-policy.yaml` 的 `facades` 段为空）——
 **跨宿主必须一致的判定语义不放两份实现**：要判定语义就直接依赖上游那份。
 🤖 AI 直读：[oagentkit.github.io/llms.txt](https://oagentkit.github.io/llms.txt)。

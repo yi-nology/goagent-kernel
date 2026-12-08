@@ -2,6 +2,27 @@
 
 > 本文件由 `matrix-tools/scripts/gen_changelogs.py` 从 git 历史生成，按 tag 切段、取每段内的 conventional commit 渲染。
 
+## [v0.90.0] — 2026-12-09
+
+### 重构(kernel)：深度吸收 oekit / oagentkit 能力红利、清零时钟接缝欠账并拆分 6 大核心文件（#627）
+
+- **并发真缺陷修复 + `oekit/concurrency`（`syncx`/`async`）与 `oekit/pkg/timex` 吸收**：
+  - `worker/heartbeat.go` / `worker/inflight.go`：修复并发续期路径在宿主 `board.Renew` panic 时丢结论、`renewFails` 恒为 0 且不推进 `nextRenew` 导致紧循环与 `ErrLeaseUnconfirmed` 失灵的真缺陷；单条续期统一走 `async.RunSafeCtxRet`（与 `renewBatchCall` 同口径），并发扇出替换为 `oekit/concurrency/syncx.FanInLimitCtx`（固定 `min(n, limit)` worker 池 + 确定性保序 + ctx 取消 fail-fast）；
+  - `worker/managed_lease.go`：`renewLoop` 后台续期改走 `async.RunSafeCtxRet` 立即投递 `*async.PanicError`，消除 panic 吞掉后把 `inFlight` 槽位卡死整段 `RenewTimeout` 的漏洞；
+  - `ptc/child.go`：清除遗留生产 `CHILD-DIAG` `os.Stderr` 调试打印；`worker/loop.go` 改用 `oekit/pkg/timex.SleepContext`，`worker/pool.go` / `ptc/execute.go` / `ptc/childwait.go` / `handoff/contention.go` 改用显式 `time.NewTimer` + `Stop()`；消除 `TestRenewTimeoutOnlyAffectsThatTask` 潜伏时序竞态。
+- **吃掉 `oagentkit`（`guardx/wire v0.30.1` + `runtime/procx` 弃用迁移）红利**：
+  - `ptc/childpipes.go`：迁出已弃用兼容壳 `oagentkit/runtime/procx`，直连单源 `oekit/pkg/procx.ChildEnv`（不再把 `CLAUDE_CONFIG_DIR` / `OPENCODE_CONFIG` 等 agent CLI 配置目录键透传给不可信 JS 沙箱子进程）；同步清理 `architecture-policy.yaml` 三处失效外部依赖授权（`ptc`/`eventbus` 的 `oagentkit/runtime`、`dispatch` 的 `oekit/pkg`），全仓现仅 `delta` 依赖 `oagentkit/runtime`；
+  - `ptc/subprocess.go` / `ptc/startdeadline.go`：全面接入 `guardx/wire v0.30.1` `#78/#79/#80`——`pipeRW` 实现幂等 `io.Closer`、`wire.NewServer` 启用父侧权威预算 `WithBudget`（含错误体字节记账）与单调用硬期限 `WithMaxCallDeadline`、收尾调用 `server.Close(ctx)` 解除阻塞读；`startWithDeadline` 改用 `context.WithTimeoutCause` 直传 `starter.Start`（套 `async.RunSafeCtxRet` 保留 panic 即时回传与两路精确归因），并登记 `errStartTimeout` 哨兵至 `docs/error-semantics.md`。
+- **全仓剩余 4 条 `**待补接缝**` 时钟欠账清零（`4 → 0`）+ `ctxscope`/`stringx`/`clocktest` 收敛**：
+  - `watchdog.Config` 与 `worker.Config` 加法新增可注入时钟 `Now func() time.Time`（零值回退 `time.Now`、`@seam: no-reentry no-blocking panic-caller`，锁外调用），摘除 `docs/EXTERNAL-DEPS.yaml` 全部 4 条待补接缝豁免；`worker` 与 `watchdog` 测试统一采用 `oekit/pkg/timex/clocktest.FakeClock`；
+  - `tenant/tenant.go` 与 `ptc/env.go` 迁移至命名空间隔离的 `oekit/pkg/ctxscope`；`internal/ledgerstatus/parse.go` 改用零分配热路径 `oekit/pkg/stringx.TruncRunes`。
+- **拆分 6 个顶死 398–400 行红线的核心文件**：`worker/managed.go`（拆出 `managed_types.go` 并分解 153 行 `Execute`、修复 `Resolve` 孤立 godoc）、`runner/runner.go`（拆出 `types.go`）、`scheduling/quota_store.go`（拆出 `quota_memory.go`）、`commitgate/commitgate.go`（拆出 `seed.go`）、`gatecheck/gatecheck.go`（拆出 `exec.go`）、`taskboard/taskboard.go`（拆出 `board.go`）。
+
+### 文档与站点：清零 HOST-SURFACE 教学面欠账 + 全站迁回 `yi-nology` 链接修正（#626 / #628）
+
+- `docs/USAGE.md` 补齐 `sop`（§3.36）与 `worktree`（§3.37）接入节，`docs/HOST-SURFACE.md` 与 `docs/MATURITY.md` 同步更新为 `45 条文档 import / 19/19 全覆盖`（教学面欠账归零，#626）；
+- `site/docs/.vuepress/config.js`、`site/docs/guide/*.md`、`docs/DEPLOY-MATRIX.yaml`、`docs/STORAGE-SELECTION.yaml` 全部残留 `oagentkit/goagent-*` 与 `oagentkit.github.io/goagent-*` 链接统一迁正至 `yi-nology`（`https://yi-nology.github.io/goagent-kernel/`、`https://github.com/yi-nology/goagent-runtime`）。
+
 ## [v0.89.0] — 2026-12-08
 
 ### 重构(oekit)：两波全仓深度采用 oekit 新能力与矩阵家规（#623 / #624）
