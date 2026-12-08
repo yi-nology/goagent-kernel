@@ -222,6 +222,10 @@ packages:
     level: Experimental
     since: v0.43.0
     reason: 跨区域所有权权威契约刚立（区域映射 + 两阶段转移确认 + 提交栅栏，issue #273）；共享权威的落库形态与真实多区域接入会继续调整。
+  - pkg: ownership/ownershiptest
+    level: Experimental
+    since: v0.91.0
+    reason: 所有权权威的共享契约套件（issue #631）——11 场景判宿主的 Authority/Fencer 实现，语义随 ownership 契约演进；先接本仓 MemoryAuthority，下游首接入后补三维证据。
   - pkg: eval
     level: Experimental
     since: v0.35.0

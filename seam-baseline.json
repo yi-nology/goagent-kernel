@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "declarations": 94,
-  "callsites": 543,
+  "declarations": 95,
+  "callsites": 566,
   "fully_written": 5,
   "seams": [
     {
@@ -332,12 +332,17 @@
     {
       "id": "ownership.Authority",
       "kind": "interface",
-      "callsites": 0
+      "callsites": 22
     },
     {
       "id": "ownership.Fencer",
       "kind": "interface",
       "callsites": 0
+    },
+    {
+      "id": "ownership/ownershiptest.Factory",
+      "kind": "func",
+      "callsites": 1
     },
     {
       "id": "ptc.Discoverer",
