@@ -479,6 +479,12 @@ go test ./worker/faultmatrix -run TestFaultDeploymentMatrix -v    # 只跑矩阵
    ——两层各判一段，不互相冒充。
 4. 只能在真集群验证的格子，给 `matrixCase.requiresEnv` 填所需环境并用
    `t.Skipf` 显式跳过（原因必须打出来）。**不许静默跳过**。
+5. **新增机制判据时必须评估与既有机制的交叉注入格**（issue #632）：单机制
+   故障格判不到「两套机制同时故障」的形态。评估落点
+   `worker/faultmatrix/crossmatrix_test.go`——机制对登记进
+   `requiredCrossPairs`、用例落 `crossMatrix`（漏对红、未登记对红）；
+   判定「这对要不要交叉格」的结论也要留痕（不落格的理由写进该对的
+   评估注释），否则下一个机制还是只落单侧。
 
 ### 3.3 任务 C：加或改一条门禁规则
 
