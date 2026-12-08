@@ -2,6 +2,57 @@
 
 > 本文件由 `matrix-tools/scripts/gen_changelogs.py` 从 git 历史生成，按 tag 切段、取每段内的 conventional commit 渲染。
 
+## [v0.87.0] — 2026-12-08
+
+### 修复(audit)：修复 #602/#605/#607–#616 审计缺陷、补齐契约/注入/发版对账并清欠文档漂移
+
+* fix(controlplane): 权威强释原子路径丢 race 时重读重判收敛（#616）
+* fix(reconcile)!: 消除 LeaseTTL/BootGrace 负时长关闭约定，改显式开关并装配期拒负（#615）
+* fix(worker): LeaseSession 续期增加单拍超时且 Close 遵循 ctx 上界（#614）
+* fix(runner): workspaceKey 改长度前缀编码消除分隔符碰撞（#613）
+* fix(sop): 闭合局部重跑部分产物记录 fail-open 窗口（#612）
+* test(fault,contract): 补齐 K-01~K-05 故障注入、invocation/runner 契约接入与 runnertest 坏实现变异（#607 #608）
+* feat(releasecheck): 增补 git tag ↔ GitHub Releases 对账门禁与 releaseaudit 入口（#603 #607 #611）
+* docs: 清欠 AGENTS/OVERLAP/AI-GUIDE/PLANES/README/HOST-SURFACE/SEAM-CONTRACT/MATURITY 漂移并刷新 issue-state（#602 #605 #609 #610 #611）
+
+- 杂务(deps)：依赖地板追到最新——github.com/oekit/concurrency v0.44.0
+
+| 依赖 | 现地板 | 抬到 |
+|---|---|---|
+| `github.com/oekit/concurrency` | `v0.43.2` | `v0.44.0` |
+| `github.com/oekit/pkg` | `v0.71.0` | `v0.73.0` |
+## 为什么
+矩阵的**发版时刻地板时效**门禁（`verify_tag_floor --ref HEAD`）要求：各仓 HEAD
+（= 下次发版会发出去的内容）的依赖地板，相对那一刻的依赖最新版本，不能已落后。
+oekit 基座与矩阵模块都在高频发版 ⇒ 地板是**跑步机**，落后一格就会判红。
+## 兼容性实测
+本工具在提交前跑完 `go build` / `go vet` / `go test -race -count=1 ./...`（全绿才提交）
+与 `go mod tidy -diff`（无漂移）⇒ 改动**只影响依赖版本**，零行为差异。
+只改 `go.mod` / `go.sum` ⇒ 不需要 CHANGELOG 条目（版本段由下次发版的 `prewrite` 生成）。
+无站点生成物（该仓不需要）
+
+
+- 文档(release)：v0.87.0 回执——README 下游升级须知 + 台账 §9 登记 + issue 状态快照刷新
+
+下游要做什么：
+1) 调用 reconcile.New / reconcile.NewWithClock 的宿主改为接收 (*Reconciler, error)，
+   err != nil 即装配失败（errors.Is(err, reconcile.ErrInvalidConfig)）；旧写法在编译期红
+   （返回值个数不匹配）。
+2) 曾用负 LeaseTTL / BootGrace 关闭判定的宿主改用 Config.DisableHeartbeat /
+   Config.DisableBootRecovery；负时长现在装配期被拒，不再静默关闭判定面。
+3) worker.LeaseSession：LeaseSessionConfig 可选设 RenewTimeout（零值 = TTL/4）；
+   Close(ctx) 遵守 ctx 上界（ctx 到期返回 ctx.Err()）。
+4) 按字符串匹配 runner Mismatch.Detail 的宿主请勿沿用旧的工作区键格式（已改长度前缀）。
+5) 依赖地板本版抬高（oekit/concurrency v0.43.2 -> v0.44.0、oekit/pkg v0.71.0 -> v0.73.0）：
+   直接 import 这两个模块的宿主必须跑 go mod tidy。
+6) 只用其余内核包的宿主零行为变化。
+登记面：
+- README「下游升级须知」新增 v0.87.0 行（编译期 BREAKING + 下游迁移步骤 + 地板抬高）
+- 台账 §9 补登 #613 / #614 / #615 / #616 四条登记行，状态「已合入 (#618)」
+- docs/issue-state.yaml 刷新（#613-#616 已 closed，离线兜底快照保鲜）
+Refs #613, #614, #615, #616
+
+
 ## [v0.86.0] — 2026-12-07
 
 ### 新增(runner/runnertest)：执行体选择器共享契约套件（K-05 / #581）
