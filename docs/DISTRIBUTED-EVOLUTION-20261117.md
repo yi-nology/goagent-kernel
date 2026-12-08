@@ -281,6 +281,7 @@
 | #614 | 【审计·中】worker.LeaseSession 续期无单拍超时：持续分区挂死击穿本地资格截止；Close 丢 ctx 无上界；pastDeadline 注释与代码相反 | L1 | 挂死 Renew 按本地资格截止主动失格 + Close 遵守 ctx 上界（各一条反向验证） | ✅ 已合入 (#618) |
 | #615 | 【审计·中】reconcile.Config 三个 Duration 三种符号约定：LeaseTTL 误填 -1 静默关闭心跳判定（违反 harness「同一 time.Duration 不既表开关又表时长」的类型分离纪律） | L2 | 负 LeaseTTL / BootGrace 装配期被拒（ErrInvalidConfig）+ 显式开关仍可关闭判定 | ✅ 已合入 (#618) |
 | #616 | 【审计·中】controlplane 强释原子路径丢 race 时上抛裸 ErrLeaseLost，两步路径却重读重判——结论随装配形态而变 | L2 | 原子路径丢 race 与两步路径收敛到同一「已不在认领态」结论（竞态用例） | ✅ 已合入 (#618) |
+| #606 | 【审计·中】ptc 内存兜底 e2e 的「CI 真跑」只是注释断言：能力探测 skip 无机械判据（AGENTS.md「门禁绿 ≠ 机制成立」未机制化） | L2 | 独立探针 + 与 ptc 交叉对账（漂移即红）+ 基线对账（能力从有变无即红 / 基线失能即红）+ --strict 真机验收路径（禁 skip） | ✅ 已合入 (#617) |
 
 > 台账里的「判据形态」写的是**该单落地时要交的东西**，不是实现方案——
 > 方案可替换，判据不可。

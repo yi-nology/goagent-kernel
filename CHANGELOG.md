@@ -2,6 +2,253 @@
 
 > 本文件由 `matrix-tools/scripts/gen_changelogs.py` 从 git 历史生成，按 tag 切段、取每段内的 conventional commit 渲染。
 
+## [v0.88.0] — 2026-12-08
+
+### 新增(gate)：能力探测型用例的机械判据 + 三级判定与基线对账（#606）
+
+把「能力探测型用例在 CI 上真跑吗」从注释断言变成机械判据：新增
+cmd/capabilityprobe（独立判一次环境能力：读 cgroup.controllers → 真建子
+cgroup → 写 memory.max → 读回），并接入 Makefile capabilityprobe 目标
+（.PHONY + make unit + make check）。
+判定口径由「Linux 上能力缺失即硬红」改为三级 + 基线对账：
+  能力成立 ⇒ 绿；平台不适用（非 Linux）⇒ 显式跳过；
+  Linux 上能力缺失 ⇒ 基线 docs/capability-baseline.yaml 登记 true ⇒ 判红
+  （能力回归）；登记 false ⇒ 显式告警但不判红（已知平台限制）；
+  基线缺失 / 不可读 / 未登记该能力 ⇒ 判红（判据输入面缺失 ⇒ 判据失能）。
+为什么改口径：首次落 CI 时硬红，托管 runner 的两个候选位置 mkdir 均
+permission denied ⇒ CI 永久红 ⇒ 门禁被整体绕过 ⇒ 比「静默跳过」更坏。
+托管 runner 建不出带 memory.max 的子 cgroup 是已登记的平台事实；真正该抓
+的是「能力从有变无」，那由基线对账判红。
+结构化拆分（避开 400 行结构阈值）：main.go / probe.go / verdict.go 及其
+三个测试文件；docs/EXTERNAL-DEPS.yaml 登记 readBaseline 与
+resolveBaselineFile 两处 fs 触达；ci.yml 去掉直呼 go run 的重复 step
+（门禁本体在 Makefile，CI 只执行目标）。
+自证：判定抽成纯函数 judge(res, baselineFile) 并把基线路径做成参数 ⇒
+「登记 true / 登记 false / 文件缺失 / 文件不可读 / 未登记该能力」五种输入面
+逐一走一遍；另加仓内基线存在性与登记面回归用例。Windows 侧路径断言改用
+filepath.Join（此前硬编码 POSIX 分隔符导致 windows job 红）。
+Refs #606
+
+### 新增(gate)：能力探测型用例的机械判据 + 降 skip 面（#606）
+
+ptc 的两条内存兜底 e2e 验收用例靠 ptc.MemoryLimitSupported() 探测，
+探测失败即 t.Skip——而「这条路径在 CI 上会被执行吗」此前**只有注释在
+断言**。GitHub runner 是容器化的：「cgroup v2 控制器可见」≠「能建出子
+cgroup 并写 memory.max」；runner 底座一翻，那两条验收用例（子进程超限
+被内核杀、父侧收到「执行域异常终止」、宿主存活）**无声消失**，全绿依旧。
+本 PR 两层互补落地（对应 issue 的处置建议 1 与 2）：
+① 机械判据（防「无声消失」）——新增 cmd/capabilityprobe：
+   - 判据**独立**，不复用被检对象的判断逻辑：直接读
+     /sys/fs/cgroup/cgroup.controllers 与 /proc/self/cgroup，
+     再**真建**一个子 cgroup、写入 memory.max、读回、删除；
+   - Linux 上能力缺失 = **环境回归** ⇒ 判红（不是「此环境不适用」）；
+     非 Linux 显式打印理由并 exit 0（Windows job 不因此判红）；
+   - 接入 Makefile 的 capabilityprobe target（已进 .PHONY 与 make unit），
+     并在 ci.yml 的 unit job 加**显式 step**（不靠 make unit 隐式带过）。
+② 降 skip 面（用例形态）——照 worker/faultmatrix 的 localFact 纪律：
+   - requireMemoryLimitSupport：探测失败时**不再直接 Skip**，先判两条
+     **不依赖 cgroup** 的进程内事实（兜底不支持可用 errors.Is 识别 /
+     宿主存活且仍可执行），再 Skip 并写明「哪两条已判、哪一条未判」；
+   - TestStressSubprocessOOMKillRecycles：同样先判「普通执行后 goroutine
+     不失控 + 宿主仍可执行」再 Skip。
+自证（判据必须能证明自己有牙齿）：
+   - 变异验证「判红分支恒绿」⇒ 自测 FAIL；
+   - 变异验证「跳过分支恒红」⇒ 自测 FAIL；
+   - 两处变异还原后自测全绿。
+   ⚠️ 过程中实测出**两处自测自身失效**，均已修：
+     ① 判红逻辑原写在 main 里 ⇒ 本机 macOS 永远走跳过分支 ⇒ 变异后自测
+        依然全绿（假绿）⇒ 故把判定抽成纯函数 verdict()；
+     ② 探测逻辑原写死系统调用 ⇒ 「能力缺失」三条分支在任何机器上跑不到
+        ⇒ 用例只能 t.Skip ⇒ 覆盖门禁（逐包 70%）直接判红（实测 17.1%）
+        ⇒ 故把文件系统操作抽成 fsOps 依赖点、平台名也做成参数
+        （probeOn(fs, goos)），三条失败分支在**任何**平台都能被逐一走到；
+        补测后本包覆盖率 17.1% → 72.4%（过逐包 70% 下限）。
+仓库纪律同步：
+   - architecture-policy.yaml 的 ignore_dirs 增 cmd/capabilityprobe（逐个
+     列举，非前缀豁免——该清单的前缀豁免通病在 policy 注释里已写明）；
+   - docs/EXTERNAL-DEPS.yaml 登记三条外部依赖面（role=tool，理由写明
+     「注入就能绕过真实 cgroup 文件」）；
+   - ptc 测试改用 github.com/oekit/pkg/errors（全仓只允许一套 errors 包）。
+验证：gofmt 零改动；go vet 干净；go build ./... 通过；make architecture-check
+通过（15 条规则 + 52 个包）；make cover-gate 通过（逐包 70% ✓）；
+make hygiene 通过（920 个被跟踪文件、零编译产物）；make capabilityprobe 在
+macOS 上显式跳过；ptc 用例按预期显式 Skip 且**留下了已验事实**
+（SKIP 行带「已判的进程内事实：…」）。
+Refs #606
+
+### 新增(gate)：能力探测型用例的机械判据 + 降 skip 面（#606）
+
+ptc 的两条内存兜底 e2e 验收用例靠 ptc.MemoryLimitSupported() 探测，
+探测失败即 t.Skip——而「这条路径在 CI 上会被执行吗」此前**只有注释在
+断言**。GitHub runner 是容器化的：「cgroup v2 控制器可见」≠「能建出子
+cgroup 并写 memory.max」；runner 底座一翻，那两条验收用例（子进程超限
+被内核杀、父侧收到「执行域异常终止」、宿主存活）**无声消失**，全绿依旧。
+本 PR 两层互补落地（对应 issue 的处置建议 1 与 2）：
+① 机械判据（防「无声消失」）——新增 cmd/capabilityprobe：
+   - 判据**独立**，不复用被检对象的判断逻辑：直接读
+     /sys/fs/cgroup/cgroup.controllers 与 /proc/self/cgroup，
+     再**真建**一个子 cgroup、写入 memory.max、读回、删除；
+   - Linux 上能力缺失 = **环境回归** ⇒ 判红（不是「此环境不适用」）；
+     非 Linux 显式打印理由并 exit 0（Windows job 不因此判红）；
+   - 接入 Makefile 的 capabilityprobe target（已进 .PHONY 与 make unit），
+     并在 ci.yml 的 unit job 加**显式 step**（不靠 make unit 隐式带过）。
+② 降 skip 面（用例形态）——照 worker/faultmatrix 的 localFact 纪律：
+   - requireMemoryLimitSupport：探测失败时**不再直接 Skip**，先判两条
+     **不依赖 cgroup** 的进程内事实（兜底不支持可用 errors.Is 识别 /
+     宿主存活且仍可执行），再 Skip 并写明「哪两条已判、哪一条未判」；
+   - TestStressSubprocessOOMKillRecycles：同样先判「普通执行后 goroutine
+     不失控 + 宿主仍可执行」再 Skip。
+自证（判据必须能证明自己有牙齿）：
+   - 变异验证①「判红分支恒绿」⇒ 自测 FAIL（此前该形态是**假绿**：
+     判红逻辑写在 main 里，本机 macOS 永远走跳过分支，验不到红的一侧
+     ⇒ 故把判定抽成纯函数 verdict()，让红的那一侧在本机也可被验）；
+   - 变异验证②「跳过分支恒红」⇒ 自测 FAIL；
+   - 两处变异还原后自测全绿。
+验证：gofmt 零改动；go vet 干净；go build ./... 通过；
+capabilityprobe 自测全绿；ptc 相关用例在 macOS 上按预期显式 Skip 且
+**留下了已验事实**（SKIP 行带「已判的进程内事实：…」）。
+Refs #606
+
+### 新增(gate)：能力探测型用例的机械判据 + 降 skip 面（#606）
+
+ptc 的两条内存兜底 e2e 验收用例靠 ptc.MemoryLimitSupported() 探测，
+探测失败即 t.Skip——而「这条路径在 CI 上会被执行吗」此前**只有注释在
+断言**。GitHub runner 是容器化的：「cgroup v2 控制器可见」≠「能建出子
+cgroup 并写 memory.max」；runner 底座一翻，那两条验收用例（子进程超限
+被内核杀、父侧收到「执行域异常终止」、宿主存活）**无声消失**，全绿依旧。
+本 PR 两层互补落地（对应 issue 的处置建议 1 与 2）：
+① 机械判据（防「无声消失」）——新增 cmd/capabilityprobe：
+   - 判据**独立**，不复用被检对象的判断逻辑：直接读
+     /sys/fs/cgroup/cgroup.controllers 与 /proc/self/cgroup，
+     再**真建**一个子 cgroup、写入 memory.max、读回、删除；
+   - Linux 上能力缺失 = **环境回归** ⇒ 判红（不是「此环境不适用」）；
+     非 Linux 显式打印理由并 exit 0（Windows job 不因此判红）；
+   - 接入 Makefile 的 capabilityprobe target（已进 .PHONY 与 make unit），
+     并在 ci.yml 的 unit job 加**显式 step**（不靠 make unit 隐式带过）。
+② 降 skip 面（用例形态）——照 worker/faultmatrix 的 localFact 纪律：
+   - requireMemoryLimitSupport：探测失败时**不再直接 Skip**，先判两条
+     **不依赖 cgroup** 的进程内事实（兜底不支持可用 errors.Is 识别 /
+     宿主存活且仍可执行），再 Skip 并写明「哪两条已判、哪一条未判」；
+   - TestStressSubprocessOOMKillRecycles：同样先判「普通执行后 goroutine
+     不失控 + 宿主仍可执行」再 Skip。
+自证（判据必须能证明自己有牙齿）：
+   - 变异验证「判红分支恒绿」⇒ 自测 FAIL；
+   - 变异验证「跳过分支恒红」⇒ 自测 FAIL；
+   - 两处变异还原后自测全绿。
+   ⚠️ 过程中实测出**两处自测自身失效**，均已修：
+     ① 判红逻辑原写在 main 里 ⇒ 本机 macOS 永远走跳过分支 ⇒ 变异后自测
+        依然全绿（假绿）⇒ 故把判定抽成纯函数 verdict()；
+     ② 探测逻辑原写死系统调用 ⇒ 「能力缺失」三条分支在任何机器上跑不到
+        ⇒ 用例只能 t.Skip ⇒ 覆盖门禁（逐包 70%）直接判红（实测 17.1%）
+        ⇒ 故把文件系统操作抽成 fsOps 依赖点、平台名也做成参数
+        （probeOn(fs, goos)），三条失败分支在**任何**平台都能被逐一走到；
+        补测后本包覆盖率 17.1% → 72.4%（过逐包 70% 下限）。
+仓库纪律同步：
+   - architecture-policy.yaml 的 ignore_dirs 增 cmd/capabilityprobe（逐个
+     列举，非前缀豁免——该清单的前缀豁免通病在 policy 注释里已写明）；
+   - docs/EXTERNAL-DEPS.yaml 登记三条外部依赖面（role=tool，理由写明
+     「注入就能绕过真实 cgroup 文件」）；
+   - ptc 测试改用 github.com/oekit/pkg/errors（全仓只允许一套 errors 包）。
+验证：gofmt 零改动；go vet 干净；go build ./... 通过；make architecture-check
+通过（15 条规则 + 52 个包）；make cover-gate 通过（逐包 70% ✓）；
+make hygiene 通过（920 个被跟踪文件、零编译产物）；make capabilityprobe 在
+macOS 上显式跳过；ptc 用例按预期显式 Skip 且**留下了已验事实**
+（SKIP 行带「已判的进程内事实：…」）。
+Refs #606
+
+### 新增(gate)：能力探测型用例的机械判据 + 降 skip 面（#606）
+
+ptc 的两条内存兜底 e2e 验收用例靠 ptc.MemoryLimitSupported() 探测，
+探测失败即 t.Skip——而「这条路径在 CI 上会被执行吗」此前**只有注释在
+断言**。GitHub runner 是容器化的：「cgroup v2 控制器可见」≠「能建出子
+cgroup 并写 memory.max」；runner 底座一翻，那两条验收用例（子进程超限
+被内核杀、父侧收到「执行域异常终止」、宿主存活）**无声消失**，全绿依旧。
+本 PR 两层互补落地（对应 issue 的处置建议 1 与 2）：
+① 机械判据（防「无声消失」）——新增 cmd/capabilityprobe：
+   - 判据**独立**，不复用被检对象的判断逻辑：直接读
+     /sys/fs/cgroup/cgroup.controllers 与 /proc/self/cgroup，
+     再**真建**一个子 cgroup、写入 memory.max、读回、删除；
+   - Linux 上能力缺失 = **环境回归** ⇒ 判红（不是「此环境不适用」）；
+     非 Linux 显式打印理由并 exit 0（Windows job 不因此判红）；
+   - 接入 Makefile 的 capabilityprobe target（已进 .PHONY 与 make unit），
+     并在 ci.yml 的 unit job 加**显式 step**（不靠 make unit 隐式带过）。
+② 降 skip 面（用例形态）——照 worker/faultmatrix 的 localFact 纪律：
+   - requireMemoryLimitSupport：探测失败时**不再直接 Skip**，先判两条
+     **不依赖 cgroup** 的进程内事实（兜底不支持可用 errors.Is 识别 /
+     宿主存活且仍可执行），再 Skip 并写明「哪两条已判、哪一条未判」；
+   - TestStressSubprocessOOMKillRecycles：同样先判「普通执行后 goroutine
+     不失控 + 宿主仍可执行」再 Skip。
+自证（判据必须能证明自己有牙齿）：
+   - 变异验证①「判红分支恒绿」⇒ 自测 FAIL（此前该形态是**假绿**：
+     判红逻辑写在 main 里，本机 macOS 永远走跳过分支，验不到红的一侧
+     ⇒ 故把判定抽成纯函数 verdict()，让红的那一侧在本机也可被验）；
+   - 变异验证②「跳过分支恒红」⇒ 自测 FAIL；
+   - 两处变异还原后自测全绿。
+验证：gofmt 零改动；go vet 干净；go build ./... 通过；
+capabilityprobe 自测全绿；ptc 相关用例在 macOS 上按预期显式 Skip 且
+**留下了已验事实**（SKIP 行带「已判的进程内事实：…」）。
+Refs #606
+
+### 修复(ptc)：Linux 建不出内存 cgroup 时包装 ErrMemoryLimitUnsupported 哨兵（#606）
+
+- 93f743f
+
+### 修复(gate)：capabilityprobe 修正 POSIX 路径并区分常规交叉对账与 --strict 严格档，补真实 localFact/diagnostic 禁跳/验收路径登记（#606）
+
+- 79aa0cb
+
+### 修复(probe)：探针的 cgroup 定位修正为多候选（CI 实测假红）
+
+第一次落 CI 时探针只试统一层级根（/sys/fs/cgroup）⇒ 在 GitHub runner 上判红，
+报「mkdir /sys/fs/cgroup/...: permission denied」。
+但那不是环境回归，而是**探针自己定位错了**：真实宿主（非特权）恰恰能在**自己
+所在的 cgroup 之下**建子组（该层级委派了 memory 控制器），而根层级对非特权
+用户不可写 ⇒ 探针比被检对象（ptc）判得更窄 ⇒ **假红**。
+两处修正：
+1. **候选顺序**：进程自己的 cgroup 优先、统一层级根兜底（与 ptc 的
+   cgroupCandidates() 同款——探针不得比被检对象判得更窄）；
+2. **/proc/self/cgroup 解析**：按「0::」前缀**逐行**找统一层级行，而不是
+   「第一个冒号后的段」——该文件可能有多行（v1 与 v2 混用），只有「0::」
+   那行是 cgroup v2 的。
+同时把「建了但没有 memory.max ⇒ 该层级没启用 memory 控制器」也算失败面
+（与 ptc 同口径），失败原因逐个候选列出。
+自证：补 TestOwnCgroupDir（4 个解析用例，含多行场景）与
+TestCgroupCandidatesOrder（候选顺序断言）⇒ 本包覆盖率 72.4 → 76.4。
+Refs #606
+
+### 修复(probe)：探针的 cgroup 定位修正为多候选（CI 实测假红）
+
+第一次落 CI 时探针只试统一层级根（/sys/fs/cgroup）⇒ 在 GitHub runner 上判红，
+报「mkdir /sys/fs/cgroup/...: permission denied」。
+但那不是环境回归，而是**探针自己定位错了**：真实宿主（非特权）恰恰能在**自己
+所在的 cgroup 之下**建子组（该层级委派了 memory 控制器），而根层级对非特权
+用户不可写 ⇒ 探针比被检对象（ptc）判得更窄 ⇒ **假红**。
+两处修正：
+1. **候选顺序**：进程自己的 cgroup 优先、统一层级根兜底（与 ptc 的
+   cgroupCandidates() 同款——探针不得比被检对象判得更窄）；
+2. **/proc/self/cgroup 解析**：按「0::」前缀**逐行**找统一层级行，而不是
+   「第一个冒号后的段」——该文件可能有多行（v1 与 v2 混用），只有「0::」
+   那行是 cgroup v2 的。
+同时把「建了但没有 memory.max ⇒ 该层级没启用 memory 控制器」也算失败面
+（与 ptc 同口径），失败原因逐个候选列出。
+自证：补 TestOwnCgroupDir（4 个解析用例，含多行场景）与
+TestCgroupCandidatesOrder（候选顺序断言）⇒ 本包覆盖率 72.4 → 76.4。
+Refs #606
+
+- 文档(base)：工程底座数字随 capabilityprobe 增量对齐（#606）
+
+新增 cmd/capabilityprobe（1 个生产文件 + 1 个测试文件）后，README 工程底座表的
+三项确定性量需要重算：生产代码 73793→74037 行、386→387 文件、453→454 个测试
+文件。docsync 门禁对这三项判相等（不留容差），已按门禁给的重算命令更新。
+Refs #606
+
+- 文档(base)：工程底座数字随 capabilityprobe 增量对齐（#606）
+
+新增 cmd/capabilityprobe（1 个生产文件 + 1 个测试文件）后，README 工程底座表的
+三项确定性量需要重算：生产代码 73793→74037 行、386→387 文件、453→454 个测试
+文件。docsync 门禁对这三项判相等（不留容差），已按门禁给的重算命令更新。
+Refs #606
+
 ## [v0.87.0] — 2026-12-08
 
 ### 修复(audit)：修复 #602/#605/#607–#616 审计缺陷、补齐契约/注入/发版对账并清欠文档漂移
