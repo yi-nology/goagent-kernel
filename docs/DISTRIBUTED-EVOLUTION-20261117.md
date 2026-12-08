@@ -277,6 +277,10 @@
 | #553 | 【深度优化·P1】ptc 编译句柄：同程序重跑免重复编译——Program 面 + 基线补行 | L6 | Compile/RunCompiled 句柄入口（129 allocs/8.6KB 省在 parse/compile）+ 语法错误 Compile 即报带定位 + 源码路径 allocs 零回退 + VM 隔离不变（池化不做） | ✅ 已合入 (#557) |
 | #554 | 【深度优化·P3】checkpoint 快照写放大记档治理：Store 契约同步消费免拷贝 + Clone 三改写面成文 | L6 | 拷贝义务按「是否持引用」分界成文 + 三改写面（元素/追加/map）边界用例（含反证）+ 基线写放大构成记档 | ✅ 已合入 (#558) |
 | #555 | 【深度优化·P2】MATURITY 晋级动作：invocation / invocationtest / boardtest 三包转 Stable | L6 | 两条晋级前复核（invocation 词表 additive 未过期 / boardtest v0.33 TTL 口径已吸收）+ api-lifecycle 三包 Stable + MATURITY 撤行 + apilifecheck 绿 | ✅ 已合入 (#556) |
+| #613 | 【审计·中】runner 工作区亲和键裸分隔符拼接可碰撞：合法执行体误拒 + 亲和闸假通过 | L2 | 含分隔符的工作区三元组双向不碰撞（误拒与假通过各一条反向用例） | ✅ 已合入 (#618) |
+| #614 | 【审计·中】worker.LeaseSession 续期无单拍超时：持续分区挂死击穿本地资格截止；Close 丢 ctx 无上界；pastDeadline 注释与代码相反 | L1 | 挂死 Renew 按本地资格截止主动失格 + Close 遵守 ctx 上界（各一条反向验证） | ✅ 已合入 (#618) |
+| #615 | 【审计·中】reconcile.Config 三个 Duration 三种符号约定：LeaseTTL 误填 -1 静默关闭心跳判定（违反 harness「同一 time.Duration 不既表开关又表时长」的类型分离纪律） | L2 | 负 LeaseTTL / BootGrace 装配期被拒（ErrInvalidConfig）+ 显式开关仍可关闭判定 | ✅ 已合入 (#618) |
+| #616 | 【审计·中】controlplane 强释原子路径丢 race 时上抛裸 ErrLeaseLost，两步路径却重读重判——结论随装配形态而变 | L2 | 原子路径丢 race 与两步路径收敛到同一「已不在认领态」结论（竞态用例） | ✅ 已合入 (#618) |
 
 > 台账里的「判据形态」写的是**该单落地时要交的东西**，不是实现方案——
 > 方案可替换，判据不可。
