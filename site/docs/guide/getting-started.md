@@ -4,7 +4,7 @@ title: 怎么用
 
 # 怎么用：从零接入
 
-> 🤖 本页要点已收录进 [llms.txt](https://oagentkit.github.io/goagent-kernel/llms.txt)——AI 代理可直接读取。
+> 🤖 本页要点已收录进 [llms.txt](https://yi-nology.github.io/goagent-kernel/llms.txt)——AI 代理可直接读取。
 
 ## 安装
 
