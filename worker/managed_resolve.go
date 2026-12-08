@@ -9,6 +9,7 @@ package worker
 import (
 	"context"
 
+	"github.com/oekit/concurrency/async"
 	"github.com/oekit/pkg/errors"
 
 	"github.com/yi-nology/goagent-kernel/sideeffect"
@@ -22,12 +23,12 @@ func (e *ManagedExecutor) Resolve(ctx context.Context, act sideeffect.Action, re
 	return e.effects.Reconcile(ctx, act, res)
 }
 
-// release 归还任务板租约（收场走 WithoutCancel）。
+// release 归还任务板租约（收场走 async.DetachedContext，解耦取消并保留 trace/values）。
 //
 // ErrLeaseLost 不是故障：租约已易主，没有可归还的东西（也不该放掉
 // 新持有者的闸）。其余错误如实上抛。
 func (e *ManagedExecutor) release(ctx context.Context, id taskboard.TaskID, token string) error {
-	err := e.board.Release(context.WithoutCancel(ctx), id, token)
+	err := e.board.Release(async.DetachedContext(ctx), id, token)
 	if err == nil || errors.Is(err, taskboard.ErrLeaseLost) {
 		return nil
 	}

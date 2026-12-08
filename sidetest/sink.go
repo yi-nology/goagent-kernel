@@ -211,11 +211,11 @@ func checkSinkConcurrentStaleRejected(p SinkProbe) error {
 	wg.Add(2)
 	// 走 async.GoSafe 而非裸 go func：本仓门禁禁止裸 goroutine
 	// （panic 无法被外层 recover 捕获，会直接杀掉宿主进程）。
-	async.GoSafe(func() {
+	async.GoSafeLabeled("sidetest.sink.fresh", func() {
 		defer wg.Done()
 		errFresh = p.WriteFenced(ctx, "res-a", 9, func(context.Context) error { return nil })
 	})
-	async.GoSafe(func() {
+	async.GoSafeLabeled("sidetest.sink.stale", func() {
 		defer wg.Done()
 		errStale = p.WriteFenced(ctx, "res-a", 3, func(context.Context) error { return nil })
 	})

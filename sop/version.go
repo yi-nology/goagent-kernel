@@ -4,10 +4,12 @@ package sop
 
 import (
 	"encoding/json"
+	"slices"
 	"sort"
 
 	"github.com/oekit/pkg/encoding"
 	"github.com/oekit/pkg/errors"
+	"github.com/oekit/pkg/slicex"
 )
 
 // normalizeStep 深拷贝并规范化可变容器（排序去重）。
@@ -33,16 +35,11 @@ func cloneStep(s Step) Step {
 }
 
 func sortedUniqueIDs(ids []StepID) []StepID {
-	set := make(map[StepID]bool, len(ids))
-	out := make([]StepID, 0, len(ids))
-	for _, id := range ids {
-		if id == "" || set[id] {
-			continue
-		}
-		set[id] = true
-		out = append(out, id)
+	out := slicex.Unique(slicex.Filter(ids, func(id StepID) bool { return id != "" }))
+	if out == nil {
+		return []StepID{}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+	slices.Sort(out)
 	return out
 }
 

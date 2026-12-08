@@ -40,6 +40,8 @@ package commitgate
 import (
 	"context"
 	"sync"
+
+	"github.com/oekit/pkg/contextx"
 )
 
 // Record 存储面的已提交记录（Guard 内部 record 的接缝形态；字段一一同构）。
@@ -90,13 +92,10 @@ func contextErr(ctx context.Context) error {
 	return ctx.Err()
 }
 
-// nonNilCtx 把 nil ctx 归一为 context.Background()（Guard 边界用）：
+// nonNilCtx 把 nil ctx 归一为 context.Background()（委托 oekit/pkg/contextx.OrBackground）：
 // Store 实现（尤其网络驱动）拿到的 ctx 恒非 nil，不必各自写 nil 防御。
 func nonNilCtx(ctx context.Context) context.Context {
-	if ctx == nil {
-		return context.Background()
-	}
-	return ctx
+	return contextx.OrBackground(ctx)
 }
 
 // MemoryStore 进程内参考实现（并发安全；单进程成立，不得上生产）。
