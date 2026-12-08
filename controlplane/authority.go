@@ -236,7 +236,11 @@ func (p *StorePlane) forceReleaseAuthoritative(ctx context.Context, req ForceRel
 		// 探测必须在分步 Release **之前**——在 Release 成功之后才走原子，
 		// 等于把同一动作施加两遍（第二遍必撞 ErrLeaseLost）。
 		if atomic, ok := p.tasks.(ForceReleaseAtomic); ok {
-			return atomic.ForceReleaseWithAudit(ctx, req.TaskID, cur.Lease.Token, entry)
+			err = atomic.ForceReleaseWithAudit(ctx, req.TaskID, cur.Lease.Token, entry)
+			if errors.Is(err, taskboard.ErrLeaseLost) || errors.Is(err, taskboard.ErrNotFound) {
+				continue // 与 Worker 的收场/接管并发：重读重判（只有一方能赢），与两步路径同收敛点
+			}
+			return err
 		}
 		err = p.tasks.Release(ctx, req.TaskID, cur.Lease.Token)
 		if errors.Is(err, taskboard.ErrLeaseLost) || errors.Is(err, taskboard.ErrNotFound) {
