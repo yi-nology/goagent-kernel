@@ -125,5 +125,3 @@ func hasPrefix(problems []string, prefix string) bool {
 	}
 	return false
 }
-
-func hasPrefixAny(problems []string, prefix string) bool { return hasPrefix(problems, prefix) }
