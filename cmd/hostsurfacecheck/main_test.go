@@ -51,6 +51,12 @@ updated: 2026-11-28
 	if err := os.WriteFile(filepath.Join(root, "api-lifecycle.yaml"), []byte(lifecycle), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// 接入指针登记面（issue #635）：夹具给最小合法形态——空 adoptions 也算
+	// 自洽（suites 为空 + adoptions 为空 = 判定前提成立，只是没登记东西）。
+	adoption := "version: 1\nsuites:\n  - pkg: contract\n    entries: [Run]\nadoptions: []\n"
+	if err := os.WriteFile(filepath.Join(root, "docs", "contract-adoption.yaml"), []byte(adoption), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	readme := "# test\n"
 	if readmeImport != "" {

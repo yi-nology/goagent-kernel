@@ -11,6 +11,17 @@
 // 套件只判语义，不提供存储实现——宿主把 `Resolve` 接到自己的 Store 上，
 // 用自己的样本跑一遍。硬失败不跳过：显式接入套件＝声明「我的解析器要满足
 // 摘要完整性」。
+// # 接入契约（统一判据，issue #635）
+//
+//   - **入口清单**：`Run`（唯一入口：逐样本判「解析结果与引用摘要相符」+
+//     未知引用 fail-closed）。样本至少覆盖「正常内容」与「空内容」两态。
+//
+//   - **硬失败口径**：入口一律 `t.Fatalf`，不 `t.Skip`。
+//
+//   - **最小适配样板**：
+//
+//     res := artifacttest.Map(map[string]string{"sha256-abc": "payload"})
+//     artifacttest.Run(t, myResolver, artifacttest.Sample{Ref: ref, Content: "payload"})
 package artifacttest
 
 import (

@@ -62,10 +62,10 @@ updated: 2026-12-09
 | skilldisclose | 维持演进 | — | — | — | 三信号触发权重校准中、检索面未冻结；有 USAGE 教学面故不到待废弃 |
 | hookengine | 维持演进 | — | — | — | 传输形态上游分叉未收敛，匹配语义可能随调 |
 | delegate | 维持演进 | — | — | — | ACP 线格式与能力语义仍在动，契约随上游；2026-12-06 加法补执行身份/结果三轴（ADR-0012），三值回执语义不变 |
-| delegate/delegatetest | 维持演进 | — | — | — | 套件（ADR-0012 / #575）：15 场景矩阵已全部落地（Executor 7 + Sink 终态接纳），6 条 Sink 变异实现（sink_mutation_test.go）+ 4 类 Executor 坏实现做反向验证；runtime#79 的真实消费验证与故障证据仍待补——未落地前不记为故障测试证据 |
+| delegate/delegatetest | 维持演进 | — | — | — | 套件（ADR-0012 / #575）：15 场景矩阵已全部落地（Executor 7 + Sink 终态接纳），6 条 Sink 变异实现（sink_mutation_test.go）+ 4 类 Executor 坏实现做反向验证；runtime#79 的真实消费验证与故障证据仍待补——未落地前不记为故障测试证据；接入指针统一落点 docs/contract-adoption.yaml（#635，本套件当前零宿主指针） |
 | sop | 维持演进 | — | — | — | 版本化 SOP 契约刚立（v0.83.0 / ADR-0013 + ADR-0017 / #577 #579）：身份/版本/节点/条件/失败判据 + 产物摘要失效/审批绑定/重跑授权已成文并有 golden 与负向用例；runtime 真实消费与第二个宿主的反馈未到，接缝形状会随 K-04 接线调整 |
 | artifact | 维持演进 | — | — | — | K-04 完整性契约刚落（#580）；存储 SPI 在 runtime，K-01（StepRun/Attempt）/K-03（失效传播）还会调整生产者身份与陈旧判定 |
-| artifact/artifacttest | 维持演进 | — | — | — | 套件（K-04 / #580）：摘要不符 / 未知引用 fail-closed；runtime Artifact Store 的真实消费待接 |
+| artifact/artifacttest | 维持演进 | — | — | — | 套件（K-04 / #580）：摘要不符 / 未知引用 fail-closed；runtime Artifact Store 的真实消费待接；接入指针统一落点 docs/contract-adoption.yaml（#635，本套件当前零宿主指针） |
 | runner | 维持演进 | — | — | TestFaultRunnerStaleEpochRejectedAfterTransfer + TestFaultRunnerUnknownHeartbeatAndEffectsForceReconcile + faultmatrix 分区格 runner-transfer-observation-*（#633） | K-05 能力声明/匹配首切片（#581）；执行权转移判据面已齐（六步判据 + 观测生产判定 `JudgeHeartbeatProbes`/`JudgeHeartbeatLease`/`JudgeEffects`，#633）+ faultmatrix 分区退化格；「对账链」（宿主侧的探测/对账采集面）未落地——宿主按判定面出结论词，Runtime 远程消费未接，语义还会随 K-01 身份面调整 |
 | runner/runnertest | 维持演进 | — | — | — | 选择器共享套件（K-05）+ 观测生产契约套件（RunObservation，#633：10 场景 + 恒 alive / 恒 none / 误报 expired 三变异）；只判语义不提供实现，随 runner 契约演进 |
 | worktree | 维持演进 | — | — | — | 冲突判据刚落，挂载/隔离的宿主侧语义未补全 |
@@ -117,7 +117,7 @@ updated: 2026-12-09
 `controlplane` / `invocation` / `tenant` / `worker` / `coord` / `deadline`
 七包于 2026-12-06 补齐（USAGE §3.26–§3.32）；2026-12-08 复勘新检出的 `sop` /
 `worktree` 两包亦已补齐（USAGE §3.36–§3.37）。按现登记口径（README/USAGE
-代码块的 kernel import 去重，45 条），goagent-runtime 真用的 19 个 kernel import
+代码块的 kernel import 去重，46 条），goagent-runtime 真用的 19 个 kernel import
 在 USAGE 全部有接入节 / import（19/19，与 `docs/HOST-SURFACE.md` 口径对齐）——
 **教学面欠账清单归零**；新包新增宿主面时按同一条纪律随包补节。
 

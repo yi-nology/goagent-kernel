@@ -1,0 +1,98 @@
+# 契约套件接入指针登记面（issue #635）
+#
+# 这份 yaml 回答两个此前无判据的问题：
+#   1. 「接到什么程度算接」——每套件的入口清单（与套件包注释的「接入契约」段
+#      一致；两处不一致 = 登记面自己打架，review 拦）；
+#   2. 「谁接了」——接入指针 = 仓名 + 套件 + 测试名。
+#
+# 判据（make hostsurfacecheck 执行，internal/hostsurface.JudgeAdoption）：
+#   - 本仓指针（repo: goagent-kernel）的 pkg/Test **必须真实存在**——登记面
+#     说谎当天即红（对齐 invariantcheck 的「指针必须真实存在」）；
+#   - 跨仓指针的存在性本仓判不了（如实边界）：evidence（PR/commit/复勘说明）
+#     与 as-of 必填，缺失即红；不硬判存在性，硬判就是误报；
+#   - 套件必须在 api-lifecycle 清单内；指针引用的套件必须先登记。
+#
+# 人读版（七套件一页总表 + 纯 go test 接法）：docs/CONTRACT-ADOPTION.md。
+
+version: 1
+
+suites:
+  - pkg: sidetest
+    entries: [Run, RunSinkContract]
+    scenarios: 34+6
+    mutation: sink 六变异（sidetest 内嵌负对照）
+  - pkg: taskboard/boardtest
+    entries: [Run, RunConfig, RunTenant]
+    scenarios: 19+租户族
+    mutation: mutation_test.go 负对照
+  - pkg: invocation/invocationtest
+    entries: [Run]
+    scenarios: 全场景族
+    mutation: recovery/mutation 负对照
+  - pkg: delegate/delegatetest
+    entries: [Run, RunSink]
+    scenarios: 15 场景矩阵
+    mutation: sink_mutation_test.go 六变异
+  - pkg: artifact/artifacttest
+    entries: [Run]
+    scenarios: 逐样本双判 + unknown_ref fail-closed
+    mutation: 无独立变异面（fail-closed 负向即判据）
+  - pkg: runner/runnertest
+    entries: [Run, RunObservation]
+    scenarios: 7+10
+    mutation: mutation_test.go 六变异 + observe 三变异
+  - pkg: ownership/ownershiptest
+    entries: [Run]
+    scenarios: 11
+    mutation: 参考实现变异验证（#636 穷举交叉覆盖）
+
+adoptions:
+  # —— 本仓（指针存在性机判；缺测试即红）——
+  - repo: goagent-kernel
+    suite: sidetest
+    entry: Run
+    pkg: coord
+    test: TestStoreAdapterContractSuite
+  - repo: goagent-kernel
+    suite: sidetest
+    entry: RunSinkContract
+    pkg: sideeffect
+    test: TestSinkContract
+  - repo: goagent-kernel
+    suite: taskboard/boardtest
+    entry: Run
+    pkg: coord
+    test: TestBoardAdapterContractSuite
+  - repo: goagent-kernel
+    suite: taskboard/boardtest
+    entry: RunTenant
+    pkg: coord
+    test: TestTenantBoardAdapterContractSuite
+  - repo: goagent-kernel
+    suite: invocation/invocationtest
+    entry: Run
+    pkg: invocation
+    test: TestConformancePredecessorsStore
+  - repo: goagent-kernel
+    suite: runner/runnertest
+    entry: Run
+    pkg: runner
+    test: TestSelectorContractConformance
+  - repo: goagent-kernel
+    suite: ownership/ownershiptest
+    entry: Run
+    pkg: ownership
+    test: TestAuthorityContractOnMemoryAuthority
+  # —— 下游（存在性本仓判不了；evidence + as-of 必填）——
+  # delegatetest / artifacttest 至今零宿主：MATURITY 相关行只写「runtime 真实
+  # 消费待接」。本登记面先行：下游首接入时在此补指针（repo + test + evidence
+  # + as-of），MATURITY 的「有宿主」格从此有统一落点。
+
+  # 首接入回填形态（照抄改四格）：
+  # - repo: goagent-runtime
+  #   suite: taskboard/boardtest
+  #   entry: Run
+  #   pkg: coord
+  #   test: TestXxxContract（下游仓真实测试名）
+  #   evidence: "下游 PR #N / commit sha"
+  #   as-of: "YYYY-MM-DD"

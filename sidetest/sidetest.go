@@ -108,6 +108,21 @@
 // 套件提供 FakeClock；实现须通过 ClockedStore 接口暴露「用哪个时钟」，
 // 且**过期判定必须读这个时钟**（不是 time.Now）——
 // 否则套件的过期场景测的是真实时间，恒不触发，套件就成了一组空断言。
+// # 接入契约（统一判据，issue #635）
+//
+//   - **入口清单**：`Run`（33 场景 + `RunSinkContract` 下游栅栏一族）——必须全接
+//     才算接入，没有可选子集；用到下游栅栏面（`FencedSink`）的宿主另接
+//     `RunSinkContract`。
+//
+//   - **硬失败口径**：入口一律 `t.Fatalf`，不 `t.Skip`——显式接入＝声明满足
+//     契约，跳过等于把「我没测过」伪装成「我通过了」。
+//
+//   - **最小适配样板**：
+//
+//     func newStore(t *testing.T, clock *sidetest.FakeClock) sidetest.ClockedStore {
+//     st := myStore(); st.UseClock(clock.Now); return st
+//     }
+//     func TestStoreContract(t *testing.T) { sidetest.Run(t, newStore) }
 package sidetest
 
 import (
