@@ -39,6 +39,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 )
@@ -216,29 +217,72 @@ func readTrim(path string) string {
 	return strings.TrimSpace(string(b))
 }
 
-// makeSubCgroup 在当前 cgroup 下建一个子 cgroup，返回其路径。
+// cgroupRoot cgroup v2 统一层级的挂载点。
+const cgroupRoot = "/sys/fs/cgroup"
+
+// cgroupCandidates 探针要试的建子组位置，按优先级排。
 //
-// 失败时返回 ("", false, err) —— 失败原因必须带出来（runner 换底座时，
+// # 为什么要多个候选（2026-12-08 CI 实测）
+//
+// 第一次落 CI 时探针只试统一层级根（/sys/fs/cgroup）⇒ 在 GitHub runner 上
+// 判红，报「mkdir /sys/fs/cgroup/...: permission denied」。
+//
+// 但那**不是**环境回归，而是**探针自己定位错了**：真实宿主（非特权）恰恰
+// 能在**自己所在的 cgroup 之下**建子组（该层级委派了 memory 控制器），
+// 而根层级对非特权用户不可写。⇒ 探针比被检对象（ptc）判得更窄 ⇒ 假红。
+//
+// ⇒ 候选顺序与 ptc 的 `cgroupCandidates()` 同款：**进程自己的 cgroup 优先，
+// 根层级兜底**（根层级需要更高权限）。
+func cgroupCandidates(selfCgroup string) []string {
+	var out []string
+	if own := ownCgroupDir(selfCgroup); own != "" {
+		out = append(out, own)
+	}
+	out = append(out, cgroupRoot)
+	return out
+}
+
+// ownCgroupDir 从 /proc/self/cgroup 的**统一层级行**（「0::/rel/path」）解析
+// 本进程所在 cgroup 的目录。
+//
+// ⚠️ 必须按 `0::` 前缀**逐行**找：/proc/self/cgroup 可能有多行（v1 与 v2
+// 混用时），只有「0::」前缀的那行才是 cgroup v2 的统一层级。
+// （第一版探针用「第一个冒号后的段」解析——在多行文件上会取错行。）
+func ownCgroupDir(selfCgroup string) string {
+	for _, line := range strings.Split(selfCgroup, "\n") {
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, "0::") {
+			continue
+		}
+		rel := strings.TrimPrefix(line, "0::")
+		if rel == "" || rel == "/" {
+			return ""
+		}
+		return filepath.Join(cgroupRoot, rel)
+	}
+	return ""
+}
+
+// makeSubCgroup 在候选位置里逐个尝试建子 cgroup，返回第一个成功的路径。
+//
+// 失败时返回 ("", false, err) —— **失败原因必须带出来**（runner 换底座时，
 // 「建不出」与「没有 memory 控制器」是两种不同的失败面）。
 func makeSubCgroup() (string, bool, error) {
-	base := "/sys/fs/cgroup"
-	// cgroup v2 的统一层级：当前进程的 cgroup 路径挂在根下。
 	self := readTrim("/proc/self/cgroup")
-	rel := ""
-	if i := strings.Index(self, ":"); i >= 0 {
-		parts := strings.SplitN(self[i+1:], ":", 2)
-		if len(parts) > 0 {
-			rel = parts[0]
+	var tried []string
+	for _, base := range cgroupCandidates(self) {
+		child := filepath.Join(base, "capabilityprobe-probe")
+		if err := os.Mkdir(child, 0o750); err != nil {
+			tried = append(tried, fmt.Sprintf("%s（%v）", base, err))
+			continue
 		}
+		// 建了但没有 memory.max ⇒ 这个层级没启用 memory 控制器，白建。
+		if _, err := os.Stat(filepath.Join(child, "memory.max")); err != nil {
+			_ = os.Remove(child)
+			tried = append(tried, fmt.Sprintf("%s（无 memory.max）", base))
+			continue
+		}
+		return child, true, nil
 	}
-	parent := base
-	if rel != "" && rel != "/" {
-		parent = base + rel
-	}
-	// 在当前 cgroup 下建子组（父 cgroup 必须委派了 memory 控制器）。
-	child := parent + "/capabilityprobe-probe"
-	if err := os.Mkdir(child, 0o750); err != nil {
-		return "", false, fmt.Errorf("在 %s 下建子 cgroup 失败: %w", parent, err)
-	}
-	return child, true, nil
+	return "", false, fmt.Errorf("候选位置均建不出子 cgroup：%s", strings.Join(tried, "；"))
 }
