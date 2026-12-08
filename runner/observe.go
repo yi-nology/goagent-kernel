@@ -40,6 +40,11 @@ func JudgeHeartbeatProbes(probes, answered int) HeartbeatState {
 	if answered < 0 {
 		answered = 0
 	}
+	if answered > probes {
+		// 应答数不得超过探测数：超出的部分是采集侧记账错误，钳位到探测数
+		//（钳位后仍 >0 才判活——记账错误不得放大成「确定存活」）。
+		answered = probes
+	}
 	if answered > 0 {
 		return HeartbeatAlive
 	}
