@@ -133,3 +133,57 @@ updated: 2026-12-09
 - **判据边界（如实登记）**：机器判「覆盖 / 值域 / 依据非空 / 晋级三格非空」，判不了
   「依据写得对不对」「三维证据真伪」——那归 review 与证据本身（故障测试指针在
   `docs/INVARIANTS.md` / faultmatrix，宿主接入指针在 `docs/HOST-SURFACE.md` 地面真相节）。
+
+## 六、1.0 收口台账（v1.0 冻结集的前置台账，issue #630）
+
+盘点表（§三）回答「现在处于什么状态」；本台账回答「**1.0 时怎么收口**」——
+逐 Experimental 包登记处置决定，复用五分类与三维判据，不新造口径：
+处置 = 晋级 ⇒ 三维证据格必须非空（缺证据 = 愿望不是收口）；其余处置 ⇒ 理由必须非空
+（明文留也要把「1.0 后升级风险自负」说清楚）。台账与盘点表双向一致由 `make apilifecheck` 机判
+（处置值域外红、漏行红、台账说晋级而盘点说维持 = 两份登记面打架红）；打 v1.x tag 的 CI run
+经 `make unit` 必然过这道闸——冻结入口门禁不需要独立的版本触发器。
+
+当前收口结论（2026-12-09 首录）：**今天没有一包够格「晋级」**——三维证据与接口定型同时满足的包一个都没有；
+最接近的两包（worker / controlplane）卡在接口定型这一格，边界收敛后按台账流程改晋级行并补证据。
+
+| pkg | 1.0 处置 | 三维证据或理由 | 目标版本 | 负责判据 | 状态 |
+|---|---|---|---|---|---|
+| sop | 明文留 | 版本化 SOP 契约刚落（v0.83 / ADR-0013+0017）；runtime 真实消费与第二宿主反馈未到，接缝形状会随 K-04 接线调整 | 1.0 | apilifecheck | open |
+| artifact | 明文留 | K-04 完整性契约刚落（#580）；存储 SPI 在 runtime，K-01/K-03 还会调整生产者身份与陈旧判定 | 1.0 | apilifecheck | open |
+| artifact/artifacttest | 明文留 | 套件零宿主指针（contract-adoption 登记面先行）；随 artifact 契约演进 | 1.0 | apilifecheck | open |
+| runner | 明文留 | 判据面已齐（六步判据 + 观测生产判定 #633）但 Runtime 远程消费未接；K-01 身份面还会调整语义 | 1.0 | apilifecheck | open |
+| runner/runnertest | 明文留 | 选择器 + 观测契约随 runner 契约演进；观测生产侧零下游宿主 | 1.0 | apilifecheck | open |
+| trajectory | 明文留 | 轮次模型明文未冻结、投影字段随上游事件流扩充（11-24 仍在改） | 1.0 | apilifecheck | open |
+| ptc | 明文留 | 71 条提交高频仍在动，VM 编排面未定型 | 1.0 | apilifecheck | open |
+| egress | 待废弃 | 声明面与兑现判据已下沉上游 guardx/sandbox v0.31.0，本包已转纯别名 Deprecated 门面（盘点表同分类）；计划下一 minor 拆除 | v0.92.0 | apilifecheck | open |
+| gatecheck | 明文留 | 审批×沙箱联合口径随上游两层各自演进，未定型 | 1.0 | apilifecheck | open |
+| preset | 明文留 | 档位×审批×出口三件其一未冻结，组合面随动 | 1.0 | apilifecheck | open |
+| skilldisclose | 明文留 | 三信号触发权重校准中、检索面未冻结；有 USAGE 教学面 | 1.0 | apilifecheck | open |
+| hookengine | 明文留 | 传输形态上游分叉未收敛，匹配语义可能随调 | 1.0 | apilifecheck | open |
+| delegate | 明文留 | ACP 线格式与能力语义随上游；执行身份/结果三轴刚补（ADR-0012） | 1.0 | apilifecheck | open |
+| delegate/delegatetest | 明文留 | 15 场景矩阵已落地但零宿主指针（runtime#79 真实消费待接） | 1.0 | apilifecheck | open |
+| worktree | 明文留 | 冲突判据刚落，挂载/隔离的宿主侧语义未补全 | 1.0 | apilifecheck | open |
+| metrics | 明文留 | 五类运营量口径刚立、零 Go 消费方（复盘时重点看，可能转待废弃） | 1.0 | apilifecheck | open |
+| cost | 明文留 | 刚立包，事件种类与维度是开放键未收口；有 tenant 生产消费方 | 1.0 | apilifecheck | open |
+| tenant | 明文留 | 存储键/领取条件仍在扩面（11-16 改过键面） | 1.0 | apilifecheck | open |
+| controlplane | 明文留 | 宿主+故障证据俱强（盘点表：最接近晋级）但权威原子接缝与绑定面仍在改——接口未定型 | 1.0 | apilifecheck | open |
+| archcheck | 明文留 | 门禁执行体：规则随 policy 增删，判据面天生开放不晋级 | 1.0 | apilifecheck | open |
+| internal/ledgerstatus | 明文留 | 内部件（Go 可见性挡外），随台账门禁演进 | 1.0 | apilifecheck | open |
+| internal/acceptancepath | 明文留 | 内部件，验收路径门禁专用 | 1.0 | apilifecheck | open |
+| internal/routeledger | 明文留 | 内部件，路线对账门禁专用 | 1.0 | apilifecheck | open |
+| internal/invariantledger | 明文留 | 内部件，#523 对账门禁专用 | 1.0 | apilifecheck | open |
+| internal/hostsurface | 明文留 | 内部件，#524/#635 接入面与接入指针门禁专用 | 1.0 | apilifecheck | open |
+| backend | 明文留 | 执行后端契约刚立，Docker/K8s 接入形态待真实引擎磨合 | 1.0 | apilifecheck | open |
+| handoff | 明文留 | 四问契约草案刚落，跨进程存储形态未定；TTL 过期边界已机判（#631） | 1.0 | apilifecheck | open |
+| ownership | 明文留 | 契约套件与协议穷举已立（#631/#636），共享权威落库形态与真实多区域接入未验证 | 1.0 | apilifecheck | open |
+| ownership/ownershiptest | 明文留 | 套件随 ownership 契约演进；下游持久化权威首接入待 | 1.0 | apilifecheck | open |
+| eval | 明文留 | 录制/重放判项词表开放未收、零消费方 | 1.0 | apilifecheck | open |
+| coord | 明文留 | Backend 三原语形状待 Redis/etcd 真实接入反馈 | 1.0 | apilifecheck | open |
+| worker | 明文留 | 三维客观证据全仓最齐，但 Registry/Loop 六段边界未收敛（盘点表：边界收敛后首批转晋级候选——届时本台账改晋级行并补三维证据格） | 1.0 | apilifecheck | open |
+| scheduling | 明文留 | v0.43.0 唯一编译期 breaking 在此包，刚 breaking 即晋级不成立；基准与公平性上界已立（#634） | 1.0 | apilifecheck | open |
+| dispatch | 明文留 | 三档词表与改派环刻度未定型；与上游 agent/dispatch 是分工非重叠 | 1.0 | apilifecheck | open |
+| deadline | 明文留 | 书面保留（三问 C2）：墙钟锚点机制宿主直用、Route 单源被 finalize 只做投影（#355）；判据面开放 | 1.0 | apilifecheck | open |
+| reconcile | 明文留 | 适配器未接线、三阈值未定型；故障/不变量证据真实 | 1.0 | apilifecheck | open |
+| finalize | 明文留 | 链顶收尾入口宿主直接调用；接缝形状待首个宿主打磨 | 1.0 | apilifecheck | open |
+| steer | 明文留 | 书面保留（三问 C3）：五件套由宿主驱动，唯一仓内方 deadline 只读 ErrSteered 哨兵 | 1.0 | apilifecheck | open |
+| raceprobe | 明文留 | 书面保留（三问 C5）：纯函数判定层留公开路径为跨仓复用；判定面随 race 门禁口径演进会增删 | 1.0 | apilifecheck | open |
