@@ -88,8 +88,8 @@ github.com/modern-go/reflect2 v1.0.2 h1:xBagoLtFs94CBntxluKeaWgTMpvLxC4ur3nMaC9G
 github.com/modern-go/reflect2 v1.0.2/go.mod h1:yWuevngMOJpCy52FWWMvUC8ws7m/LJsjYzDa0/r8luk=
 github.com/nikolalohinski/gonja v1.5.3 h1:GsA+EEaZDZPGJ8JtpeGN78jidhOlxeJROpqMT9fTj9c=
 github.com/nikolalohinski/gonja v1.5.3/go.mod h1:RmjwxNiXAEqcq1HeK5SSMmqFJvKOfTfXhkJv6YBtPa4=
-github.com/oagentkit/guardx v0.30.1 h1:w1k/L3Z6sSfoOMDk6eRn8+HVof1oZEMUxiEAt/DeCBg=
-github.com/oagentkit/guardx v0.30.1/go.mod h1:iM4UEDE7q1IO47lTWh937wuJUaXiPQb78nJrORWEkiU=
+github.com/oagentkit/guardx v0.31.0 h1:LAmyehhPrMoWy/oKhR1H7ppNOpHM5EKE0gzl1+95zXg=
+github.com/oagentkit/guardx v0.31.0/go.mod h1:phsaNt8DrTBBPlne6oTwKahri9DwecH9mzNUTaTxoVU=
 github.com/oagentkit/mcpkit v0.15.1 h1:3y2jD/AnVc3t+YrS5z6Z+uaz9JkWWlo2QlDNbjFlaDs=
 github.com/oagentkit/mcpkit v0.15.1/go.mod h1:5BUJey8cG02TC3gjJTmwmb9uqAs+H4v6y0hmF1EZjIQ=
 github.com/oagentkit/runtime v0.14.1 h1:Sh9Q2fXZT0KmEC89AMlD7lXEHRerHPTVDJXpPxkrKwI=
