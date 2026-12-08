@@ -1873,8 +1873,14 @@ dependency_direction:
 #                                            判 docs/PLANES.md 映射/规则两表 ↔ api-lifecycle
 #                                            全集 ↔ 生产 import 边；读 md/yaml、go/ast 扫边是
 #                                            工具职责，不形成机制依赖。
+#   cmd/capabilityprobe                   环境能力探针门禁（2026-12-08，issue #606）：
+#                                            判 CI 环境能否建出带 memory.max 的 cgroup；
+#                                            读 cgroup 文件、真建子 cgroup 是工具职责，
+#                                            不形成机制依赖——探针**不复用** ptc 的判定
+#                                            逻辑，只**读**它的结论做交叉对账（两侧
+#                                            结论不一致 ⇒ 判红：被检对象漂移）。
 #   （cmd/ptcchild 不在此列——它已作为模块登记在 modules 段，见该条 notes）
-  ignore_dirs: [cmd/archcheck, cmd/docsync, cmd/pkgcov, cmd/apilifecheck, cmd/releasecheck, cmd/deploymatrix, cmd/ledgercheck, cmd/seamcheck, cmd/hygiene, cmd/raceprobe, cmd/storagecheck, cmd/acceptancecheck, cmd/routecheck, cmd/invariantcheck, cmd/hostsurfacecheck, cmd/semanticscheck, cmd/planecheck, docs]
+  ignore_dirs: [cmd/archcheck, cmd/docsync, cmd/pkgcov, cmd/apilifecheck, cmd/releasecheck, cmd/deploymatrix, cmd/ledgercheck, cmd/seamcheck, cmd/hygiene, cmd/raceprobe, cmd/storagecheck, cmd/acceptancecheck, cmd/routecheck, cmd/invariantcheck, cmd/hostsurfacecheck, cmd/semanticscheck, cmd/planecheck, cmd/capabilityprobe, docs]
   # ── 受管外部包面（policy 级）──
   #
   # 第一方矩阵（oagentkit / oekit）整体纳入依赖方向的判定面。
