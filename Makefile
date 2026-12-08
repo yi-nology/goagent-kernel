@@ -189,7 +189,7 @@ GOVULNCHECK_VERSION := v1.7.0
 BENCH_PKGS := ./ptc/ ./guardset/ ./checkpoint/ ./taskboard/ ./sideeffect/
 BENCH_PATTERN := BenchmarkPTCRunInProcess|BenchmarkGuardSet|BenchmarkCheckpoint|BenchmarkTaskBoard|BenchmarkSideEffect
 
-.PHONY: build fmt-check vet lint test race contract fault-injection gates cover cover-gate vuln crossbuild versioncheck architecture-check architecture-check-types docsync seamcheck apilifecheck deploycheck storagecheck ledgercheck acceptancecheck routecheck invariantcheck hostsurfacecheck semanticscheck planecheck issue-state releasecheck integration bench site check tidy devlink devunlink hygiene clean
+.PHONY: build fmt-check vet lint test race contract fault-injection gates cover cover-gate vuln crossbuild versioncheck architecture-check architecture-check-types docsync seamcheck apilifecheck deploycheck storagecheck ledgercheck acceptancecheck routecheck invariantcheck hostsurfacecheck semanticscheck planecheck issue-state releasecheck capabilityprobe integration bench site check tidy devlink devunlink hygiene clean
 
 build: ## 编译架构门禁二进制
 	$(EXPORT) $(GOENV) go build -ldflags "-X main.version=$(VERSION)" -o bin/$(BIN) ./cmd/$(BIN)
@@ -439,7 +439,7 @@ architecture-check-types: ## 架构门禁严格档（go/types 类型感知：覆
 # 在 tag 推送时判那四条发版纪律）。
 unit: fmt-check vet lint
 	$(EXPORT) $(GOENV) go test ./... -count=1 -skip '^TestFault' -timeout $(TEST_GO_TIMEOUT)
-	$(MAKE) --no-print-directory architecture-check docsync seamcheck apilifecheck deploycheck storagecheck ledgercheck acceptancecheck routecheck invariantcheck hostsurfacecheck semanticscheck planecheck releasecheck modreplace modwork hygiene cijobname
+	$(MAKE) --no-print-directory architecture-check docsync seamcheck apilifecheck deploycheck storagecheck ledgercheck acceptancecheck routecheck invariantcheck hostsurfacecheck semanticscheck planecheck releasecheck modreplace modwork hygiene cijobname capabilityprobe
 
 # contract：契约套件层（六大共享契约套件自测 + 本仓宿主接入，issue #607）。
 # 判「判据自身没坏（含变异打红）」且「本仓实现与套件不脱钩」。
@@ -508,6 +508,15 @@ releasecheck: ## 发版纪律门禁（annotated tag / CHANGELOG 含本版段 / �
 	@# 而它们各自对应一种「只有下游才会发现」的残缺（tag 快照缺本版说明 /
 	@# 编码损坏 / 行为变更藏进依赖段 / 轻量 tag 无说明）。
 	$(EXPORT) $(GOENV) go run ./cmd/releasecheck
+
+capabilityprobe: ## 环境能力探针（Linux 上内存兜底能力必须成立；非 Linux 显式跳过）
+	@# 守的是 AGENTS.md「门禁绿 ≠ 机制成立」那条教训的**机制化欠账**（issue #606）：
+	@# ptc 的两条内存兜底 e2e 验收用例靠能力探测，探测失败即 t.Skip——
+	@# 而「CI 上真跑吗」此前**只有注释在断言**。runner 底座一翻 ⇒ 用例无声消失、
+	@# 全绿依旧。本探针**独立**判一次（不调 ptc.MemoryLimitSupported）：
+	@# 读 cgroup.controllers → 真建子 cgroup → 写 memory.max → 读回。
+	@# Linux 上能力缺失 = 环境回归 ⇒ 判红；非 Linux 显式打印理由并 exit 0。
+	$(EXPORT) $(GOENV) go run ./cmd/capabilityprobe
 
 apilifecheck: ## API 生命周期门禁（清单 ↔ 包注释 ↔ 生产包覆盖 ↔ 错误登记表，issue #113/#104）
 	@# 与 architecture-check / docsync 同一条纪律：声明面（api-lifecycle.yaml +

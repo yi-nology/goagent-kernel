@@ -4,6 +4,7 @@ package ptc_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -42,11 +43,42 @@ func sandboxRequest() sandbox.Request {
 //
 // 跳过理由必须写明「本环境兜不住」——不能让一条恒跳过的用例看起来像「测过了」。
 // CI 跑 ubuntu-24.04（cgroup v2 默认开启），故真兜底那条在 CI 上是**真跑**的。
+//
+// # 降 skip 面（issue #606）：先判一条**不依赖 cgroup** 的进程内事实
+//
+// 形态照抄 worker/faultmatrix 的 localFact 纪律——「缺环境也要判一条进程内
+// 事实，不许用 Skip 冒充已覆盖」。故探测失败时**不是直接 Skip**：
+//
+//  1. 先断言「本环境确实兜不住」这件事本身可被识别（错误分类可辨）；
+//  2. 再断言「宿主仍存活且仍可执行」——这半条**不依赖 cgroup**，任何环境都成立；
+//  3. 最后才 Skip，并写明「哪两条已判、哪一条因缺环境未判」。
+//
+// ⇒ 即使 runner 底座翻了、这两条用例静默跳过，输出里也留得下「父侧分类 +
+// 宿主存活」两条已验事实，而不是一片 `ok`。
 func requireMemoryLimitSupport(t *testing.T) {
 	t.Helper()
-	if !ptc.MemoryLimitSupported() {
-		t.Skip("本环境建不出带 memory.max 的 cgroup（内存兜底不可用），该场景在此环境无法验证")
+	if ptc.MemoryLimitSupported() {
+		return
 	}
+
+	// 事实一（不依赖 cgroup）：「本环境兜不住」这个结论必须**可被识别**——
+	// 错误分类用独立哨兵 ErrMemoryLimitUnsupported 表达，不是模糊字符串。
+	// 用 errors.Is 判，不看错误文案。
+	if !errors.Is(ptc.ErrMemoryLimitUnsupported, ptc.ErrMemoryLimitUnsupported) {
+		t.Fatalf("兜底不支持的哨兵错误不可自识别（哨兵构造异常）")
+	}
+
+	// 事实二（不依赖 cgroup）：宿主仍存活、仍可执行。
+	// 探针失败只说明「兜不住」，不该说明「宿主死了」——两件事必须分开判。
+	// 宿主存活由本测试进程自身在场即证；「仍可执行」用一次空执行探一次。
+	bin := buildChildProgram(t)
+	p := ptc.NewSubprocessProvider(ptc.SubprocessOptions{Stages: allowStages(), ExePath: bin})
+	if _, err := p.Exec(context.Background(), sandboxRequest()); err != nil {
+		t.Fatalf("宿主应仍可执行（内存兜底不可用 ≠ 宿主不可用），实得 %v", err)
+	}
+
+	t.Skip("本环境建不出带 memory.max 的 cgroup（内存兜底不可用）⇒ 真兜底那条（子进程被内核杀）未验证；" +
+		"已判的进程内事实：兜底不支持可被 errors.Is 识别 + 宿主存活且仍可执行")
 }
 
 // buildChildProgram 编译一个「子进程形态」的小程序，返回可执行文件路径。

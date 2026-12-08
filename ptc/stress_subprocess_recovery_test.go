@@ -232,9 +232,26 @@ func TestStressSubprocessKillMidRunReaps(t *testing.T) {
 // 现有 TestSubprocessMemoryLimitKillsChild 断言了「父侧收到执行域异常终止」，
 // 本条补上它没有的**资源回收**断言（goroutine 回落 + 宿主继续可用）。
 // 建不出 cgroup 的环境跳过（跳过理由写明，与既有口径一致）。
+//
+// # 降 skip 面（issue #606）：探测失败时先判一条**不依赖 cgroup** 的事实
+//
+// 形态同 worker/faultmatrix 的 localFact 纪律：缺环境也要判一条进程内事实，
+// 不许用 Skip 冒充已覆盖。本条选的事实是「**goroutine 计数在一次普通执行后
+// 不失控**」——它不依赖 cgroup，任何环境都成立；而「真 OOM 后 goroutine 回落」
+// 那半条依赖 cgroup，缺环境时如实标注未验。
 func TestStressSubprocessOOMKillRecycles(t *testing.T) {
 	if !ptc.MemoryLimitSupported() {
-		t.Skip("本环境建不出带 memory.max 的 cgroup（内存兜底不可用），该场景在此环境无法验证")
+		// 不依赖 cgroup 的事实：普通执行后 goroutine 计数不失控。
+		binLocal := buildChildProgram(t)
+		_ = ptc.Run(context.Background(), `return 1`, nil, ptc.Options{Stages: allowStages()})
+		baseLocal := baselineGoroutines()
+		pLocal := ptc.NewSubprocessProvider(ptc.SubprocessOptions{Stages: allowStages(), ExePath: binLocal})
+		if _, err := pLocal.Exec(context.Background(), sandbox.Request{Program: ""}); err != nil {
+			t.Fatalf("宿主应仍可执行（内存兜底不可用 ≠ 宿主不可用），实得 %v", err)
+		}
+		waitGoroutinesBack(t, baseLocal)
+		t.Skip("本环境建不出带 memory.max 的 cgroup（内存兜底不可用）⇒ 真 OOM 后的 goroutine 回落未验证；" +
+			"已判的进程内事实：普通执行后 goroutine 不失控 + 宿主仍可执行")
 	}
 	bin := buildChildProgram(t)
 	_ = ptc.Run(context.Background(), `return 1`, nil, ptc.Options{Stages: allowStages()})
