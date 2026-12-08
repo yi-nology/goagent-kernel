@@ -12,6 +12,7 @@ import (
 
 	"github.com/oekit/concurrency/async"
 	"github.com/oekit/pkg/errors"
+	"github.com/oekit/pkg/errors/panictest"
 
 	"github.com/yi-nology/goagent-kernel/taskboard"
 )
@@ -124,5 +125,99 @@ func TestExecuteOneFinalizationUsesAsyncDetachedContextEnricher(t *testing.T) {
 	}
 	if got, _ := board.completeTrace.Load().(string); got != "enriched:req-99" {
 		t.Fatalf("收场 ctx 应经 async.DetachedContext 触发全局 ContextEnricher，got %q", got)
+	}
+}
+
+type panicValBatchBoard struct {
+	taskboard.RenewingBoard
+	val any
+}
+
+func (b panicValBatchBoard) RenewBatch(context.Context, []taskboard.RenewRequest) ([]taskboard.Renewal, error) {
+	panic(b.val)
+}
+
+func TestWorkerPanicPathsConformToOekitPanicTest(t *testing.T) {
+	prev := async.GlobalPanicHandler()
+	async.SetPanicHandler(func(context.Context, any, []byte) {})
+	defer async.SetPanicHandler(prev)
+
+	panictest.Run(t, panictest.Checks{
+		Name: "worker.async.PanicError",
+		Captures: []panictest.Capture{
+			{
+				Name: "invokeHandler",
+				Do: func(value any) error {
+					loop := &Loop{handler: HandlerFunc(func(context.Context, taskboard.Task) error { panic(value) })}
+					return loop.invokeHandler(context.Background(), taskboard.Task{ID: "t1"})
+				},
+			},
+			{
+				Name: "renewBatchCall",
+				Do: func(value any) error {
+					loop := &Loop{}
+					_, err := loop.renewBatchCall(context.Background(), panicValBatchBoard{val: value}, nil)
+					return err
+				},
+			},
+		},
+		Value: func(err error) any {
+			var pe *async.PanicError
+			if errors.As(err, &pe) {
+				return pe.Value
+			}
+			return nil
+		},
+		Stack: func(err error) string {
+			var pe *async.PanicError
+			if errors.As(err, &pe) {
+				return string(pe.Stack)
+			}
+			return ""
+		},
+		As: func(err error) bool {
+			var pe *async.PanicError
+			return errors.As(err, &pe)
+		},
+	})
+}
+
+func (b *enrichCheckBoard) Release(ctx context.Context, id taskboard.TaskID, token string) error {
+	if v, ok := ctx.Value(traceCtxKey{}).(string); ok {
+		b.completeTrace.Store(v)
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return b.RenewingBoard.Release(ctx, id, token)
+}
+
+func TestManagedReleaseUsesAsyncDetachedContextEnricher(t *testing.T) {
+	async.SetContextEnricher(func(parent, bg context.Context) context.Context {
+		if v, ok := parent.Value(traceCtxKey{}).(string); ok {
+			return context.WithValue(bg, traceCtxKey{}, "enriched:"+v)
+		}
+		return bg
+	})
+	defer async.SetContextEnricher(nil)
+
+	clock := newTestClock()
+	inner := newTestBoard(clock)
+	inner.Seed(taskboard.Task{ID: "t1", State: taskboard.StateOpen})
+	board := &enrichCheckBoard{testBoardWrap: &testBoardWrap{RenewingBoard: inner}}
+
+	ctx, cancel := context.WithCancel(context.WithValue(context.Background(), traceCtxKey{}, "rel-77"))
+	task, err := inner.Claim(ctx, "t1", "w-1", taskboard.ClaimRequest{TTL: time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+
+	exec := &ManagedExecutor{board: board}
+	if err := exec.release(ctx, task.ID, task.Lease.Token); err != nil {
+		t.Fatalf("外层取消后 release 应经 DetachedContext 成功归还租约，got %v", err)
+	}
+	if got, _ := board.completeTrace.Load().(string); got != "enriched:rel-77" {
+		t.Fatalf("release ctx 应经 async.DetachedContext 触发全局 ContextEnricher，got %q", got)
 	}
 }

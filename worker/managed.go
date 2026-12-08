@@ -368,20 +368,20 @@ func (e *ManagedExecutor) Execute(ctx context.Context, id taskboard.TaskID, work
 		}
 	}
 
-	// 收口前确认所有权（收口与其资格确认同走 WithoutCancel：外层停机时
+	// 收口前确认所有权（收口与其资格确认同走 async.DetachedContext：外层停机时
 	// 已完成的动作仍要如实记成完成——cancelled ctx 上的 Renew 会立即失败，
 	// 把「能收口」误判成「失格」；与 worker.Loop 的终态写入同一条纪律）。
 	// 非失格的确认失败（存储抖动）不拦收口：Complete 本身凭令牌由存储侧
 	// 判定，是最安全的收口形态——确认不到也轮不到进程内猜。
-	if aerr := session.AssertOwned(context.WithoutCancel(ctx)); aerr != nil && errors.Is(aerr, taskboard.ErrLeaseLost) {
+	if aerr := session.AssertOwned(async.DetachedContext(ctx)); aerr != nil && errors.Is(aerr, taskboard.ErrLeaseLost) {
 		return outcome, errors.Wrap(aerr,
 			"worker: 受管执行器收口前确认所有权被拒（任务已归新持有者，本次结果作废）",
 			"task", string(id))
 	}
 
-	// 收口走 WithoutCancel：外层停机时已完成的动作仍要如实记成完成
-	// （与 worker.Loop 的终态写入同一条纪律）。
-	if cerr := e.board.Complete(context.WithoutCancel(ctx), id, token); cerr != nil {
+	// 收口走 async.DetachedContext：外层停机时已完成的动作仍要如实记成完成
+	// （保留 ctx values 并触发全局 ContextEnricher，与 worker.Loop 同一条纪律）。
+	if cerr := e.board.Complete(async.DetachedContext(ctx), id, token); cerr != nil {
 		if errors.Is(cerr, taskboard.ErrLeaseLost) {
 			// 任务已归新持有者：本次结果作废，不重试、不覆盖。
 			return outcome, errors.Wrap(cerr,

@@ -46,7 +46,7 @@ func ConcurrentTake(ctx context.Context, s Store, key Key, tos []Agent, ttl time
 		wg.Add(1)
 		// 走 async.GoSafe 而非裸 go func：本仓门禁禁止裸 goroutine
 		// （panic 无法被外层 recover 捕获，会直接杀掉宿主进程）。
-		async.GoSafe(func() {
+		async.GoSafeLabeled("handoff.contention.take", func() {
 			defer wg.Done()
 			<-start
 			_, err := s.Take(ctx, key, receiver)
@@ -68,7 +68,7 @@ func ConcurrentTake(ctx context.Context, s Store, key Key, tos []Agent, ttl time
 	close(start)
 	done := make(chan struct{})
 	// 收口时限：判据自己也不能挂死（走 GoSafe 同一纪律）。
-	async.GoSafe(func() {
+	async.GoSafeLabeled("handoff.contention.wait", func() {
 		defer close(done)
 		wg.Wait()
 	})

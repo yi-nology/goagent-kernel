@@ -348,7 +348,7 @@ func runConcurrentAdvanceSingleWinner(t *testing.T, factory Factory) {
 	)
 	for _, to := range targets {
 		wg.Add(1)
-		async.GoSafe(func() {
+		async.GoSafeLabeled("invocationtest.concurrentAdvance", func() {
 			defer wg.Done()
 			_, err := st.Advance(context.Background(), e.SessionID, e.CallID, to, invocation.Update{})
 			if err == nil {

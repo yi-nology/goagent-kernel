@@ -65,7 +65,7 @@ func ConcurrentClaim(ctx context.Context, b Board, id TaskID, agents []AgentID, 
 		wg.Add(1)
 		// 走 async.GoSafe 而非裸 go func：本仓门禁禁止裸 goroutine
 		// （panic 无法被外层 recover 捕获，会直接杀掉宿主进程）。
-		async.GoSafe(func() {
+		async.GoSafeLabeled("taskboard.contention.claim", func() {
 			defer wg.Done()
 			<-start
 			_, err := b.Claim(ctx, id, agent, ClaimRequest{TTL: ttl})
@@ -141,7 +141,7 @@ func DuplicateTokenSubmit(ctx context.Context, b Board, id TaskID, workers int, 
 		wg.Add(1)
 		// 走 async.GoSafe 而非裸 go func（同 ConcurrentClaim：本仓门禁禁止
 		// 生产代码裸 goroutine——panic 无法被外层 recover，会杀掉宿主进程）。
-		async.GoSafe(func() {
+		async.GoSafeLabeled("taskboard.contention.submit", func() {
 			defer wg.Done()
 			<-start
 			e := b.Complete(ctx, id, task.Lease.Token)

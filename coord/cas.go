@@ -108,7 +108,7 @@ func ConcurrentTxn(ctx context.Context, b Backend, key string, workers int) erro
 		wg.Add(1)
 		// 走 async.GoSafe 而非裸 go func（本仓门禁禁止裸 goroutine：
 		// panic 无法被外层 recover，会直接杀掉宿主进程）。
-		async.GoSafe(func() {
+		async.GoSafeLabeled("coord.cas.contention", func() {
 			defer wg.Done()
 			<-start
 			applied, err := b.Txn(ctx, []Assert{{Key: key, Ver: v}}, []Mutation{{Key: key, Val: val}})

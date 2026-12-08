@@ -211,7 +211,7 @@ func checkTenantConcurrentClaims(ctxA, ctxB context.Context, b taskboard.Board) 
 		r := r
 		wg.Add(1)
 		// 走 async.GoSafe（本仓禁止裸 goroutine）。
-		async.GoSafe(func() {
+		async.GoSafeLabeled("boardtest.tenant.claim", func() {
 			defer wg.Done()
 			<-start
 			n, err := taskboard.ConcurrentClaim(r.ctx, b, "t1", r.agents, time.Minute)
@@ -332,7 +332,7 @@ func tenantClaimsAllRejected(ctx context.Context, b taskboard.Board, id taskboar
 	for _, agent := range makeAgents("x", n) {
 		agent := agent
 		wg.Add(1)
-		async.GoSafe(func() {
+		async.GoSafeLabeled("boardtest.tenant.race", func() {
 			defer wg.Done()
 			<-start
 			_, err := b.Claim(ctx, id, agent, taskboard.ClaimRequest{TTL: time.Minute})

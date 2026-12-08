@@ -3,6 +3,8 @@ package steer
 import (
 	"strings"
 
+	"github.com/oekit/pkg/stringx"
+
 	"github.com/yi-nology/goagent-kernel/contract"
 )
 
@@ -103,18 +105,18 @@ func compose(header, body string) string {
 
 // trunc 按字符（rune）截断，超出时以 … 收尾；n<=0 = 不截断。
 //
-// 截断单位是 rune 不是 byte：按 byte 切会把多字节字符拦腰截断，
-// 产出的报告直接带乱码。总长含省略号（n 位封顶）。
+// 委托 oekit/pkg/stringx.TruncRunes：未超长时零 []rune 分配，且保持多字节安全；
+// 总长含省略号（n 位封顶，n==1 时仅返回 "…"）。
 func trunc(s string, n int) string {
 	if n <= 0 {
 		return s
 	}
-	r := []rune(s)
-	if len(r) <= n {
+	if _, cut := stringx.TruncRunes(s, n); !cut {
 		return s
 	}
 	if n == 1 {
 		return "…"
 	}
-	return string(r[:n-1]) + "…"
+	head, _ := stringx.TruncRunes(s, n-1)
+	return head + "…"
 }
