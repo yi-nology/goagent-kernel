@@ -16,11 +16,13 @@
 //   - **入口清单**：`Run`（选择器 7 场景）+ `RunObservation`（观测生产 10 场景，
 //     #633）——宿主的调度侧接 `Run`、观测生产侧接 `RunObservation`，两侧都
 //     在宿主职责内时**都接**才算接入。
+//
 //   - **硬失败口径**：入口一律 `t.Fatalf` / `t.Errorf`，不 `t.Skip`。
+//
 //   - **最小适配样板**：
 //
 //     func harness(t *testing.T) runnertest.Harness {
-//         return runnertest.Harness{Install: myInstall, Select: mySelect}
+//     return runnertest.Harness{Install: myInstall, Select: mySelect}
 //     }
 //     func TestSelectorContract(t *testing.T) { runnertest.Run(t, harness) }
 package runnertest

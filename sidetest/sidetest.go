@@ -113,12 +113,14 @@
 //   - **入口清单**：`Run`（33 场景 + `RunSinkContract` 下游栅栏一族）——必须全接
 //     才算接入，没有可选子集；用到下游栅栏面（`FencedSink`）的宿主另接
 //     `RunSinkContract`。
+//
 //   - **硬失败口径**：入口一律 `t.Fatalf`，不 `t.Skip`——显式接入＝声明满足
 //     契约，跳过等于把「我没测过」伪装成「我通过了」。
+//
 //   - **最小适配样板**：
 //
 //     func newStore(t *testing.T, clock *sidetest.FakeClock) sidetest.ClockedStore {
-//         st := myStore(); st.UseClock(clock.Now); return st
+//     st := myStore(); st.UseClock(clock.Now); return st
 //     }
 //     func TestStoreContract(t *testing.T) { sidetest.Run(t, newStore) }
 package sidetest
