@@ -13,7 +13,7 @@
 
 ## 怎么读这份文档
 
-**按需跳读，不必全接。** 本文覆盖 42 个 kernel import 包（README/USAGE 代码块
+**按需跳读，不必全接。** 本文覆盖 45 个 kernel import 包（README/USAGE 代码块
 import 去重；`make hostsurfacecheck` 的报告行同口径），分 10 组彼此独立的能力，
 典型接入顺序如下：
 
@@ -35,7 +35,7 @@ import 去重；`make hostsurfacecheck` 的报告行同口径），分 10 组彼
 > **接入面的全量分类与六步对照见 [HOST-SURFACE.md](HOST-SURFACE.md)**：上面 10 组是
 > **接入分段轴**（按能力依赖顺序教学），HOST-SURFACE 的六步（创建 → 领取 → 执行 → 提交 →
 > 恢复 → 介入）是**运行步骤轴**（链的每一步谁提供什么）——两个「六」不是一回事。
-> 全量 53 包三分类（必须接 / 可选 / 内部件）由 `make hostsurfacecheck` 机器判定：
+> 全量 56 包三分类（必须接 / 可选 / 内部件）由 `make hostsurfacecheck` 机器判定：
 > 本文与 README 代码块里的 import 只许落在「必须接 / 可选」。
 最后一节 [§6 坑速查表](#6-坑速查表) 是全文浓缩，接线完成后拿它自查一遍。
 
@@ -43,12 +43,12 @@ import 去重；`make hostsurfacecheck` 的报告行同口径），分 10 组彼
 >
 > | 口径 | 数字 | 是什么 |
 > |---|---|---|
-> | 本文覆盖 | **42** 个 kernel import 包 | README/USAGE 代码块 import 去重（`make hostsurfacecheck` 的报告行同口径；另含上游包接入节，不计入此数）|
-> | 仓里有什么 | **44** 个包 | README 包表口径（机器校验，`make docsync` 判）|
-> | policy 登记 | **50** 个 module id | `architecture-policy.yaml` 的 `modules` 段（机器校验，`make docsync` 判）|
+> | 本文覆盖 | **45** 个 kernel import 包 | README/USAGE 代码块 import 去重（`make hostsurfacecheck` 的报告行同口径；另含上游包接入节，不计入此数）|
+> | 仓里有什么 | **46** 个包 | README 包表口径（机器校验，`make docsync` 判）|
+> | policy 登记 | **52** 个 module id | `architecture-policy.yaml` 的 `modules` 段（机器校验，`make docsync` 判）|
 > | 生命周期登记 | **56** 个包 | `api-lifecycle.yaml` 的 `packages` 段（机器校验，`make apilifecheck` 判）|
 > 后三个数是**仓库事实**（机器判，漂了即红）；第一个数是**文档取舍的投影**——
-> import 条数由 `hostsurfacecheck` 报（当前 42），但「该不该讲某个包」仍是文档
+> import 条数由 `hostsurfacecheck` 报（当前 45），但「该不该讲某个包」仍是文档
 > 取舍，机器判不了。
 >
 > **包数口径（机器校验，`make docsync` 判）**：本仓共 **46** 个包（README 包表口径）；
@@ -4110,6 +4110,118 @@ verdict, err := runner.Match(desc, req, desc.Capacity) // available 用调度侧
 - **边界**：不建调度中心/队列；配额记账仍归 `scheduling.QuotaStore`
   （本包只接收可用量快照）。
 
+### 3.36 版本化 SOP 执行契约：`sop`
+
+#### 是什么与何时用
+
+`checkpoint` 只有运行身份（`RunID`）与完成集（`Done`），缺少**不可变版本绑定**、
+**步骤尝试换代（`AttemptID`）**、**五类节点公共词表**与**产物摘要驱动的局部重跑失效
+传播**。多步骤流程要做到「版本升级不波及在跑实例、迟到旧尝试被拒收、上游产物变化只
+重跑受影响闭包且带仓外副作用的步骤重跑必经授权/对账」，接本包。
+
+#### 最小接入片段
+
+```go
+import (
+	"github.com/yi-nology/goagent-kernel/artifact"
+	"github.com/yi-nology/goagent-kernel/sop"
+)
+
+// ① 构造并冻结不可变版本（装配期校验 ID 唯一、依赖存在且无环，算稳定 Digest）。
+ver, err := sop.NewVersion("release-flow", "v1", []sop.Step{
+	{ID: "fetch", Kind: sop.KindScript, Outputs: []string{"bundle"}},
+	{ID: "approve", Kind: sop.KindHumanGate, DependsOn: []sop.StepID{"fetch"}},
+	{ID: "apply", Kind: sop.KindExternalExecutor, DependsOn: []sop.StepID{"approve"}, ExternalSideEffect: true},
+})
+if err != nil {
+	return err
+}
+
+// ② 初始化运行状态并算确定性下一步计划（复用 checkpoint 依赖闭包）。
+st, err := sop.NewRunState(ver, "run-1")
+if err != nil {
+	return err
+}
+plan, err := sop.BuildPlan(ver, st, sop.PlanOptions{})
+_ = plan
+
+// ③ 记录尝试与消费/产出引用（未跳过前驱必须全部登记；K-03 失效传播的判据）。
+st, err = st.BeginAttempt(ver, "fetch", 1) // AttemptID 由宿主存储按围栏口径铸造，严格递增
+ref := artifact.NewRef("bundle-1", []byte("payload"))
+st, err = st.CompleteStepWithResult(ver, "fetch", 1, sop.StepRecord{Output: &ref})
+
+// ④ 局部重跑失效传播：上游产物摘要变化 ⇒ 仅受影响依赖闭包失效，独立并行分支保留。
+st, invalidated, err := sop.Invalidate(ver, st, map[sop.StepID]artifact.Ref{"fetch": ref}, sop.InvalidateOptions{})
+_ = invalidated
+```
+
+#### 判据红线
+
+- **版本绑定不可漂移**：拿另一份 `Version` 或被改过的同名版本摘要算计划 ⇒ 直接报
+  `sop.ErrVersionMismatch`（升级流程须新开 Run，不得篡改在跑实例）。
+- **部分产物记录拒绝 + 判定侧 fail-closed（#612）**：`CompleteStepWithResult` 拒收
+  漏记任一未跳过 `EffectiveDeps` 的 `StepRecord`；对绕过写入入口的旧快照，`Invalidate`
+  同样按 fail-closed 判失效，杜绝欠失效放行陈旧结论。
+- **审批绑定与副作用重跑门**：人工闸审批必须经 `CheckApproval` 校验 `Attempt` 未换代
+  且输入摘要未变（`ErrApprovalStale` / `ErrApprovalInputChanged`）；声明了
+  `ExternalSideEffect: true` 的步骤重跑必须经 `CheckRerun` 持 `RerunAuthorized` 或
+  `RerunReconciled`（`ErrRerunUnauthorized`）。
+- **尝试号归宿主存储铸造**：`AttemptID` 必须严格递增（`ErrAttemptNotMonotonic`），
+  迟到旧尝试结果一律 `ErrStaleAttempt`。
+
+#### 相邻包分工
+
+- **vs `checkpoint`**：`BuildPlan` 复用 `checkpoint.BuildPlanWithOptions` 的依赖闭包与
+  终态闸（不写第二套级联）；`sop` 补的是版本绑定、尝试归属、节点词表与产物失效传播。
+- **vs `artifact`**：`sop` 消费 `artifact.Ref`/`Digest` 做输入摘要与失效判定，不存产物内容。
+- **vs 宿主 / `oekit/workflow`**：`sop` 只定契约与纯函数判据，**不实现 DAG 执行引擎与落库**。
+
+### 3.37 工作区隔离与冲突判据：`worktree`
+
+#### 是什么与何时用
+
+多 agent 并行写同一代码库/工作目录时，真实文件系统操作（建目录、git worktree、挂载）
+归宿主与执行后端；但**并行工作区之间可写区会不会互相踩**需要提前机判。`worktree` 把
+「每个工作区声明可写/只读区 → 自检不自相矛盾 → 判任意两工作区可写区是否重叠」收成纯
+函数契约，不碰真实 FS。
+
+#### 最小接入片段
+
+```go
+import "github.com/yi-nology/goagent-kernel/worktree"
+
+plan, err := worktree.New([]worktree.Workspace{
+	{ID: "agent-a", ReadOnly: []string{"docs/"}, Writable: []string{"pkg/a/"}},
+	{ID: "agent-b", ReadOnly: []string{"docs/"}, Writable: []string{"pkg/b/", ".md"}},
+})
+if err != nil {
+	return err // 自检失败：如同一工作区既只读又可写、空 ID、绝对路径或路径穿越
+}
+if conflicts := plan.Conflicts(); len(conflicts) > 0 {
+	// 存在可写区重叠：调度侧拒并行派发或改串行/换工作区
+}
+// 单工作区路径权限判定（fail-closed：无声明命中即返回 false）
+allowed := plan.Workspaces()[0].CanWrite("pkg/a/main.go")
+_ = allowed
+```
+
+#### 判据红线
+
+- **写写冲突即报、读读重叠放行**：`Plan.Conflicts()` 只判两工作区的 `Writable` 重叠；
+  共享 `ReadOnly` 不算冲突。
+- **fail-closed**：`CanRead` / `CanWrite` 在未命中任何声明时返回 `false`，防止漏写一行
+  配置退化成全域可写。
+- **只支持三种确定形态，拒绝通配**：目录前缀（以 `/` 结尾）、后缀（以 `.` 开头）、
+  精确路径；刻意不支持 `*` / `**`（各实现语义分叉会导致声明与判定不一致），需要更强
+  表达力时由宿主展开成多条精确声明后再喂入。
+
+#### 相邻包分工
+
+- **vs `artifact.WorkspaceRef`**：`artifact` 管工作区的身份与修订单调（`WorkspaceRevision`）；
+  `worktree` 管同一工作区集合内的路径读写权限与并行写写冲突。
+- **vs `backend`**：`backend` 负责真实隔离执行环境（容器/VM）；`worktree` 是调度前的纯
+  声明面冲突检查，零文件系统 IO。
+
 ## 4. 门禁与提交前检查
 
 ### 4.1 一条命令
@@ -4139,7 +4251,7 @@ CI 执行的是 Makefile 的**分层 target**（`unit` / `race` / `contract` /
 | `race` | 数据竞争（`-race`；**开 cgo**，Linux 上 `-race requires cgo`）。由 `cmd/raceprobe` 接管：红时给**形态判定**（数据竞争 / 用例挂死 / 启动期楔死 / 普通用例失败 / 认不出），并把原始输出与结论落盘到 `RACE_EVIDENCE_DIR`（默认 `$TMPDIR/goagent-kernel-race`）|
 | `crossbuild` | 声明支持的平台编不过（linux/amd64、linux/arm64、darwin/arm64、**windows/amd64（语义降级）**）|
 | `ledgercheck` | 演进台账纪律：同一单号状态一致 / 已合入必给关闭 PR 号 / 关闭 PR 号形态须为 `#N` / 正文引用的单号必须有主 + **台账 ↔ GitHub issue 状态双向对账（#455）**——「已合入」而 issue 仍开、issue 已关而台账没登记关闭 PR 号，**两个方向都判**。**判据面与数据源分离**：判据是纯函数（喂构造状态表即可离线钉住），数据源**两级**——实时 `gh` 为主，拉不到退回 `docs/issue-state.yaml` 快照（刷新走 `make issue-state`，**不在** `check` 里），两级都拿不到 ⇒ **退出码 2「给不出结论」**而不是跳过；退回快照时**大声回显**日期与天数 |
-| `architecture-check` | 12 条规则（以命令输出为准，本表不抄数）+ 门面包已清零（v0.35.0 删五门面）+ 各包依赖方向 |
+| `architecture-check` | `rules` 段规则 + 门面包（已清零）+ 各包依赖方向（具体条数与包数以命令实时输出为准，本表不抄数） |
 | `docsync` | README 包表 ↔ 仓库实际（生产行数 / 外部依赖） |
 | `seamcheck` | 接缝契约三形态（A 只读 / B 阻断 / C 阻断）没写齐——按 `docs/SEAM-CONTRACT.md` 补声明与三条约束 |
 | `apilifecheck` | API 生命周期四方不一致（清单 ↔ 包注释 ↔ 生产包集合 ↔ Deprecated 替代）+ 错误哨兵登记表 ↔ 代码不等——见 `docs/api-compat.md` |

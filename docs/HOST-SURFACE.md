@@ -46,19 +46,19 @@ updated: 2026-12-08
   **宿主不该直接 import**，文档教到即红。
 
 **地面真相（如实登记，2026-12-08 复勘）**：按 **README / USAGE 代码块里的 kernel
-import 去重**（`make hostsurfacecheck` 报告行的「N 条文档 import」即此口径，当前 **43**；
-运行时的 19 个为跨仓人工统计（口径：goagent-runtime 生产代码里 import `goagent-kernel/*` 的去重条数，2026-12-08 对 goagent-runtime origin/main c5f6ce8 复勘；**跨仓数字，本仓门禁判不到，须随该仓变动重核**），USAGE 教 43 个包的 import，goagent-runtime 参考实现
-真用 19 个，**交集 17/19**（`sop` / `worktree` 两包运行时在用但 USAGE 尚未教，见下方欠账注记）；
+import 去重**（`make hostsurfacecheck` 报告行的「N 条文档 import」即此口径，当前 **45**；
+运行时的 19 个为跨仓人工统计（口径：goagent-runtime 生产代码里 import `goagent-kernel/*` 的去重条数，2026-12-08 对 goagent-runtime origin/main c5f6ce8 复勘；**跨仓数字，本仓门禁判不到，须随该仓变动重核**），USAGE 教 45 个包的 import，goagent-runtime 参考实现
+真用 19 个，**交集 19/19（全覆盖）**；
 `backend` / `controlplane` / `invocation` / `tenant` / `worker` / `coord` 六包曾有
 「宿主真在用但 USAGE 没有接入节」的教学欠账，已于 2026-12-06 补齐（USAGE
-§3.26–§3.31），另补了 MATURITY 点名的 `deadline`（§3.32）。反向「教了但参考实现
-没用」的 26 个（文档 import 43 减交集 17，同上口径与 as-of）是判定环 / 门禁面——参考 runtime 是存储编排层，不跑模型侧工具环，
+§3.26–§3.31），另补了 MATURITY 点名的 `deadline`（§3.32）；2026-12-08 复勘新检出的
+`sop` / `worktree` 两包欠账亦已于同日补齐（USAGE §3.36–§3.37）。反向「教了但参考实现
+没用」的 26 个（文档 import 45 减交集 19，同上口径与 as-of）是判定环 / 门禁面——参考 runtime 是存储编排层，不跑模型侧工具环，
 属正常差异而非文档说谎。
 
-- **教学面欠账（2026-12-08 复勘新增）**：`sop` 与 `worktree` 两包 runtime 生产代码在用，
-  但 USAGE 尚无接入节（文档代码块口径 README ∪ USAGE 教了 43 个 import，不含这两包）⇒ 交集为 17/19，不是全覆盖。
-  两包都在本表「可选」类，**补 USAGE 接入节是教学面欠账，不在本轮文档订正范围**
-  ——本轮只把数字改对，欠账另行清。
+- **教学面欠账（2026-12-08 归零）**：`sop`（USAGE §3.36）与 `worktree`（USAGE §3.37）
+  均已补齐接入节（文档代码块口径 README ∪ USAGE 教了 45 个 import），与参考运行时
+  19 个 kernel import 的交集达 **19/19（全覆盖）**。
 
 | pkg | 分类 | 职责 |
 |---|---|---|
@@ -127,8 +127,9 @@ import 去重**（`make hostsurfacecheck` 报告行的「N 条文档 import」�
 - 文档 import 白名单只看 README 与 USAGE 的**代码块 import 声明**（单行与分组两形态）；
   正文提到的包名、`go get` 命令行、CHANGELOG 历史快照都不算「教宿主 import」。
 - 「USAGE 没教但宿主真在用」的六个包（见 §二地面真相）曾是**教学面欠账**；2026-12-06
-  已补节（USAGE §3.26–§3.31，另补 `deadline` §3.32）——按代码块 import 口径，
-  参考运行时的 19 个 kernel import 与 USAGE 的交集为 **17/19**（口径同上，跨仓统计）。本清单仍给分类定性，
+  已补节（USAGE §3.26–§3.31，另补 `deadline` §3.32），2026-12-08 复勘新检出的
+  `sop` 与 `worktree` 两包亦已补节（USAGE §3.36–§3.37）——按代码块 import 口径，
+  参考运行时的 19 个 kernel import 与 USAGE 的交集为 **19/19（全覆盖）**（口径同上，跨仓统计）。本清单仍给分类定性，
   教学面的正文单源在 USAGE 各节。
 - **两种装配形态（2026-11-28 实跑对账补记，见 docs/HOST-SURFACE-LOOP-20261128.md）**：
   「必须接」指**默认机制面**——embedded 形态（宿主 runner 直驱 taskboard + checkpoint
