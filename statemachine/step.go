@@ -1,4 +1,7 @@
-// Package statemachine 环节状态机（PHASE1_PLAN §6.2）：合法转移表硬编码 + 全覆盖单测。
+// Package statemachine 环节状态机（PHASE1_PLAN §6.2）：合法转移表硬编码 +
+// 全表机判（issue #636）——合法边正用例与非法边负用例均由两张表**派生**
+// （TestLegalTransitions / TestIllegalTransitions），表加边即自动入判，
+// 不再有会漏边的手写清单；判定面读表不读抄本由 TestCanTransitionFollowsTransitionTables 钉住。
 //
 // 生命周期: Stable（v0.33.0 定级）——只允许 additive 变更（新增导出符号 /
 // 新增方法且给零值默认实现 / 新增错误值）；改签名、改语义、改默认值、
