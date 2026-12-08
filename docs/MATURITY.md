@@ -13,7 +13,7 @@
 > 本文档管**演进阶段**（离 Stable 还差什么、还该不该活着）。等级由清单定，阶段在
 > 这里盘；晋级动作发生在清单，前提先落在这里。
 
-updated: 2026-12-06
+updated: 2026-12-09
 
 ## 一、晋级三维判据（Experimental → Stable）
 
@@ -66,8 +66,8 @@ updated: 2026-12-06
 | sop | 维持演进 | — | — | — | 版本化 SOP 契约刚立（v0.83.0 / ADR-0013 + ADR-0017 / #577 #579）：身份/版本/节点/条件/失败判据 + 产物摘要失效/审批绑定/重跑授权已成文并有 golden 与负向用例；runtime 真实消费与第二个宿主的反馈未到，接缝形状会随 K-04 接线调整 |
 | artifact | 维持演进 | — | — | — | K-04 完整性契约刚落（#580）；存储 SPI 在 runtime，K-01（StepRun/Attempt）/K-03（失效传播）还会调整生产者身份与陈旧判定 |
 | artifact/artifacttest | 维持演进 | — | — | — | 套件（K-04 / #580）：摘要不符 / 未知引用 fail-closed；runtime Artifact Store 的真实消费待接 |
-| runner | 维持演进 | — | — | — | K-05 能力声明/匹配首切片（#581）；执行权转移与对账链、Runtime 远程消费未落地，语义还会随 K-01 身份面调整 |
-| runner/runnertest | 维持演进 | — | — | — | 选择器共享套件（K-05）；只判语义不提供实现，随 runner 契约演进 |
+| runner | 维持演进 | — | — | TestFaultRunnerStaleEpochRejectedAfterTransfer + TestFaultRunnerUnknownHeartbeatAndEffectsForceReconcile + faultmatrix 分区格 runner-transfer-observation-*（#633） | K-05 能力声明/匹配首切片（#581）；执行权转移判据面已齐（六步判据 + 观测生产判定 `JudgeHeartbeatProbes`/`JudgeHeartbeatLease`/`JudgeEffects`，#633）+ faultmatrix 分区退化格；「对账链」（宿主侧的探测/对账采集面）未落地——宿主按判定面出结论词，Runtime 远程消费未接，语义还会随 K-01 身份面调整 |
+| runner/runnertest | 维持演进 | — | — | — | 选择器共享套件（K-05）+ 观测生产契约套件（RunObservation，#633：10 场景 + 恒 alive / 恒 none / 误报 expired 三变异）；只判语义不提供实现，随 runner 契约演进 |
 | worktree | 维持演进 | — | — | — | 冲突判据刚落，挂载/隔离的宿主侧语义未补全 |
 | metrics | 维持演进 | — | — | — | 五类运营量口径刚立（名称/维度随看板增补）；零 Go 消费方但 USAGE 有埋点教学——最接近待废弃者，复盘时重点看 |
 | cost | 维持演进 | — | — | — | 刚立包（11-13），事件种类与维度是开放键未收口；有 tenant 生产消费方 |
