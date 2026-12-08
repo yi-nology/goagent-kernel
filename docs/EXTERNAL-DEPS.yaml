@@ -287,46 +287,6 @@ deps:
       seam: ""
       exempt: ""
       reason: 读登记面并交给判据层：判定不在本层（结论全在 internal/acceptancepath.Judge）
-    - package: cmd/capabilityprobe
-      function: makeSubCgroup
-      deps:
-        - fs
-      role: tool
-      seam: ""
-      exempt: ""
-      reason: 执行外部动作本身就是目的：注入就能绕过真实 cgroup 文件（门禁纪律本身要求建真子 cgroup——对着假 cgroup 判，等于没判）
-    - package: cmd/capabilityprobe
-      function: realFS.writeFile
-      deps:
-        - fs
-      role: tool
-      seam: ""
-      exempt: ""
-      reason: 执行外部动作本身就是目的：注入就能绕过真实文件写入（门禁纪律本身要求真写 memory.max——对着假文件判，等于没判）
-    - package: cmd/capabilityprobe
-      function: readTrim
-      deps:
-        - fs
-      role: tool
-      seam: ""
-      exempt: ""
-      reason: 执行外部动作本身就是目的：注入就能绕过真实文件读取（门禁纪律本身要求读真文件——对着假文件判，等于没判）
-    - package: cmd/capabilityprobe
-      function: readBaseline
-      deps:
-        - fs
-      role: stamp
-      seam: ""
-      exempt: ""
-      reason: 读能力基线登记面并交给判定层（judge）：判定不在本层——基线是声明面，结论由 judge 从事实推出
-    - package: cmd/capabilityprobe
-      function: resolveBaselineFile
-      deps:
-        - fs
-      role: stamp
-      seam: ""
-      exempt: ""
-      reason: 定位能力基线登记面在磁盘上的位置并交给判定层：判定不在本层
     - package: cmd/acceptancecheck
       function: run
       deps:
@@ -343,79 +303,6 @@ deps:
       seam: ""
       exempt: ""
       reason: 执行外部动作本身就是目的：注入了就能绕过真实文件/真实命令（门禁纪律本身要求读真文件、跑真命令）
-    - package: cmd/semanticscheck
-      function: loadDoc
-      deps:
-        - fs
-      role: tool
-      seam: ""
-      exempt: ""
-      reason: 执行外部动作本身就是目的：注入了就能绕过真实文件/真实命令（门禁纪律本身要求读真文件、扫真仓——否则「失真扫描」对着假文档判，等于没有扫描）
-
-    - package: cmd/semanticscheck
-      function: loadLifecycle
-      deps:
-        - fs
-      role: tool
-      seam: ""
-      exempt: ""
-      reason: 执行外部动作本身就是目的：注入了就能绕过真实文件/真实命令（门禁纪律本身要求读真文件、扫真仓——否则「失真扫描」对着假文档判，等于没有扫描）
-
-    - package: cmd/semanticscheck
-      function: buildTestIndex
-      deps:
-        - fs
-      role: tool
-      seam: ""
-      exempt: ""
-      reason: 执行外部动作本身就是目的：注入了就能绕过真实文件/真实命令（门禁纪律本身要求读真文件、扫真仓——否则「失真扫描」对着假文档判，等于没有扫描）
-
-    - package: cmd/semanticscheck
-      function: statWhitelist
-      deps:
-        - fs
-      role: tool
-      seam: ""
-      exempt: ""
-      reason: 执行外部动作本身就是目的：注入了就能绕过真实文件/真实命令（门禁纪律本身要求读真文件、扫真仓——否则「失真扫描」对着假文档判，等于没有扫描）
-
-    - package: cmd/semanticscheck
-      function: scanClaims
-      deps:
-        - fs
-      role: tool
-      seam: ""
-      exempt: ""
-      reason: 执行外部动作本身就是目的：注入了就能绕过真实文件/真实命令（门禁纪律本身要求读真文件、扫真仓——否则「失真扫描」对着假文档判，等于没有扫描）
-
-    - package: cmd/planecheck
-      function: loadDoc
-      deps:
-        - fs
-      role: tool
-      seam: ""
-      exempt: ""
-      reason: 执行外部动作本身就是目的：注入了就能绕过真实文件/真实命令（门禁纪律本身要求读真文件、扫真仓——否则「跨面依赖」对着假边判，等于没有判据）
-
-    - package: cmd/planecheck
-      function: loadLifecycle
-      deps:
-        - fs
-      role: tool
-      seam: ""
-      exempt: ""
-      reason: 执行外部动作本身就是目的：注入了就能绕过真实文件/真实命令（门禁纪律本身要求读真文件、扫真仓——否则「跨面依赖」对着假边判，等于没有判据）
-
-
-    - package: cmd/apilifecheck
-      function: checkMaturity
-      deps:
-        - fs
-      role: tool
-      seam: ""
-      exempt: ""
-      reason: 执行外部动作本身就是目的：读真盘点面是门禁纪律（docs/MATURITY.md 必须是仓里那一份——注入副本等于让「晋级候选有没有证据」对着假表判）
-
     - package: cmd/apilifecheck
       function: checkDocsBlocks
       deps:
@@ -424,6 +311,14 @@ deps:
       seam: ""
       exempt: ""
       reason: 执行外部动作本身就是目的：注入了就能绕过真实文件/真实命令（门禁纪律本身要求读真文件、跑真命令）
+    - package: cmd/apilifecheck
+      function: checkMaturity
+      deps:
+        - fs
+      role: tool
+      seam: ""
+      exempt: ""
+      reason: 执行外部动作本身就是目的：读真盘点面是门禁纪律（docs/MATURITY.md 必须是仓里那一份——注入副本等于让「晋级候选有没有证据」对着假表判）
     - package: cmd/apilifecheck
       function: fileRegular
       deps:
@@ -456,6 +351,46 @@ deps:
       seam: ""
       exempt: ""
       reason: 执行外部动作本身就是目的：注入了就能绕过真实文件/真实命令（门禁纪律本身要求读真文件、跑真命令）
+    - package: cmd/capabilityprobe
+      function: makeSubCgroup
+      deps:
+        - fs
+      role: tool
+      seam: ""
+      exempt: ""
+      reason: 执行外部动作本身就是目的：注入就能绕过真实 cgroup 文件（门禁纪律本身要求建真子 cgroup——对着假 cgroup 判，等于没判）
+    - package: cmd/capabilityprobe
+      function: readBaseline
+      deps:
+        - fs
+      role: stamp
+      seam: ""
+      exempt: ""
+      reason: 读能力基线登记面并交给判定层（judge）：判定不在本层——基线是声明面，结论由 judge 从事实推出
+    - package: cmd/capabilityprobe
+      function: readTrim
+      deps:
+        - fs
+      role: tool
+      seam: ""
+      exempt: ""
+      reason: 执行外部动作本身就是目的：注入就能绕过真实文件读取（门禁纪律本身要求读真文件——对着假文件判，等于没判）
+    - package: cmd/capabilityprobe
+      function: realFS.writeFile
+      deps:
+        - fs
+      role: tool
+      seam: ""
+      exempt: ""
+      reason: 执行外部动作本身就是目的：注入就能绕过真实文件写入（门禁纪律本身要求真写 memory.max——对着假文件判，等于没判）
+    - package: cmd/capabilityprobe
+      function: resolveBaselineFile
+      deps:
+        - fs
+      role: stamp
+      seam: ""
+      exempt: ""
+      reason: 定位能力基线登记面在磁盘上的位置并交给判定层：判定不在本层
     - package: cmd/deploymatrix
       function: checkContractRef
       deps:
@@ -584,6 +519,30 @@ deps:
       seam: ""
       exempt: ""
       reason: 执行外部动作本身就是目的：注入了就能绕过真实文件/真实命令（门禁纪律本身要求读真文件、跑真命令）
+    - package: cmd/hostsurfacecheck
+      function: collectDocImports
+      deps:
+        - fs
+      role: tool
+      seam: ""
+      exempt: ""
+      reason: 抽 README/USAGE 代码块的 import 声明——扫真文档本身就是门禁职责（绕过它，文档教内部件就没人拦）
+    - package: cmd/hostsurfacecheck
+      function: loadLifecycle
+      deps:
+        - fs
+      role: stamp
+      seam: ""
+      exempt: ""
+      reason: 读 api-lifecycle 包全集作为覆盖判据的基准面：全集必须是仓里那一份清单，注入副本会让「漏登记」判不出来
+    - package: cmd/hostsurfacecheck
+      function: loadSurface
+      deps:
+        - fs
+      role: stamp
+      seam: ""
+      exempt: ""
+      reason: 读接入面登记面并交给解析层（internal/hostsurface.ParseDoc）：判定不在本层（结论全在 Judge，它吃的是注入的包全集与文档 import 事实）
     - package: cmd/hygiene
       function: gitOut
       deps:
@@ -600,6 +559,22 @@ deps:
       seam: ""
       exempt: ""
       reason: 执行外部动作本身就是目的：注入了就能绕过真实文件/真实命令（门禁纪律本身要求读真文件、跑真命令）
+    - package: cmd/invariantcheck
+      function: buildTestIndex
+      deps:
+        - fs
+      role: tool
+      seam: ""
+      exempt: ""
+      reason: 扫仓内 *_test.go 产出测试名集合——扫真文件本身就是门禁职责（注入了就能绕过「指针是否真实存在」这条判据）
+    - package: cmd/invariantcheck
+      function: loadDoc
+      deps:
+        - fs
+      role: stamp
+      seam: ""
+      exempt: ""
+      reason: 读不变量登记面并交给解析层（internal/invariantledger.ParseDoc）：判定不在本层（结论全在 Judge，它吃的是注入的仓内测试事实，不是外部读）
     - package: cmd/ledgercheck
       function: fetchIssueStates
       deps:
@@ -624,6 +599,22 @@ deps:
       seam: ""
       exempt: ""
       reason: 把外部量写进记录；结论不在本层产生（判定在读到该记录的那一层）
+    - package: cmd/planecheck
+      function: loadDoc
+      deps:
+        - fs
+      role: tool
+      seam: ""
+      exempt: ""
+      reason: 执行外部动作本身就是目的：注入了就能绕过真实文件/真实命令（门禁纪律本身要求读真文件、扫真仓——否则「跨面依赖」对着假边判，等于没有判据）
+    - package: cmd/planecheck
+      function: loadLifecycle
+      deps:
+        - fs
+      role: tool
+      seam: ""
+      exempt: ""
+      reason: 执行外部动作本身就是目的：注入了就能绕过真实文件/真实命令（门禁纪律本身要求读真文件、扫真仓——否则「跨面依赖」对着假边判，等于没有判据）
     - package: cmd/ptcchild
       function: main
       deps:
@@ -680,7 +671,7 @@ deps:
       role: tool
       seam: ""
       exempt: ""
-      reason: 执行外部动作本身就是目的：拉取真实 GitHub Releases 列表与本地 git tag 对账（issue #603，同 cmd/ledgercheck.fetchIssueStates）
+      reason: 执行外部动作本身就是目的：拉取真实 GitHub Releases 列表与本地 git tag 对账（issue
     - package: cmd/releasecheck
       function: gitOut
       deps:
@@ -698,51 +689,6 @@ deps:
       seam: ""
       exempt: ""
       reason: 执行外部动作本身就是目的：注入了就能绕过真实文件/真实命令（门禁纪律本身要求读真文件、跑真命令；env 为可选 RELEASECHECK_VERIFY_RELEASES 开关）
-    - package: cmd/hostsurfacecheck
-      function: loadSurface
-      deps:
-        - fs
-      role: stamp
-      seam: ""
-      exempt: ""
-      reason: 读接入面登记面并交给解析层（internal/hostsurface.ParseDoc）：判定不在本层（结论全在 Judge，它吃的是注入的包全集与文档 import 事实）
-
-    - package: cmd/hostsurfacecheck
-      function: loadLifecycle
-      deps:
-        - fs
-      role: stamp
-      seam: ""
-      exempt: ""
-      reason: 读 api-lifecycle 包全集作为覆盖判据的基准面：全集必须是仓里那一份清单，注入副本会让「漏登记」判不出来
-
-    - package: cmd/hostsurfacecheck
-      function: collectDocImports
-      deps:
-        - fs
-      role: tool
-      seam: ""
-      exempt: ""
-      reason: 抽 README/USAGE 代码块的 import 声明——扫真文档本身就是门禁职责（绕过它，文档教内部件就没人拦）
-
-    - package: cmd/invariantcheck
-      function: loadDoc
-      deps:
-        - fs
-      role: stamp
-      seam: ""
-      exempt: ""
-      reason: 读不变量登记面并交给解析层（internal/invariantledger.ParseDoc）：判定不在本层（结论全在 Judge，它吃的是注入的仓内测试事实，不是外部读）
-
-    - package: cmd/invariantcheck
-      function: buildTestIndex
-      deps:
-        - fs
-      role: tool
-      seam: ""
-      exempt: ""
-      reason: 扫仓内 *_test.go 产出测试名集合——扫真文件本身就是门禁职责（注入了就能绕过「指针是否真实存在」这条判据）
-
     - package: cmd/routecheck
       function: loadRegistry
       deps:
@@ -775,6 +721,46 @@ deps:
       seam: ""
       exempt: ""
       reason: 执行外部动作本身就是目的：注入了就能绕过真实文件/真实命令（门禁纪律本身要求读真文件、跑真命令）
+    - package: cmd/semanticscheck
+      function: buildTestIndex
+      deps:
+        - fs
+      role: tool
+      seam: ""
+      exempt: ""
+      reason: 执行外部动作本身就是目的：注入了就能绕过真实文件/真实命令（门禁纪律本身要求读真文件、扫真仓——否则「失真扫描」对着假文档判，等于没有扫描）
+    - package: cmd/semanticscheck
+      function: loadDoc
+      deps:
+        - fs
+      role: tool
+      seam: ""
+      exempt: ""
+      reason: 执行外部动作本身就是目的：注入了就能绕过真实文件/真实命令（门禁纪律本身要求读真文件、扫真仓——否则「失真扫描」对着假文档判，等于没有扫描）
+    - package: cmd/semanticscheck
+      function: loadLifecycle
+      deps:
+        - fs
+      role: tool
+      seam: ""
+      exempt: ""
+      reason: 执行外部动作本身就是目的：注入了就能绕过真实文件/真实命令（门禁纪律本身要求读真文件、扫真仓——否则「失真扫描」对着假文档判，等于没有扫描）
+    - package: cmd/semanticscheck
+      function: scanClaims
+      deps:
+        - fs
+      role: tool
+      seam: ""
+      exempt: ""
+      reason: 执行外部动作本身就是目的：注入了就能绕过真实文件/真实命令（门禁纪律本身要求读真文件、扫真仓——否则「失真扫描」对着假文档判，等于没有扫描）
+    - package: cmd/semanticscheck
+      function: statWhitelist
+      deps:
+        - fs
+      role: tool
+      seam: ""
+      exempt: ""
+      reason: 执行外部动作本身就是目的：注入了就能绕过真实文件/真实命令（门禁纪律本身要求读真文件、扫真仓——否则「失真扫描」对着假文档判，等于没有扫描）
     - package: cmd/storagecheck
       function: decodeYAML
       deps:
@@ -879,6 +865,22 @@ deps:
       seam: Options.ReadFile
       exempt: ""
       reason: 拿外部量（证据文件 / Makefile）做判定 ⇒ 必须有接缝：接缝是 Options.ReadFile（nil 时取 os.ReadFile），有接缝后用例不必碰磁盘就能钉住判据
+    - package: internal/hostsurface
+      function: BuildTestIndex
+      deps:
+        - fs
+      role: tool
+      seam: ""
+      exempt: ""
+      reason: 扫仓内 *_test.go 建测试索引：读真文件是判据纪律本身（接入指针的存在性必须对真实仓库判，注入索引就等于登记面可以不在仓里）
+    - package: internal/hostsurface
+      function: LoadAdoption
+      deps:
+        - fs
+      role: tool
+      seam: ""
+      exempt: ""
+      reason: 读登记面 contract-adoption.yaml：登记面必须是仓里那一份（与 invariantcheck 的 LoadDoc 同款口径）
     - package: internal/ledgerstatus
       function: Parse
       deps:

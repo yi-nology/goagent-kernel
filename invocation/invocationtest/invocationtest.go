@@ -15,6 +15,17 @@
 // 「状态转移必须原子」这条要求在小并发下几乎撞不出来：两个执行者同时推进同
 // 一条账目，串行跑永远看不出问题。套件因此固定跑**并发推进**一档（两个执行者
 // 争同一条账目的不同目标状态），宿主不必调档——这条判据本身就该被撞一次。
+// # 接入契约（统一判据，issue #635）
+//
+//   - **入口清单**：`Run`（唯一入口，全部场景必须全跑）。
+//
+//   - **硬失败口径**：入口一律 `t.Fatalf`，不 `t.Skip`——显式接入＝声明满足
+//     调用账本契约，跳过等于把「我没测过」伪装成「我通过了」。
+//
+//   - **最小适配样板**：
+//
+//     func newStore(t *testing.T) invocation.Store { return myLedger() }
+//     func TestInvocationContract(t *testing.T) { invocationtest.Run(t, newStore) }
 package invocationtest
 
 import (

@@ -11,6 +11,18 @@
 // harness 的 `Install` 负责把候选执行体装进被测存储（清空旧候选）；每格
 // 用新的 harness，避免用例间互相污染。配额/容量判据用声明容量表达——
 // 宿主的实时可用量由实现自行处理，套件只判「容量不足必须拒绝」这一面。
+// # 接入契约（统一判据，issue #635）
+//
+//   - **入口清单**：`Run`（选择器 7 场景）+ `RunObservation`（观测生产 10 场景，
+//     #633）——宿主的调度侧接 `Run`、观测生产侧接 `RunObservation`，两侧都
+//     在宿主职责内时**都接**才算接入。
+//   - **硬失败口径**：入口一律 `t.Fatalf` / `t.Errorf`，不 `t.Skip`。
+//   - **最小适配样板**：
+//
+//     func harness(t *testing.T) runnertest.Harness {
+//         return runnertest.Harness{Install: myInstall, Select: mySelect}
+//     }
+//     func TestSelectorContract(t *testing.T) { runnertest.Run(t, harness) }
 package runnertest
 
 import (

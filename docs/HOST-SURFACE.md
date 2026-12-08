@@ -78,6 +78,8 @@ import 去重**（`make hostsurfacecheck` 报告行的「N 条文档 import」�
 | invocation | 可选 | 工具调用账本契约（调用日志与审批接缝） |
 | invocation/invocationtest | 可选 | invocation 的共享契约测试套件（宿主实现接进来跑） |
 | sidetest | 可选 | sideeffect 共享契约套件（34 场景 + 负对照，硬失败不跳过） |
+
+> 契约套件的「怎么接 / 接到什么程度算接 / 谁接了」统一落点：**[docs/CONTRACT-ADOPTION.md](CONTRACT-ADOPTION.md)**（登记面 `contract-adoption.yaml`，本道门禁机判指针存在性，#635）。下表各套件行的「可选」以该文为准——可选的是业务面，判据面必接。
 | watchdog | 可选 | 超时与无进展的看守判据 |
 | retryplan | 可选 | 重试路径裁决（无幂等键不许猜着重试的三档语义） |
 | delta | 可选 | 流式增量渲染面 |

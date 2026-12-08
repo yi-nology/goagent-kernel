@@ -25,6 +25,20 @@
 // 「读-判-写不可分割」这条要求在 4 并发下几乎撞不出来。套件把并发认领的
 // 规模做成可配置（Config.ClaimWorkers），缺省跑 **10 与 100** 两档——
 // 存储实现过 4 并发不算过套件。宿主按自己的生产量级调那一档。
+// # 接入契约（统一判据，issue #635）
+//
+//   - **入口清单**：`Run`（19 场景）；需要租户隔离判定的宿主另接 `RunTenant`；
+//     规模要调时用 `RunConfig`。三入口接一个 `Run` 算接入下限，`RunTenant`
+//     在宿主启用多租户时为必接。
+//
+//   - **硬失败口径**：入口一律 `t.Fatalf`，不 `t.Skip`——理由同 sidetest。
+//
+//   - **最小适配样板**：
+//
+//     func newBoard(t *testing.T, clock *boardtest.FakeClock) boardtest.ClockedBoard {
+//     b := myBackend(); b.UseClock(clock.Now); return b
+//     }
+//     func TestBoardContract(t *testing.T) { boardtest.Run(t, newBoard) }
 package boardtest
 
 import (
@@ -86,62 +100,6 @@ type ClockedBoard interface {
 //
 // factory 每个子测试调用一次，构造一份全新实现，并把套件的假时钟注入它。
 type Factory func(t *testing.T, clock *FakeClock) ClockedBoard
-
-// DefaultClaimWorkers 大规模并发认领档位的缺省 agent 数。
-const DefaultClaimWorkers = 100
-
-// Config 套件参数（零值 = 缺省档位）。
-type Config struct {
-	// ClaimWorkers 大规模并发认领判据的 agent 数（零值 = DefaultClaimWorkers）。
-	//
-	// 套件固定另跑一档 10；本值是「生产量级」那一档，宿主按自己的并发量调
-	// ——存储只要过小规模并发就能过套件的时代结束了（issue #97）。
-	// 负值在套件启动时即报错：写错的配置要让人看到，不静默回落缺省。
-	ClaimWorkers int
-}
-
-// Run 跑整套契约判据（缺省规模档位：10 与 100 个 agent）。
-func Run(t *testing.T, factory Factory) {
-	t.Helper()
-	RunConfig(t, factory, Config{})
-}
-
-// RunConfig 跑整套契约判据，并发规模可配置（issue #97）。
-//
-// 每个子测试独立调用 factory（各条例句互不污染）。
-func RunConfig(t *testing.T, factory Factory, cfg Config) {
-	t.Helper()
-	big := cfg.ClaimWorkers
-	if big == 0 {
-		big = DefaultClaimWorkers
-	}
-	if big < 0 {
-		t.Fatalf("Config.ClaimWorkers 不能为负（实得 %d）", big)
-	}
-
-	t.Run("并发认领只有一个赢家", func(t *testing.T) { runConcurrentClaimSingleWinner(t, factory) })
-	t.Run("并发认领 10 个 agent 恰好一个赢家", func(t *testing.T) { runConcurrentClaimAtScale(t, factory, 10) })
-	if big != 10 {
-		t.Run(fmt.Sprintf("并发认领 %d 个 agent 恰好一个赢家", big),
-			func(t *testing.T) { runConcurrentClaimAtScale(t, factory, big) })
-	}
-	t.Run("令牌由存储铸造", func(t *testing.T) { runTokenMintedByStorage(t, factory) })
-	t.Run("非持有者释放被拒", func(t *testing.T) { runNonHolderReleaseRejected(t, factory) })
-	t.Run("旧令牌重用被拒", func(t *testing.T) { runStaleTokenReuseRejected(t, factory) })
-	t.Run("跨任务令牌复用被拒", func(t *testing.T) { runCrossTaskTokenRejected(t, factory) })
-	t.Run("重复令牌并发提交恰好一人成功", func(t *testing.T) { runDuplicateTokenOneWinner(t, factory) })
-	t.Run("依赖未完成不得认领", func(t *testing.T) { runBlockedClaimRejected(t, factory) })
-	t.Run("词表外状态不得认领", func(t *testing.T) { runUnknownStateClaimRejected(t, factory) })
-	t.Run("完成后不得重开", func(t *testing.T) { runTerminalNoReopen(t, factory) })
-	t.Run("失败的任务可重新认领", func(t *testing.T) { runFailedTaskReclaimable(t, factory) })
-	t.Run("租约过期可被接管", func(t *testing.T) { runExpiredTakeover(t, factory) })
-	t.Run("过期接管后旧持有者提交被拒", func(t *testing.T) { runTakeoverRejectsStaleSubmit(t, factory) })
-	t.Run("租约过期后完成被拒", func(t *testing.T) { runCompleteRejectsExpiredLease(t, factory) })
-	t.Run("接管代次严格递增", func(t *testing.T) { runTakeoverFenceIncrements(t, factory) })
-	t.Run("长任务续期后可继续持有", func(t *testing.T) { runRenewKeepsLongTask(t, factory) })
-	t.Run("旧令牌续期被拒", func(t *testing.T) { runRenewRejectsStaleToken(t, factory) })
-	t.Run("快照不共享 Deps 底层数组", func(t *testing.T) { runSnapshotDepsIsolated(t, factory) })
-}
 
 // ── 并发认领（判据 taskboard.ConcurrentClaim 的套件接线）────────────────
 

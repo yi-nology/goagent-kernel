@@ -43,6 +43,9 @@ import (
 const (
 	defaultSurface   = "docs/HOST-SURFACE.md"
 	defaultLifecycle = "api-lifecycle.yaml"
+	defaultAdoption  = "docs/contract-adoption.yaml"
+	// selfRepo 本仓 short 名（接入指针 repo 与它相等 ⇒ 指针机判存在性）。
+	selfRepo = "goagent-kernel"
 )
 
 // kernelModulePrefix 本仓 module path 前缀（import 归一到清单口径）。
@@ -68,6 +71,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	root := fs.String("root", ".", "仓库根目录")
 	surface := fs.String("surface", defaultSurface, "接入面登记面（相对仓库根）")
 	lifecycle := fs.String("lifecycle", defaultLifecycle, "API 生命周期清单（相对仓库根）")
+	adoption := fs.String("adoption", defaultAdoption, "契约套件接入指针登记面（相对仓库根）")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -92,16 +96,38 @@ func run(args []string, stdout, stderr io.Writer) int {
 		RegisteredPackages: registered,
 		DocImports:         imports,
 	})
-	if len(res.Problems) > 0 {
+
+	// 接入指针判据（issue #635）：suites/adoptions 登记面 + 本仓指针存在性。
+	// 登记面缺失 = 门禁静默失效（本仓自带这份 yaml），读不到按给不出结论处理。
+	adoptReg, err := hostsurface.LoadAdoption(filepath.Join(*root, *adoption))
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "hostsurfacecheck: %v\n", err)
+		return 2
+	}
+	testIndex, err := hostsurface.BuildTestIndex(*root)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "hostsurfacecheck: %v\n", err)
+		return 2
+	}
+	adoptProblems := hostsurface.JudgeAdoption(adoptReg, hostsurface.AdoptionFacts{
+		SelfRepo:           selfRepo,
+		TestIndex:          testIndex,
+		RegisteredPackages: registered,
+	})
+
+	if len(res.Problems) > 0 || len(adoptProblems) > 0 {
 		for _, msg := range res.Problems {
 			_, _ = fmt.Fprintf(stderr, "违反：%s\n", msg)
 		}
-		_, _ = fmt.Fprintf(stderr, "接入面绑定对账未通过：%d 个步骤 / %d 个包分类 / %d 条文档 import\n",
-			res.Steps, res.Packages, res.Imports)
+		for _, msg := range adoptProblems {
+			_, _ = fmt.Fprintf(stderr, "违反（接入指针）：%s\n", msg)
+		}
+		_, _ = fmt.Fprintf(stderr, "接入面绑定对账未通过：%d 个步骤 / %d 个包分类 / %d 条文档 import / %d 套件 %d 指针\n",
+			res.Steps, res.Packages, res.Imports, len(adoptReg.Suites), len(adoptReg.Adoptions))
 		return 1
 	}
-	_, _ = fmt.Fprintf(stdout, "接入面绑定对账通过：%d 个步骤 / %d 个包分类 / %d 条文档 import\n",
-		res.Steps, res.Packages, res.Imports)
+	_, _ = fmt.Fprintf(stdout, "接入面绑定对账通过：%d 个步骤 / %d 个包分类 / %d 条文档 import / %d 套件 %d 指针\n",
+		res.Steps, res.Packages, res.Imports, len(adoptReg.Suites), len(adoptReg.Adoptions))
 	return 0
 }
 

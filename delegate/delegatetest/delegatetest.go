@@ -28,6 +28,19 @@
 // 显式接入套件 = 声明要满足契约。跳过等于把「没测过」伪装成「通过了」。
 // Factory 返回的 Fixture 缺 Executor 或缺 Ran 观测面，套件当场红——
 // 没有观测面的「零执行」无法验证，接受它就是放行一条空断言。
+// # 接入契约（统一判据，issue #635）
+//
+//   - **入口清单**：`Run`（Executor 矩阵）+ `RunSink`（终态接纳）——两入口
+//     **都接**才算接入（只跑 Run 不跑 RunSink 时本仓无信号）；测试替身用
+//     `NewFakeSink`。
+//
+//   - **硬失败口径**：入口一律 `t.Fatalf`，不 `t.Skip`。
+//
+//   - **最小适配样板**：
+//
+//     func fixture(s delegatetest.Scenario) delegatetest.Fixture { return myExec(s) }
+//     func sink(t *testing.T) delegate.Sink { return mySink() }
+//     func TestDelegateContract(t *testing.T) { delegatetest.Run(t, fixture); delegatetest.RunSink(t, sink) }
 package delegatetest
 
 import (
