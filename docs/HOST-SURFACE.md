@@ -46,18 +46,18 @@ updated: 2026-12-08
   **宿主不该直接 import**，文档教到即红。
 
 **地面真相（如实登记，2026-12-08 复勘）**：按 **README / USAGE 代码块里的 kernel
-import 去重**（`make hostsurfacecheck` 报告行的「N 条文档 import」即此口径，当前 **46**；
-运行时的 19 个为跨仓人工统计（口径：goagent-runtime 生产代码里 import `goagent-kernel/*` 的去重条数，2026-12-08 对 goagent-runtime origin/main c5f6ce8 复勘；**跨仓数字，本仓门禁判不到，须随该仓变动重核**），USAGE 教 46 个包的 import，goagent-runtime 参考实现
+import 去重**（`make hostsurfacecheck` 报告行的「N 条文档 import」即此口径，当前 **45**；
+运行时的 19 个为跨仓人工统计（口径：goagent-runtime 生产代码里 import `goagent-kernel/*` 的去重条数，2026-12-08 对 goagent-runtime origin/main c5f6ce8 复勘；**跨仓数字，本仓门禁判不到，须随该仓变动重核**），USAGE 教 45 个包的 import，goagent-runtime 参考实现
 真用 19 个，**交集 19/19（全覆盖）**；
 `backend` / `controlplane` / `invocation` / `tenant` / `worker` / `coord` 六包曾有
 「宿主真在用但 USAGE 没有接入节」的教学欠账，已于 2026-12-06 补齐（USAGE
 §3.26–§3.31），另补了 MATURITY 点名的 `deadline`（§3.32）；2026-12-08 复勘新检出的
 `sop` / `worktree` 两包欠账亦已于同日补齐（USAGE §3.36–§3.37）。反向「教了但参考实现
-没用」的 27 个（文档 import 46 减交集 19，同上口径与 as-of；2026-12-09 随 ownership/ownershiptest 套件教学节 +1）是判定环 / 门禁面——参考 runtime 是存储编排层，不跑模型侧工具环，
+没用」的 26 个（文档 import 45 减交集 19，同上口径与 as-of）是判定环 / 门禁面——参考 runtime 是存储编排层，不跑模型侧工具环，
 属正常差异而非文档说谎。
 
 - **教学面欠账（2026-12-08 归零）**：`sop`（USAGE §3.36）与 `worktree`（USAGE §3.37）
-  均已补齐接入节（文档代码块口径 README ∪ USAGE 教了 46 个 import，2026-12-09 复勘），与参考运行时
+  均已补齐接入节（文档代码块口径 README ∪ USAGE 教了 45 个 import），与参考运行时
   19 个 kernel import 的交集达 **19/19（全覆盖）**。
 
 | pkg | 分类 | 职责 |
@@ -104,7 +104,6 @@ import 去重**（`make hostsurfacecheck` 报告行的「N 条文档 import」�
 | taskboard/boardtest | 可选 | 任务板竞争契约测试套件（conformance + 负对照） |
 | handoff | 可选 | 跨进程任务交接（负责人改写与回执） |
 | ownership | 可选 | 跨区域所有权：Epoch + 两阶段转移确认 + 围栏 |
-| ownership/ownershiptest | 可选 | 所有权权威的共享契约套件（`Run` 11 场景，#631：提案不剥夺现任 / 原子换代 / 旧回执作废 / 并发确认收敛一代；硬失败不跳过；包注释带接入契约段） |
 | eval | 可选 | 任务评估判据面（收口评分的纯函数） |
 | coord | 可选 | 协调原语（认领就绪批量领取与记录面） |
 | scheduling | 可选 | 调度判据面：优先级 / 加权公平 / 配额 / 背压（不做队列） |
