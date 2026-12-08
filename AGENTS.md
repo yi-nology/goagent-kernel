@@ -187,11 +187,13 @@ CI 执行的也是这些分层 target（`unit` / `race` / `contract` / `fault-in
 2. **修标准库漏洞要抬 `go` 指令，不是 `toolchain` 指令**。依赖模块的 `toolchain`
    会被 Go 忽略，只有 `go` 指令会把下游工具链顶上去；否则下游照着本仓照样编出
    带 6 个标准库漏洞的二进制，而 `govulncheck` 在本仓是绿的。
-3. **平台的真实形态要显式声明，不要假装支持**。`GOOS=windows` 失败在上游
+3. **平台的真实形态要显式声明，不要假装支持**。`GOOS=windows` 当时失败在上游
    `oagentkit/runtime/procx`（`SysProcAttr.Setpgid` / `syscall.Kill`），本仓改不了。
    处置是 README 写明「windows 不支持」+ `crossbuild` 只判真验过的三平台——
    给一条永远编不过的目标留门禁不是严谨，是把红线泡软：它会常年红，然后被忽略，
-   连带把别的红一起忽略掉。
+   连带把别的红一起忽略掉。（*现状注记：上游已补齐 Windows 路径，`crossbuild` 已恢复
+   含 `windows/amd64` 的四平台，且自 v0.90.0 起 `ptc` 最小环境白名单已直连单源
+   `oekit/pkg/procx`、迁出弃用壳 `oagentkit/runtime/procx`。*）
 4. **判据的量纲要跟判据的前提对齐（这一条同样适用于覆盖率）**。门面包（当时的 `sandbox`，
    v0.35.0 已随垫片清仓删除、现归上游 `oagentkit/guardx/sandbox`）
    的语句覆盖率恰好是**恰当的**度量——它的每条语句就是一句转发，转发目标或参数
@@ -1088,6 +1090,12 @@ Codex 的安全模型是**两层**：沙箱强制（技术上能做什么）+ �
    ⇒ 用常量别名时，要么直接写字面量，要么让常量名与登记值一致。
 
 ### 上游收了 ctx 却不用它 = 永久挂死（本包不能替上游保证不挂死）（2026-10-21）
+
+> *现状注记（v0.90.0，2026-12-09）*：上游 `guardx/wire` 已于 `#79/#80` 修复 `Starter.Start(ctx)`
+> 与 `Server.Close(ctx)`（支持 `io.Closer` 关连接解除阻塞读写与零泄漏回收）。本仓 `ptc` 现让
+> `pipeRW` 实现幂等 `io.Closer`，并将带 `context.WithTimeoutCause` 的 `startCtx` 直接传给
+> `starter.Start`（外层套 `async.RunSafeCtxRet` 保留 panic 即时回传），既吃掉上游零泄漏红利，
+> 又保留「墙钟超时直指 `MaybeRunChild`」与「调用方取消」两路归因。下文保留立规史与三条通用纪律。
 
 子进程后端等结果时用了上游 `guardx/wire` 的 `Starter.Start(ctx, ...)`。
 它的签名收了 `ctx`，**但内部从不使用**——`ReadFrame` 是**无超时的阻塞读**。

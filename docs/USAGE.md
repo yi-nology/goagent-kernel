@@ -1046,6 +1046,10 @@ return out;
 **三重预算替代 OS 沙盘**：goja 进程内 VM（纯 Go 零 CGO，无 Node 分发面）+
 保守 JS 子集（无 fetch/fs/require，能力只来自 bindings）+ 墙钟 deadline（`vm.Interrupt`）、
 绑定调用数上限（`MaxCalls`）、绑定输出累计字节上限（`MaxBytes`）。
+子进程后端（`NewSubprocessProvider`）同时在父侧启用 `guardx/wire` 权威预算（`WithBudget`
+含错误体字节记账）与单调用硬期限（`WithMaxCallDeadline`），管道实现幂等 `io.Closer`
+以对接上游 `#78/#79/#80` 零泄漏取消收尾，子进程最小环境白名单直连单源 `oekit/pkg/procx.ChildEnv`
+（不透传 agent CLI 配置目录键）。
 
 **`ErrorKind` 取值全集**：`""`（成功）+ `ptc.AllErrorKinds()` 的 **14** 个：
 `""`（成功）/ `bad_result` / `binding_collision` / `binding_signature` /
@@ -1531,6 +1535,9 @@ func runWatchdog(ctx context.Context, bus *eventbus.Bus) {
   都会误报泄漏。它判不了「闭合 status 与会话终态是否一致」——那要存储面，语义
   裁决归宿主恢复路径。
 - **`Watcher` 不是并发安全的**，只能由 `Run` 单 goroutine 驱动。
+- **确定性时钟接缝（v0.90.0 起）**：`watchdog.Config.Now` 可注入自定义时钟（零值回退
+  `time.Now`，`@seam: no-reentry no-blocking panic-caller`），测试注入
+  `oekit/pkg/timex/clocktest.FakeClock` 即可零 sleep 确定性验证 `openIdleTTL` 与 `OpenTTL` 清扫。
 - 命名撞车：spec 2026-09-15-tool-identity-otel-guard-design §8 的「INV3（事件面
   checksum 抽验）」与本包的 INV3 轮括号不是一回事，前者仍**不实现**：`tool_result`
   载荷截断到 2000 字符，无法重算 checksum；内容级校验由守卫在源头全量覆盖。
@@ -3771,6 +3778,10 @@ if err := loop.Run(ctx); err != nil {
   停止领取，不是继续赌。
 - **`OnLeaseLost` 三触发点都是「结果已作废」的事实**（续期被拒 / 续期失联到阈值 /
   收场被拒）；回调在锁外、panic 隔离，但仍要求快返回。
+- **确定性本地时钟接缝与并发续期 panic 同口径（v0.90.0 起）**：`worker.Config.Now` 可注入
+  驱动本地时钟（与注册表时钟相互独立、锁外调用，零值回退 `time.Now`）；无批量面时的
+  并发续期走 `oekit/concurrency/syncx.FanInLimitCtx` 固定 worker 池 + `async.RunSafeCtxRet`，
+  单条 `Renew` panic 与批量 `RenewBatch` panic 同口径计入失败并按阈值升格 `ErrLeaseUnconfirmed`。
 - **`Recover` 不抢活**：只接管已过期的认领；`ErrTaken` / `ErrBlocked` 等竞争性失败是
   「这次没轮上」的正常结论，不是 error。
 - **注册表心跳凭令牌认人**：`Register` / `Heartbeat` 的资格校验与写入必须原子

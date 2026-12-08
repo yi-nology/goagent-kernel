@@ -72,9 +72,11 @@ func ConcurrentTake(ctx context.Context, s Store, key Key, tos []Agent, ttl time
 		defer close(done)
 		wg.Wait()
 	})
+	timer := time.NewTimer(ttl)
+	defer timer.Stop()
 	select {
 	case <-done:
-	case <-time.After(ttl):
+	case <-timer.C:
 		return 0, errors.New("handoff: 并发领取判据超时——存储实现可能挂死")
 	}
 	if len(fatal) > 0 {

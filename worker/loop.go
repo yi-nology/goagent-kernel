@@ -38,6 +38,7 @@ import (
 
 	"github.com/oekit/concurrency/async"
 	"github.com/oekit/pkg/errors"
+	"github.com/oekit/pkg/timex"
 
 	"github.com/yi-nology/goagent-kernel/taskboard"
 )
@@ -128,6 +129,15 @@ type Config struct {
 	// 同款）：留痕钩子的异常不得掀翻心跳面，否则全部在途租约停止续期。
 	// 仍然要求快返回，别在里面做重活。
 	OnLeaseLost func(task taskboard.TaskID, cause LeaseLostCause)
+	// Now 本地单调时钟注入点（续期调度 nextRenew 与续期重试节拍的唯一时钟源）。
+	// 零值 = time.Now；与注册表时钟接缝（WithRegistryClock）相互独立——续期
+	// 调度按本进程本地刻度推算，不与存储绝对时刻混用。测试注入
+	// oekit/pkg/timex/clocktest.FakeClock 即可确定性推进续期时刻。
+	//
+	// @seam: no-reentry no-blocking panic-caller
+	// 约束同 LeaseSessionConfig.Now（#366/#369）：本包仅在互斥锁外调用（严禁
+	// 持锁调用防重入死锁）、回调不得阻塞、panic 由调用方兜。
+	Now func() time.Time
 }
 
 // NewLoop 校验配置并构造驱动。
@@ -208,6 +218,15 @@ type Loop struct {
 	cfg      Config
 }
 
+// now 读取驱动本地时钟（续期调度与重试节拍的单源接缝；零值回退 time.Now）。
+// **必须在 claimed.mu 之外调用**（#366/#369）。
+func (l *Loop) now() time.Time {
+	if l != nil && l.cfg.Now != nil {
+		return l.cfg.Now()
+	}
+	return time.Now()
+}
+
 // Run 跑完整生命周期（阻塞到外层 ctx 取消或身份丢失）。
 //
 // 返回 nil = 优雅退出（在途已收场、注册已注销）；
@@ -278,11 +297,9 @@ func (l *Loop) runClaims(ctx context.Context, set *inflight) error {
 				return err
 			}
 		}
-		// 轮询节拍：ctx 取消立即醒来（优雅退出不等满一个间隔）。
-		select {
-		case <-ctx.Done():
-		case <-time.After(l.cfg.PollInterval):
-		}
+		// 轮询节拍：ctx 取消立即醒来（优雅退出不等满一个间隔；timex.SleepContext
+		// 显式 Stop timer，消除裸 time.After 堆残留）。
+		_ = timex.SleepContext(ctx, l.cfg.PollInterval)
 	}
 	return nil
 }

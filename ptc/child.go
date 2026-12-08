@@ -60,8 +60,6 @@ func MaybeRunChild() {
 
 // runChild 子进程主循环：收 Start、跑程序、回 Result。
 func runChild() error {
-	fmt.Fprintf(os.Stderr, "CHILD-DIAG mode=%q reqfd=%q respfd=%q stdin=%v\n",
-		os.Getenv(childModeEnv), os.Getenv(childCallReqFDEnv), os.Getenv(childCallRespFDEnv), os.Stdin != nil)
 	reqFD, err := strconv.Atoi(os.Getenv(childCallReqFDEnv))
 	if err != nil {
 		return fmt.Errorf("ptc: 子进程调用请求 fd 无效: %w", err)

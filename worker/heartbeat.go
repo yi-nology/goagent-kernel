@@ -43,10 +43,10 @@ package worker
 
 import (
 	"context"
-	"sync"
 	"time"
 
 	"github.com/oekit/concurrency/async"
+	"github.com/oekit/concurrency/syncx"
 	"github.com/oekit/pkg/errors"
 
 	"github.com/yi-nology/goagent-kernel/taskboard"
@@ -66,7 +66,7 @@ func (l *Loop) heartbeat(
 	defer close(done)
 	regTicker := time.NewTicker(l.cfg.HeartbeatInterval)
 	defer regTicker.Stop()
-	renewTimer := time.NewTimer(set.nextRenewDelay(time.Now()))
+	renewTimer := time.NewTimer(set.nextRenewDelay(l.now()))
 	defer renewTimer.Stop()
 
 	for {
@@ -76,15 +76,15 @@ func (l *Loop) heartbeat(
 		case <-stopping:
 			return
 		case <-set.wake:
-			resetTimer(renewTimer, set.nextRenewDelay(time.Now()))
+			resetTimer(renewTimer, set.nextRenewDelay(l.now()))
 		case <-renewTimer.C:
-			now := time.Now()
+			now := l.now()
 			if due := set.due(now); len(due) > 0 {
 				for _, o := range l.runDueRenewals(ctx, due) {
 					l.applyRenewOutcome(ctx, claimCancel, o, unconfirmed)
 				}
 			}
-			resetTimer(renewTimer, set.nextRenewDelay(time.Now()))
+			resetTimer(renewTimer, set.nextRenewDelay(l.now()))
 		case <-regTicker.C:
 			// 注册心跳：身份的资格检查。非身份类失败（含 ctx 取消的抖动）
 			// 不判丢失——把存储抖动当成身份丢失，驱动会在任务板正常时自杀。
@@ -130,36 +130,40 @@ func (l *Loop) runDueRenewals(ctx context.Context, due []*claimed) []renewOutcom
 
 // renewConcurrent 有界并发逐条续期（无批量面时的路径）。每条独立超时，
 // 一条慢/失败不阻断同拍其它任务；结果汇总后由心跳协程顺序处置。
+//
+// 扇出走 oekit/concurrency/syncx.FanInLimitCtx：固定 min(len(due), limit) 个
+// worker 从下标队列取活（协程数恒 ≤ RenewConcurrency，不再随 len(due) 爆发），
+// 结果按输入序落槽（处置顺序确定），单条 panic 已在 c.renew 内经
+// async.RunSafeCtxRet 就地收编并按普通失败计数、推进退避窗口（与 renewBatchCall
+// 同口径，不丢结论、不触发紧循环、不绕过 ErrLeaseUnconfirmed）。
 func (l *Loop) renewConcurrent(ctx context.Context, due []*claimed) []renewOutcome {
-	sem := make(chan struct{}, l.cfg.RenewConcurrency)
-	out := make(chan renewOutcome, len(due))
-	var wg sync.WaitGroup
-	for _, cur := range due {
-		wg.Add(1)
-		c := cur
-		async.GoSafeLabeled("worker.heartbeat.renew", func() {
-			defer wg.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
-			verdict := c.renew(ctx, l.cfg.RenewTimeout, func(rctx context.Context) (taskboard.Task, error) {
+	slots := syncx.FanInLimitCtx(ctx, len(due), l.cfg.RenewConcurrency,
+		func(callCtx context.Context, i int) (renewOutcome, error) {
+			c := due[i]
+			verdict := c.renew(callCtx, l.now(), l.cfg.RenewTimeout, func(rctx context.Context) (taskboard.Task, error) {
 				return l.board.Renew(rctx, c.id, c.token, taskboard.ClaimRequest{TTL: l.cfg.TTL})
 			}, l.renewAfter(), l.renewRetryAfter(), l.cfg.RenewFailMax)
-			out <- renewOutcome{cur: c, verdict: verdict}
+			return renewOutcome{cur: c, verdict: verdict}, nil
 		})
+	out := make([]renewOutcome, 0, len(due))
+	for i, slot := range slots {
+		if slot.Err != nil {
+			// ctx 取消等引擎级排空：外层心跳协程在 ctx.Done() 自会收刀，
+			// 此处不虚构失败结论。
+			out = append(out, renewOutcome{cur: due[i], verdict: renewSkipped})
+			continue
+		}
+		out = append(out, slot.Val)
 	}
-	wg.Wait()
-	close(out)
-	res := make([]renewOutcome, 0, len(due))
-	for o := range out {
-		res = append(res, o)
-	}
-	return res
+	return out
 }
 
 // renewBatch 一次往返续一批。为保证「续期与本任务收场互斥」，批内各任务的
 // mu 在调用期间保持持有（不跨任务加锁顺序问题：没有第二处同时持多把）。
 // 批量成功时逐条按结果记判；整批基础设施失败时按整批失败（逐条结果不可信）。
 func (l *Loop) renewBatch(ctx context.Context, batch taskboard.BatchRenewingBoard, due []*claimed) []renewOutcome {
+	// 锁外取时钟（#366/#369）：以调用前时刻作续期锚点比调用后更保守，不因 RTT 虚增租约余量。
+	now := l.now()
 	reqs := make([]taskboard.RenewRequest, 0, len(due))
 	held := make([]*claimed, 0, len(due))
 	for _, cur := range due {
@@ -202,7 +206,7 @@ func (l *Loop) renewBatch(ctx context.Context, batch taskboard.BatchRenewingBoar
 				perErr = results[i].Err
 			}
 		}
-		verdict := cur.recordRenewLocked(perErr, timedOut, ctx.Err() != nil,
+		verdict := cur.recordRenewLocked(now, perErr, timedOut, ctx.Err() != nil,
 			l.renewAfter(), l.renewRetryAfter(), l.cfg.RenewFailMax)
 		outcomes = append(outcomes, renewOutcome{cur: cur, verdict: verdict})
 	}
@@ -237,7 +241,7 @@ func (l *Loop) renewBatchCall(
 // renewOne 续期一条在途租约并执行锁外动作（单条路径；issue #326 的用例
 // 也直接调它钉「通知在锁外」）。
 func (l *Loop) renewOne(ctx context.Context, claimCancel context.CancelFunc, cur *claimed, unconfirmed *bool) {
-	verdict := cur.renew(ctx, l.cfg.RenewTimeout, func(rctx context.Context) (taskboard.Task, error) {
+	verdict := cur.renew(ctx, l.now(), l.cfg.RenewTimeout, func(rctx context.Context) (taskboard.Task, error) {
 		return l.board.Renew(rctx, cur.id, cur.token, taskboard.ClaimRequest{TTL: l.cfg.TTL})
 	}, l.renewAfter(), l.renewRetryAfter(), l.cfg.RenewFailMax)
 	l.applyRenewOutcome(ctx, claimCancel, renewOutcome{cur: cur, verdict: verdict}, unconfirmed)

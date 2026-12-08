@@ -79,14 +79,17 @@ func (l *Loop) runClaimsPool(ctx context.Context, set *inflight) error {
 		}
 		if !ok {
 			<-slots
-			// 轮询节拍：ctx 取消/执行失败立即醒来（不等满一个间隔）。
+			// 轮询节拍：ctx 取消/执行失败立即醒来（不等满一个间隔；显式 Stop timer 避免堆残留）。
+			timer := time.NewTimer(l.cfg.PollInterval)
 			select {
 			case <-ctx.Done():
+				timer.Stop()
 				return l.drainPool(&wg, errCh, firstErr)
 			case err := <-errCh:
+				timer.Stop()
 				stop(err)
 				return l.drainPool(&wg, errCh, firstErr)
-			case <-time.After(l.cfg.PollInterval):
+			case <-timer.C:
 			}
 			continue
 		}

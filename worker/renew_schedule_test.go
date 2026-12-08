@@ -30,7 +30,9 @@ func TestRenewCountersSeparateTimeout(t *testing.T) {
 	c := &claimed{id: "t1"}
 	after, retry := time.Second, time.Millisecond
 
-	v := c.renew(context.Background(), 5*time.Millisecond, func(ctx context.Context) (taskboard.Task, error) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	v := c.renew(context.Background(), now, 5*time.Millisecond, func(ctx context.Context) (taskboard.Task, error) {
 		<-ctx.Done()
 		return taskboard.Task{}, ctx.Err()
 	}, after, retry, 3)
@@ -41,7 +43,7 @@ func TestRenewCountersSeparateTimeout(t *testing.T) {
 		t.Fatalf("超时必须单独计数（timeouts=%d fails=%d）", c.renewTimeouts, c.renewFails)
 	}
 
-	v = c.renew(context.Background(), 0, func(context.Context) (taskboard.Task, error) {
+	v = c.renew(context.Background(), now, 0, func(context.Context) (taskboard.Task, error) {
 		return taskboard.Task{}, errors.New("存储抖动")
 	}, after, retry, 3)
 	if v != renewRetry {
@@ -51,7 +53,7 @@ func TestRenewCountersSeparateTimeout(t *testing.T) {
 		t.Fatalf("普通失败不得混入超时计数（timeouts=%d fails=%d）", c.renewTimeouts, c.renewFails)
 	}
 
-	if v = c.renew(context.Background(), 0, func(context.Context) (taskboard.Task, error) {
+	if v = c.renew(context.Background(), now, 0, func(context.Context) (taskboard.Task, error) {
 		return taskboard.Task{ID: "t1"}, nil
 	}, after, retry, 3); v != renewOK {
 		t.Fatalf("成功应 renewOK, got %v", v)
@@ -64,11 +66,11 @@ func TestRenewCountersSeparateTimeout(t *testing.T) {
 // TestInflightDueByNextRenew 调度按每条任务自己的 nextRenew，而非全量扫描。
 func TestInflightDueByNextRenew(t *testing.T) {
 	set := newInflight()
-	now := time.Now()
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	soon := &claimed{id: "soon"}
-	soon.scheduleRenew(50 * time.Millisecond)
+	soon.scheduleRenew(now.Add(50 * time.Millisecond))
 	later := &claimed{id: "later"}
-	later.scheduleRenew(time.Hour)
+	later.scheduleRenew(now.Add(time.Hour))
 	set.add(soon)
 	set.add(later)
 
@@ -197,7 +199,7 @@ func TestRenewTimeoutOnlyAffectsThatTask(t *testing.T) {
 	loop, err := NewLoop(board, reg, handler, Config{
 		Agent: "w-1", TTL: time.Minute, PollInterval: time.Millisecond,
 		HeartbeatInterval: 5 * time.Millisecond, Concurrency: 2,
-		RenewMargin: renewEveryTickMargin, RenewTimeout: 20 * time.Millisecond, RenewFailMax: 2,
+		RenewMargin: renewEveryTickMargin, RenewTimeout: 20 * time.Millisecond, RenewFailMax: 5,
 		OnLeaseLost: func(id taskboard.TaskID, _ LeaseLostCause) { lost <- id },
 	})
 	if err != nil {
@@ -209,6 +211,14 @@ func TestRenewTimeoutOnlyAffectsThatTask(t *testing.T) {
 	go func() { done <- loop.Run(ctx) }()
 
 	// t1 超时到阈值 ⇒ 只有 t1 被取消并留痕；t2 继续被成功续期。
+	//
+	// RenewFailMax 取 5（不是 2）是确定性构造（本仓纪律：并发用例不靠时序去撞）：
+	// unconfirmed 触发 claimCancel → 领取环收刀 → close(stopping) → 心跳退出。
+	// 若阈值取 2，心跳在第 2 拍（约 20ms）就退出，而 t2 的认领在 -race 高负载下
+	// 可能晚于第 1 拍的到期扫描——t2 只被续期 1 次，下面的 >=2 断言就变成撞
+	// 「认领 vs 扫描」的时序（race 门禁实测偶发红：t2 实得 1 次）。
+	// 取 5 ⇒ unconfirmed 前必然跑满 ≥4 拍（≥80ms），t2 的认领（Run 起始数 ms 内）
+	// 确定性落在观察窗内，断言不再依赖调度快慢。
 	select {
 	case id := <-lost:
 		if id != "t1" {

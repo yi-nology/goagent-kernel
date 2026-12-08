@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/oekit/pkg/stringx"
 )
 
 const (
@@ -384,11 +386,11 @@ func isWordRune(r rune) bool {
 	return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r)
 }
 
-// truncate 截断长文本（只用于展示）。
+// truncate 截断长文本（只用于展示；走 oekit/pkg/stringx.TruncRunes，未超宽零分配）。
 func truncate(s string, width int) string {
-	r := []rune(s)
-	if len(r) <= width {
-		return s
+	out, truncated := stringx.TruncRunes(s, width)
+	if !truncated {
+		return out
 	}
-	return string(r[:width]) + "…"
+	return out + "…"
 }

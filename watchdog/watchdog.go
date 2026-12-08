@@ -92,6 +92,15 @@ type Watcher struct {
 	turnOpen  map[string]turnBracket
 	turnTTL   time.Duration
 	sweepEach time.Duration
+	nowFn     func() time.Time
+}
+
+// now 取监视器当前时刻（唯一时钟源；未注入时回退 time.Now）。
+func (w *Watcher) now() time.Time {
+	if w != nil && w.nowFn != nil {
+		return w.nowFn()
+	}
+	return time.Now()
 }
 
 // New 构造（pub 必填；nil 时告警静默丢弃——不阻塞事件流）。
@@ -115,6 +124,7 @@ func NewWithConfig(pub Pub, cfg Config) *Watcher {
 		turnOpen:   turnOpen,
 		turnTTL:    ttl,
 		sweepEach:  every,
+		nowFn:      cfg.Now,
 	}
 }
 
@@ -173,11 +183,11 @@ func (w *Watcher) observeToolCall(ev eventbus.Event) {
 	prev, declared := table[callID]
 	if declared {
 		w.alert(ev, ReasonDuplicateCall, callID, toolOr(prev.tool, tool))
-		w.lastActive[ev.SessionID] = time.Now()
+		w.lastActive[ev.SessionID] = w.now()
 		return
 	}
 	table[callID] = pairState{tool: tool}
-	w.lastActive[ev.SessionID] = time.Now()
+	w.lastActive[ev.SessionID] = w.now()
 }
 
 // observeToolResult 用结果收口声明。
@@ -205,7 +215,7 @@ func (w *Watcher) observeToolResult(ev eventbus.Event) {
 	}
 	st.paired = true
 	table[callID] = st
-	w.lastActive[ev.SessionID] = time.Now()
+	w.lastActive[ev.SessionID] = w.now()
 }
 
 // flushSession 会话收口：仍未配对的声明落成 declared_not_executed，然后清表。
@@ -223,7 +233,7 @@ func (w *Watcher) flushSession(ev eventbus.Event) {
 //
 // 过期会话里仍未配对的声明在删除前告警——「静默丢失」和「确认泄漏」是两件事。
 func (w *Watcher) maybeSweep() {
-	now := time.Now()
+	now := w.now()
 	if now.Sub(w.lastSweep) < w.sweepEach {
 		return
 	}

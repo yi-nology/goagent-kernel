@@ -8,9 +8,10 @@
 // 能在 deadline 到点**之前**把宿主进程撑爆，而宿主里还跑着编排引擎、事件总线、
 // 别的环节。
 //
-// 本后端把执行搬出宿主进程：子进程里跑 goja，用**内核的地址空间上限**
-// （RLIMIT_AS）兑现内存上限。程序被内核杀掉时，父侧从管道 EOF 认出
-// 「执行域异常终止」——不是「程序返回空」。
+// 本后端把执行搬出宿主进程：子进程里跑 goja，在 Linux 下用**cgroup v2
+// memory.max** 兑现物理内存上限（RLIMIT_AS 限虚拟地址空间，会把 Go runtime
+// 一起掐死，已实测否掉；详见 memlimit_linux.go）。程序被内核杀掉时，父侧从
+// 管道 EOF 认出「执行域异常终止」——不是「程序返回空」。
 //
 // # 两条通道 × 四个单向管道
 //
@@ -36,8 +37,10 @@ package ptc
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/oagentkit/guardx/invoke"
@@ -259,9 +262,18 @@ func (p *SubprocessProvider) run(ctx context.Context, lim runLimits, maxMemory i
 	closeAll(pipes.startReadR, pipes.startWriteW, pipes.callReqW, pipes.callRespR)
 
 	// 调用通道：父侧应答子进程发来的工具调用（判定环 + 绑定执行都在这里）。
-	server := wire.NewServer(&pipeRW{r: pipes.callReqR, w: pipes.callRespW}, p.handler())
+	// 吃掉上游 guardx/wire v0.30.1 的三项安全红利：
+	//   - WithBudget（不变量 3 + guardx#185）：父侧权威记账 MaxCalls / MaxBytes（含错误体），
+	//     防止被篡改或异常子进程绕过子侧预算计数；
+	//   - WithMaxCallDeadline（#78）：父侧钳制单次工具调用的硬期限，与进程内 runCtx 同口径；
+	//   - pipeRW 实现 io.Closer：收尾调用 server.Close()（#80）主动关管道解除阻塞读。
+	callRW := &pipeRW{r: pipes.callReqR, w: pipes.callRespW}
+	server := wire.NewServer(callRW, p.handler(),
+		wire.WithBudget(wire.Budget{MaxCalls: lim.maxCalls, MaxBytes: lim.maxBytes}),
+		wire.WithMaxCallDeadline(lim.timeout),
+	)
 	serveDone := make(chan struct{})
-	// 走 async.GoSafe 而非裸 go func：本 goroutine 跑的是判定环与宿主绑定
+	// 走 async.GoSafeLabeled 而非裸 go func：本 goroutine 跑的是判定环与宿主绑定
 	// （宿主代码可能 panic），裸 goroutine 的 panic **无法被外层 recover 捕获**，
 	// 会直接杀掉整个宿主进程——那正是「兜住子进程、却让宿主陪葬」的形状。
 	async.GoSafeLabeled("ptc.subprocess.serve", func() {
@@ -270,7 +282,10 @@ func (p *SubprocessProvider) run(ctx context.Context, lim runLimits, maxMemory i
 	})
 
 	// 启动通道：父侧发 Start（写 pipes.startReadW）、等 Result（读 pipes.startWriteR）。
-	starter := wire.NewStarter(&pipeRW{r: pipes.startWriteR, w: pipes.startReadW})
+	// startRW 实现 io.Closer ⇒ wire.Starter（#79）在 ctx 超时/取消时主动关连接解除
+	// 阻塞读写并回收内部协程（零 goroutine 泄漏）。
+	startRW := &pipeRW{r: pipes.startWriteR, w: pipes.startReadW}
+	starter := wire.NewStarter(startRW)
 	start := wire.Start{
 		Program:  p.opts.Program,
 		Bindings: startBindings(p.opts.Bindings),
@@ -310,10 +325,13 @@ func (p *SubprocessProvider) run(ctx context.Context, lim runLimits, maxMemory i
 	// （取状态）分别验证，故用非阻塞探测。
 	waitErr := waitChildNonBlocking(pipes.child)
 
-	// 收刀（无论成功失败）并等调用通道的服务循环退出。
+	// 收刀（无论成功失败）、经 server.Close(ctx)（#80）停收并等调用通道退出，
+	// 再幂等关启动通道（避免孙进程占住 fd 导致 <-serveDone 挂死）。
 	_ = pipes.child.Process.Kill()
+	_ = server.Close(ctx)
 	<-serveDone
-	closeAll(pipes.startWriteR, pipes.startReadW, pipes.callReqR, pipes.callRespW)
+	_ = startRW.Close()
+	_ = callRW.Close()
 
 	// 回收 cgroup：子进程已退出，cgroup 空了才删得掉。
 	cg.release()
@@ -335,14 +353,32 @@ func (p *SubprocessProvider) run(ctx context.Context, lim runLimits, maxMemory i
 	return res, nil
 }
 
-// pipeRW 把两个方向的文件合成一个 io.ReadWriter。
+// pipeRW 把两条单向管道合成一个 io.ReadWriteCloser。
+//
+// 实现 io.Closer 是上游 guardx/wire（#79/#80）解除阻塞读写与零 goroutine
+// 泄漏收尾的前提：Starter.Start 超时/取消与 Server.Close 都会经它关闭底层管道；
+// sync.Once 保证并发/重复 Close 幂等且不报噪声错。
 type pipeRW struct {
-	r interface{ Read([]byte) (int, error) }
-	w interface{ Write([]byte) (int, error) }
+	r         io.Reader
+	w         io.Writer
+	closeOnce sync.Once
 }
 
 func (p *pipeRW) Read(b []byte) (int, error)  { return p.r.Read(b) }
 func (p *pipeRW) Write(b []byte) (int, error) { return p.w.Write(b) }
+
+// Close 幂等关闭读写两端（若底层实现 io.Closer）。
+func (p *pipeRW) Close() error {
+	p.closeOnce.Do(func() {
+		if c, ok := p.r.(io.Closer); ok {
+			_ = c.Close()
+		}
+		if c, ok := p.w.(io.Closer); ok {
+			_ = c.Close()
+		}
+	})
+	return nil
+}
 
 // closeAll 关掉一批文件（忽略错误——收尾路径上关不掉也不影响正确性）。
 func closeAll(files ...*os.File) {

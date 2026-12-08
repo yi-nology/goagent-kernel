@@ -9,79 +9,62 @@ import (
 	"github.com/oekit/pkg/errors"
 )
 
+// errStartTimeout 用于区分「墙钟预算到期（子进程未回结果）」与「外层 ctx 取消/自身超时」。
+var errStartTimeout = errors.New("ptc: subprocess start timeout")
+
 // startWithDeadline 在**有限期限**内等子进程的结果。
 //
-// # 为什么不能直接用 starter.Start(ctx, ...)
+// # 对齐上游 guardx/wire v0.30.1（#79/#102）
 //
-// 上游 `guardx/wire` 的 `Starter.Start(ctx, ...)` **收了 ctx 却从不用它**：
-// 内部是 `ReadFrame(r, &res)`——**无超时的阻塞读**。
+// 早期 guardx/wire 的 Starter.Start 忽略 ctx，本文件曾在外层套 goroutine +
+// context.Background() 兜底；如今上游已实现完整 ctx 取消与 io.Closer 关连接
+// 解阻塞（#79）：Start 收到带期限的 startCtx 后，一旦到期/取消会主动关闭
+// pipeRW，既即时解除阻塞中的 WriteFrame/ReadFrame、回收内部协程（零泄漏），
+// 又通过管道 EOF 通知子侧终止。
 //
-// 于是「子进程不回结果」这一档会**永久阻塞**，`ctx` 取消也不管用。
-// 那一档不是假想：宿主若忘了在 `main` 里调 `ptc.MaybeRunChild()`，
-// 子进程就会跑起**宿主的完整 main**——它不退出（正常启动服务）、
-// 也不回 Result 帧 ⇒ 父侧永久挂死。
-//
-// 症状是「执行卡住」，而真实原因（宿主少加了一行）**完全看不出来**。
-//
-// # 本包怎么兜
-//
-// 父侧**自己**给「等结果」加期限：取 `ctx` 的 deadline 与墙钟预算
-// `timeout` 中**较早**者。到期就放弃等待并报错。
-//
-// 期限到了之后还要处理**子进程仍活着**的情形（它没回结果也没退出）：
-// 调用方负责收刀（见 subprocess.go 的收尾段）——
-// 放着不管的话，子进程会继续跑，占着内存与 CPU。
-//
-// # 期限取「较早者」的理由
-//
-//   - `ctx` 的 deadline：调用方的期限是**硬约束**（它可能已超时了）；
-//   - 墙钟预算 `timeout`：子进程自己也用它管自己的执行时长，
-//     父侧等它不该比这更久——否则子进程已经放弃了、父侧还在等。
-//
-// 取较早者 ⇒ 两条期限都 respected，且**永远有一个有限的期限**
-// （`timeout` 缺省为 `DefaultTimeout`，不会是无限）。
+// 本函数在此之上保留三条编排层语义：
+//  1. 永远施加有限的墙钟预算（timeout <= 0 时兜底 DefaultTimeout），并与调用方
+//     ctx 的 deadline / cancel 自然取较早者；
+//  2. 借助 context.WithTimeoutCause 精确区分「子进程未回结果（墙钟超时，直指
+//     宿主是否忘了调 ptc.MaybeRunChild）」与「调用方主动取消/外层先到期」；
+//  3. 经 async.RunSafeCtxRet 隔离潜在 panic，立即返回 *async.PanicError，
+//     不让异常被吞或错报为超时。
 func startWithDeadline(ctx context.Context, starter *wire.Starter, start wire.Start, timeout time.Duration) (wire.Result, error) {
+	return startWithDeadlineFn(ctx, func(runCtx context.Context) (wire.Result, error) {
+		return starter.Start(runCtx, start)
+	}, timeout)
+}
+
+func startWithDeadlineFn(ctx context.Context, call func(context.Context) (wire.Result, error), timeout time.Duration) (wire.Result, error) {
 	limit := timeout
-	if dl, ok := ctx.Deadline(); ok {
-		if limit <= 0 || time.Until(dl) < limit {
-			limit = time.Until(dl)
-		}
-	}
 	if limit <= 0 {
-		// 没有期限就等于回到上游的挂死形态——不接。
+		// 没有期限就等于放任子进程无限挂起——不接。
 		limit = DefaultTimeout
 	}
 
-	// 先看 ctx 是不是已经取消了（不该再等）。
+	// 先看 ctx 是不是已经取消了（不该再进入写帧/等结果）。
 	if err := ctx.Err(); err != nil {
 		return wire.Result{}, errors.Wrap(err, "等子进程结果前调用方已取消")
 	}
 
-	type outcome struct {
-		res wire.Result
-		err error
+	// WithTimeoutCause 让「本层墙钟到期（errStartTimeout）」与「外层 ctx 取消/自身先到期」
+	// 通过 context.Cause(startCtx) 精确可辨；外层 ctx 的取消/更早期限仍优先触发。
+	startCtx, cancel := context.WithTimeoutCause(ctx, limit, errStartTimeout)
+	defer cancel()
+
+	res, err := async.RunSafeCtxRet(startCtx, call)
+	if err == nil {
+		return res, nil
 	}
-	ch := make(chan outcome, 1)
-	// 走 async.GoSafe 而非裸 go func：本仓的门禁禁止生产代码里的裸 goroutine
-	// （panic 无法被外层 recover 捕获，会直接杀掉宿主进程）。
-	async.GoSafeLabeled("ptc.subprocess.start", func() {
-		// 用 context.Background()：**不能**把 ctx 传下去——
-		// 上游忽略 ctx，但若将来上游改成尊重 ctx，
-		// 这里传 ctx 会让「期限到了」与「ctx 取消」两种放弃原因糊在一起，
-		// 诊断信息变差。故这里用独立的 ctx，由本包自己管期限。
-		r, err := starter.Start(context.Background(), start)
-		ch <- outcome{res: r, err: err}
-	})
-
-	timer := time.NewTimer(limit)
-	defer timer.Stop()
-
-	select {
-	case o := <-ch:
-		return o.res, o.err
-	case <-timer.C:
+	var pe *async.PanicError
+	if errors.As(err, &pe) {
+		return wire.Result{}, err
+	}
+	if errors.Is(context.Cause(startCtx), errStartTimeout) {
 		return wire.Result{}, errors.New("wire: 等子进程结果超时——子进程未回报结果且未结束（宿主是否忘了在 main 里调 ptc.MaybeRunChild()？）")
-	case <-ctx.Done():
-		return wire.Result{}, errors.Wrap(ctx.Err(), "等子进程结果时调用方取消")
 	}
+	if cerr := ctx.Err(); cerr != nil {
+		return wire.Result{}, errors.Wrap(cerr, "等子进程结果时调用方取消")
+	}
+	return wire.Result{}, err
 }

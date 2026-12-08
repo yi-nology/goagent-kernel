@@ -236,6 +236,7 @@
 | `errDeadline`（包内，经 `Result` 分类暴露） | 程序执行超过墙钟预算 | 放弃本轮程序执行，走逐轮 ReAct 兜底；对已发生的绑定调用按幂等键对账 |
 | `errBudgetCall`（包内，同上） | 绑定调用数超预算 | 同 `errDeadline` |
 | `errBudgetByte`（包内，同上） | 绑定输出字节超预算 | 同 `errDeadline`（并缩小采集口径） |
+| `errStartTimeout`（包内，经 `context.Cause(startCtx)` 判定） | 子进程启动通道的墙钟预算到期（`startWithDeadline` 借上游 `wire` #79 ctx 取消的外层归因锚） | `context.Cause` 命中即按「子进程未回结果」处置（检查宿主是否忘了调 `ptc.MaybeRunChild()`）；与调用方 `ctx.Err()`（取消/外层超时）分流，不得合并重试 |
 | `ErrInvalidSignature` | 绑定调用形态串非法（装配期缺陷，非程序问题） | 修声明：修正装配期签名 |
 | `ErrMemoryLimitUnsupported` | 本环境无法施加内存上限 | 换执行环境或去掉该要求；**与执行域异常终止是两类失败**，不得合并处置 |
 

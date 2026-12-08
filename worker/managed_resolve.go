@@ -16,6 +16,10 @@ import (
 	"github.com/yi-nology/goagent-kernel/taskboard"
 )
 
+// Resolve 对账裁决「结果未知」的副作用 Key（转发 Runner.Reconcile）。
+//
+// 它不碰任务板：裁决的对象是**副作用的事实**（到底做没做），不是任务归属。
+// 裁决为已生效后，下一次 Execute 拿到 OutcomeReplayed，跳过执行直接收口。
 func (e *ManagedExecutor) Resolve(ctx context.Context, act sideeffect.Action, res sideeffect.Resolution) (sideeffect.Outcome, sideeffect.Result, error) {
 	if e == nil || e.effects == nil {
 		return sideeffect.OutcomeContended, sideeffect.Result{}, errors.Wrap(ErrInvalidConfig, "worker: 受管执行器未装配")

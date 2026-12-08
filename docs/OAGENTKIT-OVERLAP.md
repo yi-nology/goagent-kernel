@@ -30,7 +30,7 @@
 | `runtime/hotplug` | — | `Plugboard`/`Holder[T]`——**可能解开 SPLIT_PLAN §一.4 的 `filterDisabled` 卡点**（该方法当初卡在宿主 `Plug.Enabled` 上）。 |
 | `runtime/hookx` | — | 带超时的 Hook Runner。 |
 | `runtime/pacer` · `progress` | — | 本仓 `delta` / `eventbus` 的底层原语（已在用）。 |
-| `runtime/procx` | — | 进程执行 + 退出码捕获。宿主工具执行面的通用件。 |
+| `runtime/procx` | — | 进程执行 + 退出码捕获。宿主工具执行面的通用件。**2026-12-09 起本仓已迁出**：`ptc` 的子进程最小环境白名单直连单源 `oekit/pkg/procx.ChildEnv`（`runtime/procx` 是待删兼容壳，其 `compatAgentEnvKeys` 会多透传 CLAUDE_CONFIG_DIR/OPENCODE_CONFIG 等 agent 登录配置目录键——不可信 JS 沙箱不应继承）；仓内仅 `delta`（`pacer`）仍依赖 `oagentkit/runtime` |
 
 ### 一条命名冲突（已处置）
 
@@ -119,8 +119,8 @@ RECORD 375 条 0 条含 test）。版本差为补丁级，以下均为**行为**
 |---|---|---|---|
 | `dispatch`（现役） | 本仓 | — | **#169/#174 新立机制包**（改派三档分类 + failover 环骨架）；原 `dispatch/guard.go` 门面已于 v0.35.0 随垫片清仓删除，宿主直连上游 `oagentkit/agent/dispatch` |
 | `policy` / `reminder` / `toolfail` / `sandbox`（旧门面） | **已整包删除** | `oagentkit/toolgate/policy` · `guardx/injectband` · `guardx/toolfail` · `guardx/sandbox` | v0.35.0（5245300）仓级垫片清仓整包删除，消费方直连上游；policy `facades: []` 置空、规则保留休眠（见 #602） |
-| `delta` | 上游基础机制 | `oagentkit/runtime/pacer` | 本仓在其上叠编排层（(kind,iteration) 键控 + 收口扫序） |
-| `eventbus` | 上游基础机制 | `oagentkit/runtime/progress` | 本仓在其上叠事件面 |
+| `delta` | 上游基础机制 | `oagentkit/runtime/pacer` | 本仓在其上叠编排层（(kind,iteration) 键控 + 收口扫序）——**现为本仓对 `oagentkit/runtime` 的唯一依赖边** |
+| `eventbus` | 上游基础机制 | ~~`oagentkit/runtime/progress`~~（已不再 import，2026-12-09 清理失效授权） | 本仓在其上叠事件面；现行依赖面是 `oekit/pkg`（errors/subhub）+ `oekit/logx` + `oekit/concurrency/async` |
 | `pii` | **已上移上游** | `oekit/pkg/pii`（v0.66.0） | 个人信息**价值面**脱敏；上游 `guardx/logredact` 是**凭据**脱敏（互补）。**互补不等于不用**：`ptc` 的子进程 stderr 已在落进 `ExecutionAborted.Stderr` 前过 `logredact`（凭据形态打码），而 `pii` 管手机号/身份证（个人信息，无键名可依）——两者判的不是同一件事 |
 | `cmdpolicy` | **已上移上游** | `oagentkit/tools/cmdpolicy`（v0.73.0） | 前缀规则 + 三态裁决 + 规则自带样例（判据面归本仓）；**分词面归上游**（`shellx.Split` / `shellx.QuoteArgv`，2026-11-11 收编）；**事实面归上游**（`bashguard` 真 AST 的全调用集/全重定向集/动态词，同日收编——前缀判据的多段/命令替换/写重定向三类绕过由此闭合，本仓不手写 shell 解析器。bashguard 的只读/不可逆风险分级不用：那是另一套语义） |
 | `netguard` | **已上移上游** | `oagentkit/guardx/netguard`（v0.73.0） | 解析层 + 名字层 + 拨号层闭窗是真差异化（`guardx/egress` **不解析 DNS**，IP 策略单源它） |

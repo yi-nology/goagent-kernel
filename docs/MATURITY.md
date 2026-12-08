@@ -111,12 +111,13 @@ updated: 2026-12-06
 **反例锚点**（不算调用顺序依赖）：`taskboard/boardtest` / `sidetest` / `invocation/invocationtest`
 是宿主要接的契约套件——套件被固定顺序调用恰恰是它的工作方式。
 
-**教学面欠账（2026-12-06 归零）**：`steer` / `cost` / `handoff` / `eval` /
-`reconcile` / `finalize` / `metrics` 七包已于 issue #549 补清；本轮补齐
-HOST-SURFACE §二地面真相节另记的六包（`backend` / `controlplane` / `invocation` /
-`tenant` / `worker` / `coord`，USAGE §3.26–§3.31）与本表点名的 `deadline`
-（USAGE §3.32）。按现登记口径（README/USAGE 代码块的 kernel import 去重），
-goagent-runtime 真用的 15 个 kernel import 在 USAGE 全部有接入节 / import——
+**教学面欠账（2026-12-08 归零）**：`steer` / `cost` / `handoff` / `eval` /
+`reconcile` / `finalize` / `metrics` 七包已于 issue #549 补清；`backend` /
+`controlplane` / `invocation` / `tenant` / `worker` / `coord` / `deadline`
+七包于 2026-12-06 补齐（USAGE §3.26–§3.32）；2026-12-08 复勘新检出的 `sop` /
+`worktree` 两包亦已补齐（USAGE §3.36–§3.37）。按现登记口径（README/USAGE
+代码块的 kernel import 去重，45 条），goagent-runtime 真用的 19 个 kernel import
+在 USAGE 全部有接入节 / import（19/19，与 `docs/HOST-SURFACE.md` 口径对齐）——
 **教学面欠账清单归零**；新包新增宿主面时按同一条纪律随包补节。
 
 **待合并观察（不转分类）**：internal/* 五件结构同构（登记面解析 + 纯判据 + cmd），

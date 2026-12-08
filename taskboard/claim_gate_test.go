@@ -183,29 +183,41 @@ func bodyCallsClaimable(body *ast.BlockStmt) bool {
 // TestBoardClaimContractListsErrUnknownState 契约文本必须把 ErrUnknownState
 // 列为 Claim 的必报错（issue #360：哨兵有、契约没写 = 照抄契约的实现不写闸）。
 func TestBoardClaimContractListsErrUnknownState(t *testing.T) {
-	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, "taskboard.go", nil, parser.ParseComments)
+	files, err := filepath.Glob("*.go")
 	if err != nil {
-		t.Fatalf("解析 taskboard.go 失败: %v", err)
+		t.Fatalf("列举包内 Go 文件失败: %v", err)
 	}
+	fset := token.NewFileSet()
 	var doc string
-	ast.Inspect(f, func(n ast.Node) bool {
-		ts, ok := n.(*ast.TypeSpec)
-		if !ok || ts.Name.Name != "Board" {
-			return true
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
 		}
-		it, ok := ts.Type.(*ast.InterfaceType)
-		if !ok {
-			return true
+		f, err := parser.ParseFile(fset, name, nil, parser.ParseComments)
+		if err != nil {
+			t.Fatalf("解析 %s 失败: %v", name, err)
 		}
-		for _, m := range it.Methods.List {
-			if len(m.Names) == 1 && m.Names[0].Name == "Claim" && m.Doc != nil {
-				doc = m.Doc.Text()
-				return false
+		ast.Inspect(f, func(n ast.Node) bool {
+			ts, ok := n.(*ast.TypeSpec)
+			if !ok || ts.Name.Name != "Board" {
+				return true
 			}
+			it, ok := ts.Type.(*ast.InterfaceType)
+			if !ok {
+				return true
+			}
+			for _, m := range it.Methods.List {
+				if len(m.Names) == 1 && m.Names[0].Name == "Claim" && m.Doc != nil {
+					doc = m.Doc.Text()
+					return false
+				}
+			}
+			return true
+		})
+		if doc != "" {
+			break
 		}
-		return true
-	})
+	}
 	if doc == "" {
 		t.Fatal("未找到 Board.Claim 的契约注释（判据已失效）")
 	}

@@ -73,6 +73,7 @@ import (
 	"context"
 	"slices"
 
+	"github.com/oekit/pkg/ctxscope"
 	"github.com/oekit/pkg/errors"
 )
 
@@ -121,8 +122,9 @@ var (
 	ErrUnauthorized = errors.New("tenant: 授权不足")
 )
 
-// ctxKey 上下文键（未导出：包外造不出第二把钥匙，注入必须走 WithContext）。
-type ctxKey struct{}
+// tenantScopeKey 租户作用域键（经 oekit/pkg/ctxscope 命名空间 + 类型双隔离，
+// 消除私有空 struct key 跨包碰撞风险；未导出，注入必须走 WithContext）。
+var tenantScopeKey = ctxscope.NewKey[Context]("goagent-kernel/tenant.Context")
 
 // WithContext 把租户上下文注入 request context（机制间传递的唯一通道）。
 //
@@ -130,7 +132,7 @@ type ctxKey struct{}
 // 已注入的授权面（「授权面在注入时定死」是 fail-closed 的前提）。
 func WithContext(ctx context.Context, c Context) context.Context {
 	c.Scopes = slices.Clone(c.Scopes)
-	return context.WithValue(ctx, ctxKey{}, c)
+	return ctxscope.With(ctx, tenantScopeKey, c)
 }
 
 // From 提取租户上下文。未注入返回零值（读路径宽容，不报错——
@@ -141,7 +143,7 @@ func From(ctx context.Context) Context {
 	if ctx == nil {
 		return Context{}
 	}
-	c, _ := ctx.Value(ctxKey{}).(Context)
+	c, _ := ctxscope.From(ctx, tenantScopeKey)
 	// 交出克隆：按值提取只复制切片头，调用方改写副本元素会改穿 ctx 里那份
 	// 授权面（issue #376 —— 越权放行的根因）。
 	c.Scopes = slices.Clone(c.Scopes)

@@ -5,8 +5,8 @@ import (
 	"os"
 	"os/exec"
 
-	"github.com/oagentkit/runtime/procx"
 	"github.com/oekit/pkg/errors"
+	"github.com/oekit/pkg/procx"
 
 	"github.com/yi-nology/goagent-kernel/egress"
 )
@@ -131,8 +131,10 @@ func newChildPipes(exe string, spec egress.Spec, backend egress.Enforcer) (*chil
 //
 // 「子进程该看见什么」是跨宿主必须一致的判定，不是本仓的编排语义：各写一份
 // 白名单，一个宿主放了云厂商密钥、另一个没放，同一个后端在不同宿主下的实际
-// 强度就不同，而报告里两处都显示「已隔离」。故判据单源
-// oagentkit/runtime/procx.ChildEnv：
+// 强度就不同，而报告里两处都显示「已隔离」。故判据直连单源
+// oekit/pkg/procx.ChildEnv（oagentkit/runtime/procx 已降格为待删兼容壳，
+// 且其 compatAgentEnvKeys 会多透传 CLAUDE_CONFIG_DIR/OPENCODE_CONFIG 等
+// agent 登录配置目录键——不可信 JS 沙箱子进程不应继承它们）：
 //
 //   - 基础集（PATH/HOME/TMPDIR/USER/SHELL/LANG/TERM + 代理变量与 CA 目录）照传；
 //   - 形如 KEY=VALUE 的入参**字面注入**且优先于父进程同名值；

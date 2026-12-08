@@ -29,10 +29,12 @@ func waitChildNonBlocking(child *exec.Cmd) error {
 	async.GoSafeLabeled("ptc.subprocess.wait", func() {
 		ch <- res{err: child.Wait()}
 	})
+	timer := time.NewTimer(childWaitProbe)
+	defer timer.Stop()
 	select {
 	case r := <-ch:
 		return r.err
-	case <-time.After(childWaitProbe):
+	case <-timer.C:
 		// 子进程还活着：收刀，让那个 goroutine 的 Wait 尽快返回。
 		_ = child.Process.Kill()
 		r := <-ch
