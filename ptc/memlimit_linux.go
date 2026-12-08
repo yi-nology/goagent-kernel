@@ -81,7 +81,7 @@ func newMemCgroup(maxMemory int64) (memCgroup, error) {
 		}
 		return &linuxMemCgroup{dir: dir}, nil
 	}
-	return nil, fmt.Errorf("ptc: 建不出带内存上限的 cgroup（试过：%s）", strings.Join(tried, "、"))
+	return nil, fmt.Errorf("%w：建不出带内存上限的 cgroup（试过：%s）", ErrMemoryLimitUnsupported, strings.Join(tried, "、"))
 }
 
 // cgroupCandidates 候选 cgroup 父目录：先进程自己的，再统一层级根。
