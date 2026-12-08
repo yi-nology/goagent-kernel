@@ -2,6 +2,62 @@
 
 > 本文件由 `matrix-tools/scripts/gen_changelogs.py` 从 git 历史生成，按 tag 切段、取每段内的 conventional commit 渲染。
 
+## [v0.91.0] — 2026-12-09
+
+### 验收(所有权)：跨执行模型的所有权与并发一致性组合验收矩阵（#631）
+
+- **`ownership/ownershiptest` 共享契约套件**：把「执行资格与提交权」的四套机制（进程内租约 / 跨进程交接 / 跨区域权威 / 远程执行体转移）各自零散的单点判据，收成**下游可接的共享契约套件**——宿主接上套件即获得「换代必 fence、旧代提交必拒」的验收面；
+- **执行模型 × 所有权语义矩阵**：`worker/faultmatrix` 增「所有权」矩阵（形态复用既有 `deploymentMatrix` + `requiredMatrixCells` 机判骨架），行=执行模型组合，列=所有权语义（唯一权威 / 换代 fencing / 迟到提交拒绝 / 交接原子性 / 回执送达），每格登记测试指针或书面豁免，**漏格即红**；
+- **ownership / handoff 注入形态**：两包各补 `TestFault*`（旧区域确认前抢提交撞 `ErrEpochUnconfirmed`、交接单 TTL 过期后迟到回执拒收等）⇒ 此前 `ownership` / `handoff` 在 11 个 `TestFault*` 文件里零命中的登记缺口清偿；
+- **INVARIANTS.md** 的「ownership 侧无共享契约套件」缺口更新为已清偿 + 指针。
+
+### 验收(故障注入)：faultmatrix 机制交叉矩阵——四组多机制并发故障格全登记且机判（#632）
+
+- 补齐此前零覆盖的**多机制同时故障**组合：接管 × 副作用提交 / 接管 × 审批介入 / 接管 × SOP 局部重跑失效 / 终态提交 × 事件发布 × checkpoint 四组；
+- 每组至少一条 `TestFault*` 进 `make fault-injection`（控制面介入 vs 续期变体、双介入唯一胜者、接管与旧代副作用 commit 并发、接管与 SOP invalidate 并发）；
+- `faultmatrix` 增「机制交叉」登记段（复用 `requiredMatrixCells` 机判骨架）⇒ **缺格红、删用例红、未登记的交叉类出现即红**；
+- INVARIANTS.md 两处缺口登记更新为「已清偿 + 指针」。
+
+### 验收(观测)：runner 观测生产判据面单源化——探测/簿记/对账三个纯函数判定（#633）
+
+- `runner/observe.go` 落地**观测生产判据面**（心跳探测 / 租约簿记 / 副作用对账三个纯函数判定）：`PlanTransfer` 此前消费的是「声明的观测」，宿主若把 `Heartbeat` 恒填 `alive`、`Effects` 恒填 `none`，六步判据全程绿灯直达 direct 转移——现有测试无法发现这种**观测造假**的坏宿主；
+- `runnertest` 增观测造假变异（心跳恒 alive / 副作用恒 none / 分区下误报 expired 三类）⇒ 套件牙齿对齐既有六变异形态；
+- `faultmatrix` 增 runner 转移行（进程内模拟分区注入：心跳探测超时落 unknown ⇒ `reconcile_first`）+ `requiresEnv` 真分区格（配 localFact，对齐「不许静默跳过」纪律）；
+- MATURITY runner 行的「对账链未落地」更新为对账判据面指针。
+
+### 验收(调度)：scheduling 基准两组 + 公平偏差上界性质机判 + QuotaStore 负对照（#634）
+
+- `scheduling` 补两组基准（QuotaStore 与 FairPicker 的规模/偏差曲线）；
+- **公平偏差上界**写成性质机判（确定性序列断言，不靠人工挑场景）；
+- QuotaStore 补负对照用例（负配额上限不得凭空造出余量）。
+
+### 验收(状态迁移)：状态迁移全表机判 + 跨机制链状态模型 + 所有权协议交错穷举（#636）
+
+- `statemachine` 迁移表**全表机判**：从迁移表数据结构派生「全部合法边必须有正用例、全部非法边抽样有负用例」（此前手写 10 条，漏了 `running→interrupted` 与 `waiting_approval→cancelled` 两条合法边）；
+- 跨机制链（租约→接管→审批→副作用提交）建显式状态模型，测试由模型生成迁移序列并**报告迁移覆盖率**，未探迁移显式豁免或补场景；
+- 所有权协议（两阶段转移 + fence）的交错**不变量穷举验证**：任一时刻至多一代权威、旧代提交必拒；
+- INVARIANTS.md 状态迁移缺口更新为已清偿。
+
+### 套件(契约)：契约套件接入判据单面化——接入契约段 + CONTRACT-ADOPTION 文档 + 接入指针机判（#635）
+
+- **每套件包注释新增「接入契约」段**：入口函数清单（**必须全接才算接入**，没有可选子集）+ 硬失败不跳过口径 + 10 行内适配样板 ⇒ 「接哪个 Run 入口算数」从此在套件门口可查；
+- **新增 `docs/CONTRACT-ADOPTION.md`**：七套件一页总表（入口 / 场景数 / 变异面 / 硬失败口径）+ **与 make 无关的纯 `go test` 接法**（宿主 CI 只需一个 `Test*Contract` 接一个入口）；HOST-SURFACE 套件行改链到此；
+- **接入登记机判化**：`docs/contract-adoption.yaml` + `internal/hostsurface.JudgeAdoption`（接进 `make hostsurfacecheck`）——本仓指针存在性直判（`pkg/Test` 在仓内测试索引找不到即红，对齐 invariantcheck「指针必须真实存在」）、跨仓指针不硬判存在性（`evidence` + `as-of` 必填缺失即红）、suites 须在 api-lifecycle 清单内 / 入口清单非空 / 指针引用套件须先登记；
+- **delegatetest / artifacttest 零宿主指针如实留白**——这正是 issue 登记的缺口本身，MATURITY 相关行不得先于指针记「有宿主」（登记面先行，不阻塞于下游进度）。
+
+### 门禁(1.0)：v1.0 收口台账 + 兼容承诺预写 + 冻结入口门禁（#630）
+
+- **`docs/MATURITY.md` §六「1.0 收口台账」**：39 个 Experimental 包逐包六列收口（pkg / 1.0 处置 / 三维证据或理由 / 目标版本 / 负责判据 / 状态）⇒ 「1.0 冻结集台账」从无到有；
+- 判据体 `checkFreezeLedger` 接进 `make apilifecheck`（⇒ `make unit` / `check` / CI unit job 恒跑）：漏行红、值域外红（四值封闭）、晋级缺证据红、**台账 ↔ 盘点表打架红**；
+- **首录收口结论如实**：今天没有一包够格晋级（worker/controlplane 卡在接口定型）——不伪造晋级行；
+- **`docs/api-compat.md` 预写 1.0 承诺段**（「到时候按宿主面实际再定，这里不预先承诺」一句废止）：Stable 18 包 SemVer full promise；Deprecated 过渡窗口下限至少一个 minor；Experimental 1.0 后仍不承诺但**收口决定必须台账可见、包注释标记必须可见**；
+- 验收判据的「门禁红并点名包名」由四条反向验证用例钉住（`TestCheckFreezeLedgerMissingRow` 点名 internal/deep / `PromoteWithoutEvidence` / `BadDisposition` / `LedgerInventoryClash`）。
+
+### 杂务(门禁)：v0.90.0 段后的门禁修复
+
+- 套件接入契约段的文档注释按 gofmt（Go 1.19+ 文档注释重排）规范化 ⇒ README 工程底座行数随生产代码行数 +4 同步（docsync 的「工程底座」三项按确定性量判相等）；
+- `ownershiptest` 接缝入 cover-gate 基线（Factory 与六套件同族）+ 套件自测层（参考实现过全场景 + AST 数场景注册点对账包注释 11 场景）；
+- 删除 `adopt_test` 里从未被调用的 `hasPrefixAny`（unused 红）。
 ## [v0.90.0] — 2026-12-09
 
 ### 重构(kernel)：深度吸收 oekit / oagentkit 能力红利、清零时钟接缝欠账并拆分 6 大核心文件（#627）
