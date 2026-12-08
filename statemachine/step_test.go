@@ -8,45 +8,110 @@ import (
 )
 
 // 全转移表覆盖（DONE_CHECKLIST 2.6：合法转移每条 ≥1 正用例、非法转移 ≥1 负用例）。
+//
+// issue #636 把两条用例从**手写清单**升级为**表派生**：旧版 TestLegalTransitions
+// 手写 10 条，漏掉 transitions 里真实存在的 running→interrupted 与
+// waiting_approval→cancelled 两条合法边（INVARIANTS.md state-transition 行
+// 登记的缺口）；负用例也是手写补集，表加一条边它不会跟着变。
+// 现在正用例逐条遍历两张表（transitions + compensations），负用例取
+// 「词表全积 − 表边」的派生补集——表怎么变，用例就怎么变，不再有手写副本。
 func TestLegalTransitions(t *testing.T) {
-	legal := [][2]StepStatus{
-		{StatusCreated, StatusRunning},
-		{StatusCreated, StatusSkipped},
-		{StatusRunning, StatusSucceeded},
-		{StatusRunning, StatusFailed},
-		{StatusRunning, StatusWaitingApproval},
-		{StatusWaitingApproval, StatusApproved},
-		{StatusWaitingApproval, StatusRejected},
-		{StatusWaitingApproval, StatusExpired},
-		{StatusApproved, StatusRunning},
-		{StatusFailed, StatusRolledBack},
+	edges := declaredEdges()
+	if len(edges) == 0 {
+		t.Fatal("转移表为空——表派生判据失去前提")
 	}
-	for _, pair := range legal {
-		if !CanTransition(pair[0], pair[1]) {
-			t.Errorf("期望合法: %s → %s", pair[0], pair[1])
+	positive := 0
+	for from, tos := range edges {
+		if !from.Valid() {
+			t.Errorf("转移表的出边起点 %q 不在词表内——表与词表脱钩", from)
 		}
+		for _, to := range tos {
+			if !to.Valid() {
+				t.Errorf("转移表 %s 的出边终点 %q 不在词表内——表与词表脱钩", from, to)
+			}
+			if !CanTransition(from, to) {
+				t.Errorf("期望合法: %s → %s", from, to)
+			}
+			if err := MustTransition(from, to); err != nil {
+				t.Errorf("MustTransition(%s, %s) 应为 nil，实得 %v", from, to, err)
+			}
+			positive++
+		}
+	}
+	if positive < 2 {
+		t.Fatalf("表派生正用例数 %d 异常——两张表的派生出了问题", positive)
 	}
 }
 
 func TestIllegalTransitions(t *testing.T) {
-	illegal := [][2]StepStatus{
-		{StatusCreated, StatusSucceeded},         // 跳过运行
-		{StatusCreated, StatusApproved},          // 跳过审批
-		{StatusSucceeded, StatusRunning},         // 终态复活
-		{StatusRejected, StatusRunning},          // 驳回后直接运行（必须走修订重提）
-		{StatusExpired, StatusApproved},          // 超时后批准
-		{StatusRunning, StatusApproved},          // 运行态直接批
-		{StatusApproved, StatusSucceeded},        // 批准未执行即成功
-		{StatusRolledBack, StatusRunning},        // 回退后复活
-		{StatusWaitingApproval, StatusSucceeded}, // 待批直接成功
+	edges := declaredEdges()
+	negative := 0
+	for _, from := range allStepStatuses() {
+		for _, to := range allStepStatuses() {
+			if hasEdge(edges, from, to) {
+				continue
+			}
+			if CanTransition(from, to) {
+				t.Errorf("期望非法（不在转移表）: %s → %s", from, to)
+			}
+			err := MustTransition(from, to)
+			if !errors.Is(err, ErrIllegalTransition) {
+				t.Errorf("词表内非法转移应报 ErrIllegalTransition: %s → %s，实得 %v", from, to, err)
+			}
+			negative++
+		}
 	}
-	for _, pair := range illegal {
-		if CanTransition(pair[0], pair[1]) {
-			t.Errorf("期望非法: %s → %s", pair[0], pair[1])
+	if negative == 0 {
+		t.Fatal("派生负用例数为 0——转移表把词表全积吃满了，这不可能")
+	}
+}
+
+// declaredEdges 两张表（自行推进 + 补偿）合并出的「全部已声明合法边」。
+// 唯一的边清单来源就是这两张表；任何用例都不得再抄一份。
+func declaredEdges() map[StepStatus][]StepStatus {
+	edges := make(map[StepStatus][]StepStatus, len(transitions)+len(compensations))
+	for from, tos := range transitions {
+		edges[from] = append(edges[from], tos...)
+	}
+	for from, tos := range compensations {
+		edges[from] = append(edges[from], tos...)
+	}
+	return edges
+}
+
+func hasEdge(edges map[StepStatus][]StepStatus, from, to StepStatus) bool {
+	for _, next := range edges[from] {
+		if next == to {
+			return true
 		}
-		if err := MustTransition(pair[0], pair[1]); err == nil {
-			t.Errorf("MustTransition 应报错: %s → %s", pair[0], pair[1])
-		}
+	}
+	return false
+}
+
+// TestCanTransitionFollowsTransitionTables 反向验证的常驻形式（与
+// TestTerminalFollowsTransitionTable 同形，issue #636）：临时删一条
+// transitions 出边、临时删一条 compensations 出边，CanTransition 必须立即
+// 跟随——判定面读的是表，不是任何手抄清单。硬编码清单在表变化后仍说旧答案，
+// 正是手写用例时代的失效场景。
+func TestCanTransitionFollowsTransitionTables(t *testing.T) {
+	if !CanTransition(StatusRunning, StatusInterrupted) {
+		t.Fatal("前置不成立：running → interrupted 当前应合法")
+	}
+	saved := transitions[StatusRunning]
+	transitions[StatusRunning] = []StepStatus{StatusSucceeded, StatusFailed, StatusWaitingApproval}
+	defer func() { transitions[StatusRunning] = saved }()
+	if CanTransition(StatusRunning, StatusInterrupted) {
+		t.Fatal("删掉 running → interrupted 出边后 CanTransition 仍放行——判定面没有读转移表")
+	}
+
+	if !CanTransition(StatusFailed, StatusRolledBack) {
+		t.Fatal("前置不成立：failed → rolled_back 当前应合法（补偿迁移）")
+	}
+	savedComp := compensations[StatusFailed]
+	delete(compensations, StatusFailed)
+	defer func() { compensations[StatusFailed] = savedComp }()
+	if CanTransition(StatusFailed, StatusRolledBack) {
+		t.Fatal("删掉补偿边后 CanTransition 仍放行——判定面没有读补偿表")
 	}
 }
 
