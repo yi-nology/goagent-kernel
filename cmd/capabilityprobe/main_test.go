@@ -316,3 +316,65 @@ func TestMakeSubCgroupReal(t *testing.T) {
 	}
 	_ = os.RemoveAll(dir)
 }
+
+// TestOwnCgroupDir 统一层级行的解析必须**逐行**找「0::」前缀——
+// /proc/self/cgroup 可能有多行（v1 与 v2 混用），只有「0::」那行是 cgroup v2 的。
+//
+// 第一版探针用「第一个冒号后的段」解析 ⇒ 在多行文件上会取错行 ⇒ 建子组
+// 找错父目录 ⇒ 假红（2026-12-08 CI 实测形态）。
+func TestOwnCgroupDir(t *testing.T) {
+	cases := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{
+			name: "统一层级行",
+			in:   "0::/user.slice/user-0.slice\n",
+			want: "/sys/fs/cgroup/user.slice/user-0.slice",
+		},
+		{
+			name: "多行时取 0:: 那行",
+			in:   "3:cpu:/some/v1/path\n0::/user.slice/session-1.scope\n",
+			want: "/sys/fs/cgroup/user.slice/session-1.scope",
+		},
+		{
+			name: "根层级不产出目录",
+			in:   "0::/\n",
+			want: "",
+		},
+		{
+			name: "无统一层级行",
+			in:   "3:cpu:/only/v1\n",
+			want: "",
+		},
+	}
+	for _, c := range cases {
+		if got := ownCgroupDir(c.in); got != c.want {
+			t.Errorf("%s：ownCgroupDir(%q) = %q，期望 %q", c.name, c.in, got, c.want)
+		}
+	}
+}
+
+// TestCgroupCandidatesOrder 候选顺序：**进程自己的 cgroup 优先，根层级兜底**。
+//
+// 为什么（2026-12-08 CI 实测）：非特权宿主恰恰能在自己所在的 cgroup 之下建
+// 子组（该层级委派了 memory 控制器），而统一层级根对非特权用户不可写。
+// ⇒ 探针若只试根，会在正常环境上**假红**（比被检对象 ptc 判得更窄）。
+func TestCgroupCandidatesOrder(t *testing.T) {
+	got := cgroupCandidates("0::/user.slice/session-1.scope\n")
+	if len(got) != 2 {
+		t.Fatalf("候选数应为 2（自己的 cgroup + 根），实得 %d：%v", len(got), got)
+	}
+	if got[0] != "/sys/fs/cgroup/user.slice/session-1.scope" {
+		t.Errorf("第一个候选必须是进程自己的 cgroup，实得 %q", got[0])
+	}
+	if got[1] != cgroupRoot {
+		t.Errorf("第二个候选必须是统一层级根，实得 %q", got[1])
+	}
+	// 无统一层级行时只剩根。
+	got2 := cgroupCandidates("3:cpu:/v1\n")
+	if len(got2) != 1 || got2[0] != cgroupRoot {
+		t.Errorf("无统一层级行时只应剩根候选，实得 %v", got2)
+	}
+}
