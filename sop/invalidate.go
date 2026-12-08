@@ -59,7 +59,7 @@ func Invalidate(v *Version, state RunState, current map[StepID]artifact.Ref, opt
 			}
 			continue
 		}
-		if recordStale(s.ID, rec, current) {
+		if recordStale(s, state, rec, current) {
 			invalid[s.ID] = true
 		}
 	}
@@ -110,7 +110,19 @@ func Invalidate(v *Version, state RunState, current map[StepID]artifact.Ref, opt
 }
 
 // recordStale 判一条记录相对 current 是否失效。
-func recordStale(step StepID, rec StepRecord, current map[StepID]artifact.Ref) bool {
+//
+// 防御纵深（issue #612）：除逐条核对 rec.Inputs 与 rec.Output 外，还校验步骤的
+// 每个未跳过 EffectiveDeps 是否均已出现在 rec.Inputs 中——即使旧快照/手构状态绕过
+// CompleteStepWithResult 留下部分记录，判定侧也按 fail-closed 失效处理。
+func recordStale(step Step, state RunState, rec StepRecord, current map[StepID]artifact.Ref) bool {
+	for _, dep := range step.EffectiveDeps() {
+		if state.IsSkipped(dep) {
+			continue
+		}
+		if _, recorded := rec.Inputs[dep]; !recorded {
+			return true // 部分记录漏记有效前驱：fail-closed
+		}
+	}
 	for dep, used := range rec.Inputs {
 		cur, ok := current[dep]
 		if !ok {
@@ -121,7 +133,7 @@ func recordStale(step StepID, rec StepRecord, current map[StepID]artifact.Ref) b
 		}
 	}
 	if rec.Output != nil {
-		cur, ok := current[step]
+		cur, ok := current[step.ID]
 		if !ok {
 			return true
 		}

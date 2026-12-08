@@ -2,6 +2,7 @@ package sop
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/oekit/pkg/errors"
@@ -257,5 +258,79 @@ func TestCheckRerun(t *testing.T) {
 	}
 	if RerunAuth("bogus").Valid() {
 		t.Fatal("词表外档位被判合法")
+	}
+}
+
+// TestPartialRecordBlockedAtWriteAndJudge 回归判据（issue #612）：
+// 3 个有效前驱只记录 2 个（部分记录）——
+//  1. 写入侧 CompleteStepWithResult 必须拒收并点名缺失的前驱；
+//  2. 若缺失的前驱被确定性跳过（MarkSkipped），允许不记该前驱；
+//  3. 判定侧对绕过写入入口留下的部分记录（如旧 JSON 快照）仍 fail-closed 判失效。
+func TestPartialRecordBlockedAtWriteAndJudge(t *testing.T) {
+	v := mustVersion(t,
+		baseStep("a", KindScript),
+		baseStep("b", KindScript),
+		baseStep("c", KindScript),
+		Step{ID: "d", Kind: KindScript, DependsOn: []StepID{"a", "b", "c"}},
+	)
+	ra, rb, rc, rd := artRef("a-1", "A1"), artRef("b-1", "B1"), artRef("c-1", "C1"), artRef("d-1", "D1")
+	current := map[StepID]artifact.Ref{"a": ra, "b": rb, "c": rc, "d": rd}
+
+	st, _ := NewRunState(v, "partial-write")
+	st.Status = "running"
+	st = completeWith(t, v, st, "a", StepRecord{Output: &ra})
+	st = completeWith(t, v, st, "b", StepRecord{Output: &rb})
+	st = completeWith(t, v, st, "c", StepRecord{Output: &rc})
+	st, err := st.BeginAttempt(v, "d", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 1. 写入侧拒收部分记录（漏记 c），并点名缺失前驱 c。
+	_, err = st.CompleteStepWithResult(v, "d", 1, StepRecord{
+		Inputs: map[StepID]artifact.Ref{"a": ra, "b": rb},
+		Output: &rd,
+	})
+	if err == nil || !strings.Contains(err.Error(), "c") {
+		t.Fatalf("3 前驱只记 2 个必须拒收并点名缺失前驱 c，got %v", err)
+	}
+
+	// 2. 判定侧 fail-closed：模拟旧 JSON 快照直接携带部分记录（仅记 a/b，漏 c），
+	// 即使 a/b 均未变化，d 也必须被判失效而非静默放行。
+	stFull, err := st.CompleteStepWithResult(v, "d", 1, StepRecord{
+		Inputs: map[StepID]artifact.Ref{"a": ra, "b": rb, "c": rc},
+		Output: &rd,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stLegacy := stFull.Clone()
+	delete(stLegacy.Records["d"].Inputs, "c")
+	_, invalid, err := Invalidate(v, stLegacy, current, InvalidateOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(invalid) != 1 || invalid[0] != "d" {
+		t.Fatalf("部分记录漏记有效前驱 c 必须 fail-closed 判 d 失效，got %v", invalid)
+	}
+
+	// 3. 若 c 被确定性跳过，只记 a/b 合法且不误判失效。
+	stSkip, _ := NewRunState(v, "partial-skipped")
+	stSkip.Status = "running"
+	stSkip = completeWith(t, v, stSkip, "a", StepRecord{Output: &ra})
+	stSkip = completeWith(t, v, stSkip, "b", StepRecord{Output: &rb})
+	stSkip, err = stSkip.MarkSkipped(v, "c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stSkip = completeWith(t, v, stSkip, "d", StepRecord{
+		Inputs: map[StepID]artifact.Ref{"a": ra, "b": rb},
+		Output: &rd,
+	})
+	_, invalid, err = Invalidate(v, stSkip, map[StepID]artifact.Ref{"a": ra, "b": rb, "d": rd}, InvalidateOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(invalid) != 0 {
+		t.Fatalf("已跳过前驱不记输入不应误判失效，got %v", invalid)
 	}
 }
