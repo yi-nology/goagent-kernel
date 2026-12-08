@@ -283,6 +283,29 @@ func TestResourcesCoversAndValidate(t *testing.T) {
 	}
 }
 
+// TestWorkspaceKeyNoPipeCollision 回归判据（issue #613）：含分隔符「|」的
+// 不同 WorkspaceRef 不得碰撞——既不得被 Descriptor.Validate 误判重复拒收，
+// 更不得让 Match 亲和闸假通过（把需求排到不含该工作区的执行体）。
+func TestWorkspaceKeyNoPipeCollision(t *testing.T) {
+	wsA := artifact.WorkspaceRef{ID: "a|b", Scope: "c", Owner: ""}
+	wsB := artifact.WorkspaceRef{ID: "a", Scope: "b|c", Owner: ""}
+
+	// 1. 合法执行体同时声明两个不同工作区：Validate 不得误拒。
+	descBoth := baseDescriptor()
+	descBoth.Workspaces = []artifact.WorkspaceRef{wsA, wsB}
+	if err := descBoth.Validate(); err != nil {
+		t.Fatalf("不同工作区含 | 分隔符不得被误判重复：%v", err)
+	}
+
+	// 2. 候选只持有 wsB、需求要求 wsA：Match 必须报亲和冲突（不得假通过）。
+	descOnlyB := baseDescriptor()
+	descOnlyB.Workspaces = []artifact.WorkspaceRef{wsB}
+	reqNeedA := baseRequirements()
+	reqNeedA.Workspaces = []artifact.WorkspaceRef{wsA}
+	v := mustMatch(t, descOnlyB, reqNeedA, descOnlyB.Capacity)
+	assertMismatch(t, v, MismatchAffinityConflict, "a|b")
+}
+
 func assertMismatch(t *testing.T, v Verdict, kind MismatchKind, detail string) {
 	t.Helper()
 	if v.OK {

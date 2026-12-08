@@ -34,6 +34,7 @@ package runner
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/oekit/pkg/errors"
@@ -377,22 +378,23 @@ func missingWorkspaces(have, need []artifact.WorkspaceRef) []string {
 	return out
 }
 
+// workspaceKey 无歧义编码工作区三元组（长度前缀防分隔符碰撞，issue #613）。
 func workspaceKey(ws artifact.WorkspaceRef) string {
-	return ws.ID + "|" + ws.Scope + "|" + ws.Owner
+	return strconv.Itoa(len(ws.ID)) + ":" + ws.ID + "|" + strconv.Itoa(len(ws.Scope)) + ":" + ws.Scope + "|" + strconv.Itoa(len(ws.Owner)) + ":" + ws.Owner
 }
 
 func joinCapabilities(caps []delegate.Capability) string {
-	parts := make([]string, 0, len(caps))
-	for _, c := range caps {
-		parts = append(parts, string(c))
+	parts := make([]string, len(caps))
+	for i, c := range caps {
+		parts[i] = string(c)
 	}
 	return strings.Join(parts, ", ")
 }
 
 func describeMismatches(id string, mismatches []Mismatch) string {
-	parts := make([]string, 0, len(mismatches))
-	for _, m := range mismatches {
-		parts = append(parts, string(m.Kind)+": "+m.Detail)
+	parts := make([]string, len(mismatches))
+	for i, m := range mismatches {
+		parts[i] = string(m.Kind) + ": " + m.Detail
 	}
 	return id + "（" + strings.Join(parts, "; ") + "）"
 }
