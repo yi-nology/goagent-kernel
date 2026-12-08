@@ -5,10 +5,9 @@ import (
 	"os"
 	"os/exec"
 
+	"github.com/oagentkit/guardx/sandbox"
 	"github.com/oekit/pkg/errors"
 	"github.com/oekit/pkg/procx"
-
-	"github.com/yi-nology/goagent-kernel/egress"
 )
 
 // 本文件是「怎么把父子之间的管道接起来」——与 subprocess.go 里的
@@ -63,7 +62,7 @@ type childPipes struct {
 //
 // 两半放在**同一个函数**里是有意的：它们是同一件事（这份声明兑现得了吗），
 // 分开写会让「只做了一半」看起来仍然完成了兑现。
-func newChildPipes(exe string, spec egress.Spec, backend egress.Enforcer) (*childPipes, error) {
+func newChildPipes(exe string, spec sandbox.EgressSpec, backend sandbox.EgressEnforcer) (*childPipes, error) {
 	// ① 能力问询必须**先于**建管道：问不过就不该有子进程，也不该有半建成的资源。
 	// 不要求限制时 SatisfiedBy 恒放行，故旧调用点（Egress 零值）行为不变。
 

@@ -337,3 +337,42 @@ func TestEgressGateCatchesOtherSpawnEntrances(t *testing.T) {
 		t.Fatalf("两个启动入口都应被看见，实得 %d 条：%v", len(vs), textsOf(vs))
 	}
 }
+
+// TestEgressGateRecognizesUpstreamGuardxSandboxOnly 钉住：egress 声明面下沉至
+// github.com/oagentkit/guardx/sandbox 后，门禁正反两向必须严格对位：
+//   - 正例：直连 github.com/oagentkit/guardx/sandbox（EgressSpec.Env + SatisfiedBy）⇒ 绿；
+//   - 反例：冒名 example.com/fake/sandbox 的同名方法 ⇒ 红（不按末段 "sandbox" 泛放行）。
+func TestEgressGateRecognizesUpstreamGuardxSandboxOnly(t *testing.T) {
+	const upstreamOK = "package app\n\nimport (\n\t\"os/exec\"\n\n\t\"github.com/oagentkit/guardx/sandbox\"\n)\n\n" +
+		"func Spawn(spec sandbox.EgressSpec, backend sandbox.EgressEnforcer) error {\n" +
+		"\tif err := spec.SatisfiedBy(backend); err != nil {\n\t\treturn err\n\t}\n" +
+		"\tcmd := exec.Command(\"sh\")\n\tenv, err := spec.Env(nil)\n" +
+		"\tif err != nil {\n\t\treturn err\n\t}\n\tcmd.Env = env\n\treturn cmd.Run()\n}\n"
+	const fakeSandbox = "package app\n\nimport (\n\t\"os/exec\"\n\n\t\"example.com/fake/sandbox\"\n)\n\n" +
+		"func Spawn(spec sandbox.EgressSpec, backend sandbox.EgressEnforcer) error {\n" +
+		"\tif err := spec.SatisfiedBy(backend); err != nil {\n\t\treturn err\n\t}\n" +
+		"\tcmd := exec.Command(\"sh\")\n\tenv, err := spec.Env(nil)\n" +
+		"\tif err != nil {\n\t\treturn err\n\t}\n\tcmd.Env = env\n\treturn cmd.Run()\n}\n"
+
+	cfg := EgressPaths{Entries: []EgressEntry{{Path: "app/app.go", Fn: "Spawn", Mode: "proxy"}}}
+
+	rootOK := t.TempDir()
+	writeFixture(t, rootOK, map[string]string{"app/app.go": upstreamOK})
+	vs, err := egressPathViolations(rootOK, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(vs) != 0 {
+		t.Fatalf("直连 github.com/oagentkit/guardx/sandbox 必须判绿，实得 %v", textsOf(vs))
+	}
+
+	rootBad := t.TempDir()
+	writeFixture(t, rootBad, map[string]string{"app/app.go": fakeSandbox})
+	vs, err = egressPathViolations(rootBad, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(vs) == 0 {
+		t.Fatal("冒名 example.com/fake/sandbox 必须判红——不得按末段 sandbox 泛匹配放行")
+	}
+}

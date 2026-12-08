@@ -69,8 +69,6 @@ import (
 
 	"github.com/oagentkit/guardx/sandbox"
 	"github.com/oagentkit/toolgate/policy"
-
-	"github.com/yi-nology/goagent-kernel/egress"
 )
 
 // Outcome 联合判定的结论。
@@ -158,7 +156,7 @@ type Request struct {
 	// 这一维**不能省**：netguard 只覆盖本进程内走它的 HTTP 出站，
 	// 子进程与宿主自起的命令行工具都在它之外。要求了出口策略而这里不判，
 	// 就成了「策略写得很严、实际流量自由出网」。
-	Egress egress.Spec
+	Egress sandbox.EgressSpec
 	// Program 要执行的程序体（语义由后端定，见 sandbox.Provider）。
 	//
 	// 只有 ExecuteAndRun 用它；纯判定（Check）不看它。
@@ -231,7 +229,7 @@ func Check(ctx context.Context, gate *policy.Gate, registry *sandbox.Registry, r
 		d.Reason = "出口策略声明不可兑现：" + err.Error()
 		return d
 	}
-	needEgress := req.Egress.Mode != egress.ModeUnrestricted
+	needEgress := req.Egress.Mode != sandbox.EgressUnrestricted
 
 	// ③ 沙箱层：只有审批放行了才轮到它。
 	if req.MinLevel == sandbox.LevelNone && !needEgress {

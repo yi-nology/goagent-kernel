@@ -62,7 +62,6 @@ import (
 	"github.com/oekit/pkg/errors"
 	"github.com/oekit/pkg/slicex"
 
-	"github.com/yi-nology/goagent-kernel/egress"
 	"github.com/yi-nology/goagent-kernel/gatecheck"
 )
 
@@ -78,7 +77,7 @@ type Preset struct {
 	// Mode 审批模式。
 	Mode policy.Mode
 	// Egress 出口策略。
-	Egress egress.Spec
+	Egress sandbox.EgressSpec
 	// Unsafe 显式承认「三面全松」这类组合。
 	//
 	// 它不是一个开关，而是一次**签字**：只有把三个最松的档放在一起时才必填，
@@ -165,7 +164,7 @@ func (p Preset) validate() error {
 	}
 	allLoose := p.Level == sandbox.LevelNone &&
 		p.Mode == policy.ModeFull &&
-		p.Egress.Mode == egress.ModeUnrestricted
+		p.Egress.Mode == sandbox.EgressUnrestricted
 	if allLoose && !p.Unsafe {
 		return fmt.Errorf(
 			"preset: 预设 %q 三面全松（档位 none × 模式 full × 出口不限）却没有 Unsafe 标记——"+
@@ -196,7 +195,7 @@ func (p Preset) Key() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "level=%s mode=%s egress=%s",
 		p.Level.String(), string(p.Mode), p.Egress.Mode.String())
-	if p.Egress.Mode != egress.ModeProxy {
+	if p.Egress.Mode != sandbox.EgressProxy {
 		return b.String()
 	}
 	fmt.Fprintf(&b, " proxy=%q allow=%s bypass=%s",

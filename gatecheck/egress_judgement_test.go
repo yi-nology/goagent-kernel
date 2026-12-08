@@ -7,14 +7,12 @@ import (
 
 	"github.com/oagentkit/guardx/sandbox"
 	"github.com/oagentkit/toolgate/policy"
-
-	"github.com/yi-nology/goagent-kernel/egress"
 )
 
 // egressProvider 自报档位**与出口能力**的后端。
 type egressProvider struct {
 	level sandbox.Level
-	mode  egress.Mode
+	mode  sandbox.EgressMode
 }
 
 func (p egressProvider) ID() string           { return "egress-fake" }
@@ -22,7 +20,7 @@ func (p egressProvider) Level() sandbox.Level { return p.level }
 func (p egressProvider) Exec(context.Context, sandbox.Request) (sandbox.Outcome, error) {
 	return sandbox.Outcome{OK: true}, nil
 }
-func (p egressProvider) Egress() egress.Mode { return p.mode }
+func (p egressProvider) Egress() sandbox.EgressMode { return p.mode }
 
 func registryWith(p sandbox.Provider) *sandbox.Registry {
 	reg := sandbox.NewRegistry()
@@ -33,11 +31,11 @@ func registryWith(p sandbox.Provider) *sandbox.Registry {
 }
 
 func TestEgressSatisfiedProceeds(t *testing.T) {
-	reg := registryWith(egressProvider{level: sandbox.LevelOS, mode: egress.ModeProxy})
+	reg := registryWith(egressProvider{level: sandbox.LevelOS, mode: sandbox.EgressProxy})
 	req := Request{
 		Op:       policy.Op{Type: policy.OpToolCall, Mutating: policy.Mutating(false)},
 		MinLevel: sandbox.LevelProcess,
-		Egress:   egress.Spec{Mode: egress.ModeProxy, Proxy: "http://127.0.0.1:3128"},
+		Egress:   sandbox.EgressSpec{Mode: sandbox.EgressProxy, Proxy: "http://127.0.0.1:3128"},
 	}
 	d := Check(context.Background(), gateOf(policy.VerdictAuto), reg, req)
 	if d.Outcome != OutcomeProceed {
@@ -50,11 +48,11 @@ func TestEgressSatisfiedProceeds(t *testing.T) {
 
 // ⭐ 出口要求不能被「更强的档位」蒙混：档位强不等于出口受控。
 func TestEgressShortWhenProviderWeaker(t *testing.T) {
-	reg := registryWith(egressProvider{level: sandbox.LevelMachine, mode: egress.ModeProxy})
+	reg := registryWith(egressProvider{level: sandbox.LevelMachine, mode: sandbox.EgressProxy})
 	req := Request{
 		Op:       policy.Op{Type: policy.OpToolCall, Mutating: policy.Mutating(false)},
 		MinLevel: sandbox.LevelProcess,
-		Egress:   egress.Spec{Mode: egress.ModeDenied},
+		Egress:   sandbox.EgressSpec{Mode: sandbox.EgressDenied},
 	}
 	d := Check(context.Background(), gateOf(policy.VerdictAuto), reg, req)
 	if d.Outcome != OutcomeEgressShort {
@@ -71,7 +69,7 @@ func TestEgressShortWhenProviderSilent(t *testing.T) {
 	req := Request{
 		Op:       policy.Op{Type: policy.OpToolCall, Mutating: policy.Mutating(false)},
 		MinLevel: sandbox.LevelProcess,
-		Egress:   egress.Spec{Mode: egress.ModeProxy, Proxy: "http://127.0.0.1:3128"},
+		Egress:   sandbox.EgressSpec{Mode: sandbox.EgressProxy, Proxy: "http://127.0.0.1:3128"},
 	}
 	d := Check(context.Background(), gateOf(policy.VerdictAuto), reg, req)
 	if d.Outcome != OutcomeEgressShort {
@@ -88,7 +86,7 @@ func TestEgressInvalidSpecFailsClosed(t *testing.T) {
 	req := Request{
 		Op:       policy.Op{Type: policy.OpToolCall, Mutating: policy.Mutating(false)},
 		MinLevel: sandbox.LevelProcess,
-		Egress:   egress.Spec{Mode: egress.ModeProxy},
+		Egress:   sandbox.EgressSpec{Mode: sandbox.EgressProxy},
 	}
 	d := Check(context.Background(), gateOf(policy.VerdictAuto), reg, req)
 	if d.Outcome != OutcomeEgressShort {
@@ -103,7 +101,7 @@ func TestEgressInvalidSpecFailsClosed(t *testing.T) {
 func TestEgressWithoutRegistryFailsClosed(t *testing.T) {
 	req := Request{
 		Op:     policy.Op{Type: policy.OpToolCall, Mutating: policy.Mutating(false)},
-		Egress: egress.Spec{Mode: egress.ModeProxy, Proxy: "http://127.0.0.1:3128"},
+		Egress: sandbox.EgressSpec{Mode: sandbox.EgressProxy, Proxy: "http://127.0.0.1:3128"},
 	}
 	d := Check(context.Background(), gateOf(policy.VerdictAuto), nil, req)
 	if d.Outcome != OutcomeEgressShort {
@@ -127,7 +125,7 @@ func TestEgressZeroValueUnchanged(t *testing.T) {
 	})
 
 	t.Run("有登记簿：放行且给出后端", func(t *testing.T) {
-		reg := registryWith(egressProvider{level: sandbox.LevelOS, mode: egress.ModeUnrestricted})
+		reg := registryWith(egressProvider{level: sandbox.LevelOS, mode: sandbox.EgressUnrestricted})
 		d := Check(context.Background(), gateOf(policy.VerdictAuto), reg, Request{Op: op})
 		if d.Outcome != OutcomeProceed {
 			t.Fatalf("既不要档位也不要出口时应放行，got %v", d.Outcome)
@@ -144,7 +142,7 @@ func TestApprovalBeatsEgress(t *testing.T) {
 	req := Request{
 		Op:       policy.Op{Type: policy.OpToolCall, Mutating: policy.Mutating(false)},
 		MinLevel: sandbox.LevelProcess,
-		Egress:   egress.Spec{Mode: egress.ModeProxy}, // 故意的坏声明
+		Egress:   sandbox.EgressSpec{Mode: sandbox.EgressProxy}, // 故意的坏声明
 	}
 	d := Check(context.Background(), gateOf(policy.VerdictDeny), reg, req)
 	if d.Outcome != OutcomeDenied {

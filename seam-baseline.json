@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "declarations": 95,
-  "callsites": 544,
+  "declarations": 94,
+  "callsites": 543,
   "fully_written": 5,
   "seams": [
     {
@@ -237,11 +237,6 @@
       "id": "drain.Turns",
       "kind": "interface",
       "callsites": 0
-    },
-    {
-      "id": "egress.EgressVerifier",
-      "kind": "interface",
-      "callsites": 1
     },
     {
       "id": "eventbus.CursorStore",

@@ -7,7 +7,6 @@ import (
 	"github.com/oagentkit/guardx/sandbox"
 	"github.com/oagentkit/toolgate/policy"
 
-	"github.com/yi-nology/goagent-kernel/egress"
 	"github.com/yi-nology/goagent-kernel/gatecheck"
 	"github.com/yi-nology/goagent-kernel/preset"
 )
@@ -17,7 +16,7 @@ func strict() preset.Preset {
 		Name:   "strict",
 		Level:  sandbox.LevelOS,
 		Mode:   policy.ModeConfirm,
-		Egress: egress.Spec{Mode: egress.ModeDenied},
+		Egress: sandbox.EgressSpec{Mode: sandbox.EgressDenied},
 	}
 }
 
@@ -26,7 +25,7 @@ func loose() preset.Preset {
 		Name:   "open",
 		Level:  sandbox.LevelProcess,
 		Mode:   policy.ModeAuto,
-		Egress: egress.Spec{Mode: egress.ModeProxy, Proxy: "http://127.0.0.1:3128"},
+		Egress: sandbox.EgressSpec{Mode: sandbox.EgressProxy, Proxy: "http://127.0.0.1:3128"},
 	}
 }
 
@@ -51,7 +50,7 @@ func TestNewAndLookup(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Resolve 失败: %v", err)
 	}
-	if p.Level != sandbox.LevelOS || p.Mode != policy.ModeConfirm || p.Egress.Mode != egress.ModeDenied {
+	if p.Level != sandbox.LevelOS || p.Mode != policy.ModeConfirm || p.Egress.Mode != sandbox.EgressDenied {
 		t.Fatalf("Resolve 取到的不是整份: %+v", p)
 	}
 }
@@ -96,7 +95,7 @@ func TestNewRejectsBadPresets(t *testing.T) {
 		}}, "审批模式"},
 		{"出口声明不可兑现", []preset.Preset{{
 			Name: "x", Level: sandbox.LevelOS, Mode: policy.ModeConfirm,
-			Egress: egress.Spec{Mode: egress.ModeProxy},
+			Egress: sandbox.EgressSpec{Mode: sandbox.EgressProxy},
 		}}, "出口策略不可兑现"},
 		{"三面全松未签字", []preset.Preset{{
 			Name: "yolo", Level: sandbox.LevelNone, Mode: policy.ModeFull,
@@ -154,7 +153,7 @@ func TestKeyIndependentOfName(t *testing.T) {
 		t.Fatalf("Key 不该受名字影响: %q vs %q", a.Key(), b.Key())
 	}
 	c := strict()
-	c.Egress = egress.Spec{Mode: egress.ModeUnrestricted}
+	c.Egress = sandbox.EgressSpec{Mode: sandbox.EgressUnrestricted}
 	if a.Key() == c.Key() {
 		t.Fatalf("改出口档位后 Key 必须变: %q", a.Key())
 	}
@@ -174,8 +173,8 @@ func TestKeyCoversEgressDetails(t *testing.T) {
 		Name:  "proxy-a",
 		Level: sandbox.LevelProcess,
 		Mode:  policy.ModeAuto,
-		Egress: egress.Spec{
-			Mode:  egress.ModeProxy,
+		Egress: sandbox.EgressSpec{
+			Mode:  sandbox.EgressProxy,
 			Proxy: "http://127.0.0.1:3128",
 		},
 	}
@@ -253,7 +252,7 @@ func TestGateRequestFillsAllThreeDimensions(t *testing.T) {
 	if got.MinLevel != sandbox.LevelOS {
 		t.Fatalf("档位没补齐: %v", got.MinLevel)
 	}
-	if got.Egress.Mode != egress.ModeDenied {
+	if got.Egress.Mode != sandbox.EgressDenied {
 		t.Fatalf("出口没补齐: %v", got.Egress.Mode)
 	}
 	if got.Op.Mode != policy.ModeConfirm {

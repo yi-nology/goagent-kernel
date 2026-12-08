@@ -31,13 +31,21 @@ import (
 // 「这一档落成变量了吗」，capability 问「这一档有人强制吗」。两者刻意不合成一个
 // 名字列表——报错要说清**缺的是哪一半**，「看不见 env 生成」与「看不见能力问询」
 // 的修法完全不同（前者加 Env，后者加后端）。
+// isEgressDeclImport 判一条 import 路径是不是出口策略声明面的归属包：
+// 既认上游单源 github.com/oagentkit/guardx/sandbox（guardx v0.31.0 起承接
+// EgressSpec / EgressEnforcer），也兼容尚未拆除的 egress 门面包。
+// 上游走精确路径匹配（不按末段 "sandbox" 泛匹配），防止任意同名包绕过。
+func isEgressDeclImport(imp string) bool {
+	return pathLastSegment(imp) == "egress" || imp == "github.com/oagentkit/guardx/sandbox"
+}
+
 func hasEgressMethodCall(body *ast.BlockStmt, imports map[string]string, names []string) bool {
 	if body == nil {
 		return false
 	}
 	importsEgress := false
 	for _, p := range imports {
-		if pathLastSegment(p) == "egress" {
+		if isEgressDeclImport(p) {
 			importsEgress = true
 			break
 		}
@@ -63,10 +71,10 @@ func hasEgressMethodCall(body *ast.BlockStmt, imports map[string]string, names [
 			return true
 		}
 		if imp, isImport := imports[ident.Name]; isImport {
-			found = pathLastSegment(imp) == "egress"
+			found = isEgressDeclImport(imp)
 			return true
 		}
-		// 接收者是变量：型别信息拿不到，退一步要求本文件 import 了 egress。
+		// 接收者是变量：型别信息拿不到，退一步要求本文件 import 了出口声明面所属包。
 		found = importsEgress
 		return true
 	})
