@@ -4,7 +4,6 @@ package ptc_test
 
 import (
 	"context"
-	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,6 +13,7 @@ import (
 
 	"github.com/oagentkit/guardx/invoke"
 	"github.com/oagentkit/guardx/sandbox"
+	"github.com/oekit/pkg/errors"
 	"github.com/yi-nology/goagent-kernel/ptc"
 )
 

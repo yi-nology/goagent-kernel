@@ -287,6 +287,30 @@ deps:
       seam: ""
       exempt: ""
       reason: 读登记面并交给判据层：判定不在本层（结论全在 internal/acceptancepath.Judge）
+    - package: cmd/capabilityprobe
+      function: makeSubCgroup
+      deps:
+        - fs
+      role: tool
+      seam: ""
+      exempt: ""
+      reason: 执行外部动作本身就是目的：注入就能绕过真实 cgroup 文件（门禁纪律本身要求建真子 cgroup——对着假 cgroup 判，等于没判）
+    - package: cmd/capabilityprobe
+      function: realFS.writeFile
+      deps:
+        - fs
+      role: tool
+      seam: ""
+      exempt: ""
+      reason: 执行外部动作本身就是目的：注入就能绕过真实文件写入（门禁纪律本身要求真写 memory.max——对着假文件判，等于没判）
+    - package: cmd/capabilityprobe
+      function: readTrim
+      deps:
+        - fs
+      role: tool
+      seam: ""
+      exempt: ""
+      reason: 执行外部动作本身就是目的：注入就能绕过真实文件读取（门禁纪律本身要求读真文件——对着假文件判，等于没判）
     - package: cmd/acceptancecheck
       function: run
       deps:

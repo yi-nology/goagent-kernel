@@ -107,16 +107,70 @@ func verdict(res probeResult) error {
 	return nil
 }
 
-// probe 独立探测本环境的内存上限能力。
+// fsOps 探针用到的文件系统操作（生产 = realFS；用例 = 假实现）。
+//
+// # 为什么抽成依赖点
+//
+// 判据的核心是「Linux 上能力缺失 ⇒ 判红」，而**能力缺失恰恰只发生在
+// 非标准环境**（无 memory 控制器 / 建不出子 cgroup / 写不进 memory.max）。
+// ⇒ 若文件系统操作写死在本机路径上，这三条分支在 CI 与开发机上都**跑不到**
+// ⇒ 用例覆盖不到 ⇒ 判据改坏了也没有信号（2026-12-08 自测时实测过这个形态：
+// 判红逻辑写在 main 里时，变异掉它自测仍全绿）。
+//
+// 故把「读文件 / 建 cgroup / 写文件」抽成 fsOps：生产走真系统调用，用例喂假
+// 实现即可把三条失败分支**逐一走一遍**。
+type fsOps interface {
+	// readTrim 读文件并去空白。
+	readTrim(path string) string
+	// makeSubCgroup 建子 cgroup，返回其路径。
+	makeSubCgroup() (dir string, made bool, err error)
+	// writeFile 写文件。
+	writeFile(path string, data []byte, perm os.FileMode) error
+	// removeAll 清理（探针建出来的临时目录）。
+	removeAll(path string) error
+}
+
+// realFS 生产实现：直接打系统调用。
+type realFS struct{}
+
+func (realFS) readTrim(path string) string { return readTrim(path) }
+
+func (realFS) makeSubCgroup() (string, bool, error) { return makeSubCgroup() }
+
+func (realFS) writeFile(path string, data []byte, perm os.FileMode) error {
+	return os.WriteFile(path, data, perm)
+}
+
+func (realFS) removeAll(path string) error { return os.RemoveAll(path) }
+
+// probe 独立探测本环境的内存上限能力（生产入口）。
 func probe() probeResult {
-	res := probeResult{OS: runtime.GOOS}
-	if runtime.GOOS != "linux" {
-		res.SkipReason = fmt.Sprintf("仅 linux 有 cgroup v2 的 memory.max 等价物（本平台 %s）", runtime.GOOS)
+	return probeWith(realFS{})
+}
+
+// probeWith 用给定的文件系统实现探测能力（生产走 probe，用例走 probeWith）。
+func probeWith(fs fsOps) probeResult {
+	return probeOn(fs, runtime.GOOS)
+}
+
+// probeOn 用给定的文件系统实现与平台名探测能力。
+//
+// 平台名是**参数**而不是读 runtime.GOOS：判据的三条失败分支（缺控制器 /
+// 建不出子 cgroup / 写不进 memory.max）只在 linux 上才有意义，而 CI 与开发
+// 机的平台各不相同 ⇒ 若平台判断写死，这三条分支在任何一台机器上都跑不到 ⇒
+// 用例只能 t.Skip ⇒ 覆盖门禁看着是绿的，判据改坏了也没信号（这正是 issue
+// #606 本身批评的形态：带 t.Skip 的用例与真跑通过长得一样）。
+//
+// 平台可注入 ⇒ 用例在**任何**平台都能把那三条分支逐一走一遍。
+func probeOn(fs fsOps, goos string) probeResult {
+	res := probeResult{OS: goos}
+	if goos != "linux" {
+		res.SkipReason = fmt.Sprintf("仅 linux 有 cgroup v2 的 memory.max 等价物（本平台 %s）", goos)
 		return res
 	}
 
-	res.Controllers = readTrim("/sys/fs/cgroup/cgroup.controllers")
-	res.SelfCgroup = readTrim("/proc/self/cgroup")
+	res.Controllers = fs.readTrim("/sys/fs/cgroup/cgroup.controllers")
+	res.SelfCgroup = fs.readTrim("/proc/self/cgroup")
 	if !strings.Contains(res.Controllers, "memory") {
 		res.Notes = append(res.Notes,
 			fmt.Sprintf("cgroup.controllers=%q 不含 memory ⇒ 委派的控制器里没有 memory", res.Controllers))
@@ -124,25 +178,25 @@ func probe() probeResult {
 		return res
 	}
 
-	dir, made, err := makeSubCgroup()
+	dir, made, err := fs.makeSubCgroup()
 	res.SubCgroupMade = made
 	if err != nil {
 		res.Notes = append(res.Notes, fmt.Sprintf("建子 cgroup 失败: %v", err))
 		res.MissingFeatures = append(res.MissingFeatures, fmt.Sprintf("建子 cgroup 失败: %v", err))
 		return res
 	}
-	defer func() { _ = os.RemoveAll(dir) }()
+	defer func() { _ = fs.removeAll(dir) }()
 
 	// cgroup v2 的 memory.max 是「写多少上限」；写 1GiB 再读回。
 	const want = "1073741824"
-	if err := os.WriteFile(dir+"/memory.max", []byte(want), 0o600); err != nil {
+	if err := fs.writeFile(dir+"/memory.max", []byte(want), 0o600); err != nil {
 		res.Notes = append(res.Notes, fmt.Sprintf("写 memory.max 失败: %v", err))
 		res.MissingFeatures = append(res.MissingFeatures, fmt.Sprintf("写 memory.max 失败: %v", err))
 		return res
 	}
 	res.MemoryMaxWrote = true
 
-	got := readTrim(dir + "/memory.max")
+	got := fs.readTrim(dir + "/memory.max")
 	res.MemoryMaxRead = got
 	if got != want {
 		res.Notes = append(res.Notes, fmt.Sprintf("memory.max 读回=%q 与写入值 %q 不一致", got, want))

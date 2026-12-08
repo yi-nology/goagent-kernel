@@ -12,16 +12,67 @@
 //
 // # 曾经的失效形态（2026-12-08 自测时实测）
 //
-// 判红逻辑原先写在 main 里 ⇒ 本机（macOS）永远走「跳过」分支 ⇒ 变异掉
-// 「不支持 ⇒ 判红」那条规则后，自测**依然全绿** ⇒ 判据没牙齿。故把判定
-// 抽成纯函数 verdict()，让「红的那一侧」在本机也可被验（下面的用例用构造的
-// probeResult 直接喂给 verdict，不依赖本机环境）。
+// 判红逻辑原先写在 `main` 里 ⇒ 本机（macOS）永远走「跳过」分支 ⇒ 变异掉
+// 「不支持 ⇒ 判红」那条规则后，自测**依然全绿**（假绿）。修法：把判定
+// 抽成纯函数 `verdict()`，让「红的那一侧」在本机也可被验。
+//
+// 同理，探测逻辑原先写死系统调用 ⇒ 「能力缺失」那三条分支在任何机器上
+// 都跑不到 ⇒ 用例覆盖不到 ⇒ 覆盖门禁（逐包 70% 下限）直接判红。修法：
+// 把文件系统操作抽成 `fsOps` 依赖点，用假实现把三条失败分支逐一走一遍。
 package main
 
 import (
+	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
+
+// fakeFS 可编程的假文件系统：让「能力缺失」的三条分支在任何机器上都能被走到。
+type fakeFS struct {
+	controllers string   // /sys/fs/cgroup/cgroup.controllers 的内容
+	selfCgroup  string   // /proc/self/cgroup 的内容
+	makeErr     error    // makeSubCgroup 的错误
+	writeErr    error    // writeFile 的错误
+	readBack    string   // memory.max 读回值（默认与写入值一致）
+	reads       []string // 读过的路径
+	writes      []string // 写过的路径
+	removed     []string // 清理过的路径
+}
+
+func (f *fakeFS) readTrim(path string) string {
+	f.reads = append(f.reads, path)
+	switch {
+	case strings.HasSuffix(path, "/cgroup.controllers"):
+		return f.controllers
+	case strings.HasSuffix(path, "/self/cgroup"):
+		return f.selfCgroup
+	case strings.HasSuffix(path, "/memory.max"):
+		if f.readBack != "" {
+			return f.readBack
+		}
+		return "1073741824"
+	}
+	return ""
+}
+
+func (f *fakeFS) makeSubCgroup() (string, bool, error) {
+	if f.makeErr != nil {
+		return "", false, f.makeErr
+	}
+	return "/sys/fs/cgroup/probe", true, nil
+}
+
+func (f *fakeFS) writeFile(path string, _ []byte, _ os.FileMode) error {
+	f.writes = append(f.writes, path)
+	return f.writeErr
+}
+
+func (f *fakeFS) removeAll(path string) error {
+	f.removed = append(f.removed, path)
+	return nil
+}
 
 // TestVerdictRedOnLinuxCapabilityLoss 判据的核心：**Linux 上能力缺失必须判红**。
 //
@@ -84,6 +135,84 @@ func TestVerdictNeverSilentSkip(t *testing.T) {
 	}
 }
 
+// TestProbeNoMemoryController 缺 memory 控制器 ⇒ 不支持，且点名缺失特征。
+func TestProbeNoMemoryController(t *testing.T) {
+	fs := &fakeFS{controllers: "cpu io pids"}
+	res := probeOn(fs, "linux")
+	if res.Supported {
+		t.Fatal("无 memory 控制器时不得判为支持")
+	}
+	if len(res.MissingFeatures) == 0 {
+		t.Error("必须点名缺失特征")
+	}
+	if len(res.Notes) == 0 {
+		t.Error("必须给出可读的 Notes")
+	}
+	if err := verdict(res); err == nil {
+		t.Error("缺 memory 控制器必须判红")
+	}
+}
+
+// TestProbeMakeSubCgroupFails 建不出子 cgroup ⇒ 不支持（失败面与上一条不同）。
+func TestProbeMakeSubCgroupFails(t *testing.T) {
+	fs := &fakeFS{controllers: "cpu memory io", makeErr: errors.New("EPERM")}
+	res := probeOn(fs, "linux")
+	if res.Supported {
+		t.Fatal("建不出子 cgroup 时不得判为支持")
+	}
+	if res.SubCgroupMade {
+		t.Error("建子 cgroup 失败时不得声称建出过")
+	}
+	if err := verdict(res); err == nil {
+		t.Error("建不出子 cgroup 必须判红")
+	}
+}
+
+// TestProbeWriteMemoryMaxFails 写不进 memory.max ⇒ 不支持。
+func TestProbeWriteMemoryMaxFails(t *testing.T) {
+	fs := &fakeFS{controllers: "cpu memory io", writeErr: errors.New("EROFS")}
+	res := probeOn(fs, "linux")
+	if res.Supported {
+		t.Fatal("写不进 memory.max 时不得判为支持")
+	}
+	if res.MemoryMaxWrote {
+		t.Error("写失败时不得声称写进过")
+	}
+	if err := verdict(res); err == nil {
+		t.Error("写不进 memory.max 必须判红")
+	}
+}
+
+// TestProbeReadBackMismatch 读回值与写入值不一致 ⇒ 不支持（读回不可信）。
+func TestProbeReadBackMismatch(t *testing.T) {
+	fs := &fakeFS{controllers: "cpu memory io", readBack: "max"}
+	res := probeOn(fs, "linux")
+	if res.Supported {
+		t.Fatal("读回与写入不一致时不得判为支持")
+	}
+	if !strings.Contains(strings.Join(res.Notes, " "), "读回") {
+		t.Errorf("Notes 必须说明读回不一致，实得 %v", res.Notes)
+	}
+}
+
+// TestProbeSuccessPath 全程成功 ⇒ 支持，且留下可核对的中间事实。
+func TestProbeSuccessPath(t *testing.T) {
+	fs := &fakeFS{controllers: "cpu memory io", selfCgroup: "0::/user.slice"}
+	res := probeOn(fs, "linux")
+	if !res.Supported {
+		t.Fatalf("能力齐备时应判为支持，Notes=%v Missing=%v", res.Notes, res.MissingFeatures)
+	}
+	if !res.SubCgroupMade || !res.MemoryMaxWrote {
+		t.Error("支持时必须留下「建出过子 cgroup」与「写进过 memory.max」两个事实")
+	}
+	if len(fs.writes) == 0 {
+		t.Error("必须真的写过 memory.max")
+	}
+	if len(fs.removed) == 0 {
+		t.Error("建出来的子 cgroup 必须被清理")
+	}
+}
+
 // TestProbeResultShape 探针结果必须把「跳过」与「不支持」区分开。
 //
 // 两种情形的处置完全不同：
@@ -137,4 +266,53 @@ func TestReadTrimMissingPath(t *testing.T) {
 	if got := readTrim("/definitely/not/exists/cgroup.controllers"); got != "" {
 		t.Errorf("读不存在的路径应返回空串，实得 %q", got)
 	}
+}
+
+// TestRealFSReadTrimWriteRemove realFS 的文件系统操作必须真跑一遍——
+// 它们是「生产路径」的唯一实现，用假实现覆盖它们等于没覆盖。
+func TestRealFSReadTrimWriteRemove(t *testing.T) {
+	dir := t.TempDir()
+	fs := realFS{}
+
+	path := filepath.Join(dir, "probe.txt")
+	if err := fs.writeFile(path, []byte("  hello  \n"), 0o600); err != nil {
+		t.Fatalf("写文件失败: %v", err)
+	}
+	if got := fs.readTrim(path); got != "hello" {
+		t.Errorf("读回应去掉首尾空白，实得 %q", got)
+	}
+	if got := fs.readTrim(filepath.Join(dir, "nope.txt")); got != "" {
+		t.Errorf("读不存在文件应返回空串，实得 %q", got)
+	}
+	if err := fs.removeAll(dir); err != nil {
+		t.Errorf("清理失败: %v", err)
+	}
+}
+
+// TestMakeSubCgroupReal 建子 cgroup 的真实路径：能建出来时路径必须在
+// cgroup 根下，且真的存在；建不出来时必须**带原因**返回（不是静默）。
+//
+// 非 linux 或当前环境建不出子 cgroup（容器里没委派 memory 控制器）⇒
+// 只校验「失败时带原因」，成功时校验路径形态。
+func TestMakeSubCgroupReal(t *testing.T) {
+	dir, made, err := makeSubCgroup()
+	if err != nil {
+		if made {
+			t.Errorf("失败时不得声称建出过（made=true）")
+		}
+		if err.Error() == "" {
+			t.Error("失败必须带原因（空错误会让「建不出」与「没试」分不清）")
+		}
+		return
+	}
+	if !made {
+		t.Error("无错误时必须声称建出过")
+	}
+	if !strings.HasPrefix(dir, "/sys/fs/cgroup") {
+		t.Errorf("子 cgroup 必须建在 cgroup 根下，实得 %q", dir)
+	}
+	if _, statErr := os.Stat(dir); statErr != nil {
+		t.Errorf("建出来的子 cgroup 应真实存在: %v", statErr)
+	}
+	_ = os.RemoveAll(dir)
 }
