@@ -3,11 +3,10 @@ package sop
 // 版本的规范化、图校验与摘要。拆分自 types.go（结构阈值 max_file_lines=400）。
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"sort"
 
+	"github.com/oekit/pkg/encoding"
 	"github.com/oekit/pkg/errors"
 )
 
@@ -109,6 +108,5 @@ func computeDigest(def DefinitionID, ver VersionID, steps []Step) (string, error
 	if err != nil {
 		return "", errors.Wrap(err, "sop: 版本摘要序列化失败")
 	}
-	sum := sha256.Sum256(raw)
-	return hex.EncodeToString(sum[:]), nil
+	return encoding.Sha256Hex(raw), nil
 }

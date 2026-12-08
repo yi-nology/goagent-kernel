@@ -162,9 +162,16 @@ func hasRecoverGuard(body *ast.BlockStmt) bool {
 	return found
 }
 
-// callKey 调用的稳定键（"pkg.Fn" 形态）。
+// callKey 调用的稳定键（"pkg.Fn" 形态，解包泛型实参如 async.RunSafeCtxRet[T]）。
 func callKey(call *ast.CallExpr) string {
-	switch fn := call.Fun.(type) {
+	fun := call.Fun
+	switch idx := fun.(type) {
+	case *ast.IndexExpr:
+		fun = idx.X
+	case *ast.IndexListExpr:
+		fun = idx.X
+	}
+	switch fn := fun.(type) {
 	case *ast.SelectorExpr:
 		return exprKey(fn)
 	case *ast.Ident:

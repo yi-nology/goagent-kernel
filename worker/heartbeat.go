@@ -137,7 +137,7 @@ func (l *Loop) renewConcurrent(ctx context.Context, due []*claimed) []renewOutco
 	for _, cur := range due {
 		wg.Add(1)
 		c := cur
-		async.GoSafe(func() {
+		async.GoSafeLabeled("worker.heartbeat.renew", func() {
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
@@ -223,14 +223,15 @@ func (l *Loop) renewBatchCall(
 	ctx context.Context,
 	batch taskboard.BatchRenewingBoard,
 	reqs []taskboard.RenewRequest,
-) (results []taskboard.Renewal, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			async.ReportPanic(r)
-			results, err = nil, errors.New("worker: 宿主任务板 RenewBatch panic（已隔离；整批按失败处理）")
-		}
-	}()
-	return batch.RenewBatch(ctx, reqs)
+) ([]taskboard.Renewal, error) {
+	results, err := async.RunSafeCtxRet(ctx, func(runCtx context.Context) ([]taskboard.Renewal, error) {
+		return batch.RenewBatch(runCtx, reqs)
+	})
+	var pe *async.PanicError
+	if errors.As(err, &pe) {
+		return nil, errors.Wrap(err, "worker: 宿主任务板 RenewBatch panic（已隔离；整批按失败处理）")
+	}
+	return results, err
 }
 
 // renewOne 续期一条在途租约并执行锁外动作（单条路径；issue #326 的用例

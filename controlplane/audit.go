@@ -90,8 +90,11 @@ var ErrAuditorPanic = errors.New("controlplane: 留痕实现 panic（已隔离�
 // （查询面不经 commitMu），但**不得回调 Commit***——那会重入 commitMu。
 func appendAudit(ctx context.Context, aud Auditor, e AuditEntry) (err error) {
 	defer func() {
-		if r := recover(); r != nil {
-			err = errors.Wrap(ErrAuditorPanic, "留痕实现 panic")
+		if perr := errors.Recovered(recover()); perr != nil {
+			// 走上游唯一 panic 收编实现（oekit/pkg/errors.Recovered）：保留
+			// *errors.PanicError 现场栈与原始 error 身份，同时经 errors.Append
+			// 保持 errors.Is(err, ErrAuditorPanic) 契约不变。
+			err = errors.Append(ErrAuditorPanic, perr)
 		}
 	}()
 	return aud.Append(ctx, e)

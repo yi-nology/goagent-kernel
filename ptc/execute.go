@@ -86,7 +86,7 @@ func executeProgram(
 	// 全局 PanicHandler 留痕，让「一次坏程序」降级成「一次坏运行」。
 	done := make(chan struct{})
 	defer close(done)
-	async.GoSafe(func() {
+	async.GoSafeLabeled("ptc.execute.interrupt", func() {
 		select {
 		case <-time.After(timeout):
 			cancelRun(errDeadline)

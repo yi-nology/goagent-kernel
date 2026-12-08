@@ -115,7 +115,9 @@ func (s SeamRules) panicScan() SeamPanicScan {
 	if ps.Wrappers == nil {
 		ps.Wrappers = []string{
 			"subhub.Do", "subhub.Invoke",
-			"async.GoSafe", "async.RunSafe",
+			"async.GoSafe", "async.GoSafeLabeled",
+			"async.RunSafe", "async.RunSafeLabeled",
+			"async.RunSafeCtx", "async.RunSafeCtxRet",
 			"async.GoSafeWithErr", "async.GoSafeWithContext",
 		}
 	}

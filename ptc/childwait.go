@@ -26,7 +26,7 @@ func waitChildNonBlocking(child *exec.Cmd) error {
 	type res struct{ err error }
 	ch := make(chan res, 1)
 	// 走 async.GoSafe 而非裸 go func（门禁禁止裸 goroutine：panic 杀宿主）。
-	async.GoSafe(func() {
+	async.GoSafeLabeled("ptc.subprocess.wait", func() {
 		ch <- res{err: child.Wait()}
 	})
 	select {

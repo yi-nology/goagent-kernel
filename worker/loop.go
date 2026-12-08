@@ -235,8 +235,8 @@ func (l *Loop) Run(ctx context.Context) error {
 	// 心跳/续期协程：注册心跳 + 在途任务的租约续期，共用一个节拍，
 	// 但**互不阻断**（issue #179）：续期先做——身份的可用性不是任务
 	// 正确性的前置条件，注册表抖动不得吞掉同一拍的租约续期。
-	// 走 async.GoSafe 而非裸 go func（本仓门禁：panic 无法被外层 recover）。
-	async.GoSafe(func() {
+	// 走 async.GoSafeLabeled 而非裸 go func（本仓门禁 + 携带任务归属标签供 PanicHandler 聚合）。
+	async.GoSafeLabeled("worker.loop.heartbeat", func() {
 		l.heartbeat(ctx, claimCancel, reg, set, stopping, &lost, &unconfirmed, done)
 	})
 
@@ -249,9 +249,8 @@ func (l *Loop) Run(ctx context.Context) error {
 	close(stopping) // 在途已收敛：心跳可以收刀（排水期不再保活）
 	<-done
 
-	// 收尾：注销注册（WithoutCancel——ctx 已取消也要把身份还回去，
-	// 否则注册表里留下一个「永不心跳」的幽灵）。
-	if dErr := l.registry.Deregister(context.WithoutCancel(ctx), reg.ID, reg.Token); dErr != nil {
+	// 收尾：注销注册（async.DetachedContext——ctx 已取消也要把身份还回去，并保留 trace/values）。
+	if dErr := l.registry.Deregister(async.DetachedContext(ctx), reg.ID, reg.Token); dErr != nil {
 		runErr = errors.Wrap(dErr, "worker: 注销失败（注册表里可能残留幽灵记录）")
 	}
 	if lost {
