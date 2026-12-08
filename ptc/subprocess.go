@@ -48,6 +48,7 @@ import (
 	"github.com/oagentkit/guardx/wire"
 	"github.com/oekit/concurrency/async"
 	"github.com/oekit/pkg/errors"
+	"github.com/oekit/pkg/procx"
 
 	"github.com/yi-nology/goagent-kernel/egress"
 )
@@ -315,15 +316,16 @@ func (p *SubprocessProvider) run(ctx context.Context, lim runLimits, maxMemory i
 	// 宿主的完整 main）。那种情形下 `pipes.child.Wait()` 会**一直等它退出**，
 	// 于是「等结果有期限」变成「等退出没期限」——挂死从一处挪到另一处。
 	//
-	// 故这里的顺序是：**先非阻塞地试取状态**——
+	// 先非阻塞地试取状态——
 	//   - 立刻拿到 ⇒ 子进程**自己已结束** ⇒ 那是真死因（被内核杀 / 自己退出）；
 	//   - 拿不到 ⇒ 子进程**还活着** ⇒ 先收刀再取（否则等它退出 = 挂死）。
 	//
 	// 注意这与上面「先取状态再收刀」**不矛盾**：那里的前提是
 	// 「管道 EOF ⇒ 子进程已自己结束」；这里多了一个前提——
 	// 「期限到了 ⇒ 子进程可能还活着」。两个前提要用**同一个动作**
-	// （取状态）分别验证，故用非阻塞探测。
-	waitErr := waitChildNonBlocking(pipes.child)
+	// （取状态）分别验证，故用非阻塞探测（procx.WaitOrKill，50ms 探活窗；
+	// 判据语义上抛 oekit/pkg/procx 后由上游单源维护）。
+	waitErr := procx.WaitOrKill(pipes.child, childWaitProbe)
 
 	// 收刀（无论成功失败）、经 server.Close(ctx)（#80）停收并等调用通道退出，
 	// 再幂等关启动通道（避免孙进程占住 fd 导致 <-serveDone 挂死）。
@@ -352,6 +354,13 @@ func (p *SubprocessProvider) run(ctx context.Context, lim runLimits, maxMemory i
 	}
 	return res, nil
 }
+
+// childWaitProbe 非阻塞探测的等待时长（procx.WaitOrKill 的探活窗）。
+//
+// 取 50ms：足够让「已经结束」的子进程被 Wait 收割（那是微秒级的事），
+// 又不至于让「还活着」的情形多等。**它只影响探测的延迟，不影响正确性**
+// ——两种情形分别走「真死因」与「收刀后取」两条确定的路径。
+const childWaitProbe = 50 * time.Millisecond
 
 // pipeRW 把两条单向管道合成一个 io.ReadWriteCloser。
 //
