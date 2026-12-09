@@ -2,7 +2,8 @@
 # 门禁（make ledgercheck）只读本文件、不联网；刷新需要 gh 与网络。
 updated: 2026-12-09
 issues:
-  666: open
+  678: open
+  666: closed
   665: closed
   664: open
   663: open
