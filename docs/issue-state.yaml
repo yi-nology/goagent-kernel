@@ -1,7 +1,23 @@
 # 由 make issue-state 刷新——手改无效（重跑会整份覆盖）。
 # 门禁（make ledgercheck）只读本文件、不联网；刷新需要 gh 与网络。
-updated: 2026-12-08
+updated: 2026-12-09
 issues:
+  666: open
+  665: closed
+  664: open
+  663: open
+  662: open
+  661: open
+  660: open
+  659: open
+  658: open
+  657: open
+  656: open
+  655: closed
+  654: closed
+  653: closed
+  652: closed
+  651: open
   636: closed
   635: closed
   634: closed
