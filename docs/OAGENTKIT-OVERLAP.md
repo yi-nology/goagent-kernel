@@ -165,6 +165,33 @@ RECORD 375 条 0 条含 test）。版本差为补丁级，以下均为**行为**
 5 个消费方（eval / reconcile / trajectory / watchdog / worker-faultmatrix），`trajectory`
 3 个（2 个是测试），`watchdog` 零内部引用。）
 
+### 2026-12-09：`sideeffect` 与 `invocation` **成对留任**——恢复轴的一对，不拆着搬
+
+（取证 2026-12-09：kernel @ `ce21f58` / v0.93.0。issue #661 的两面证据逐条实测成立——
+`sideeffect` 生产 1434 行、**Stable**、生产面零本仓 import（仅 `oekit/pkg/encoding` +
+`oekit/pkg/errors`）、全文件（含测试）tool/sandbox/agent/session 四词命中 **0**；
+消费面 kernel **48** 文件（生产 21）+ runtime **45** 文件（生产 23）。）
+
+**留任理由**（成对性，不是单件归属）：
+
+- `sideeffect` 判的是**跨进程副作用至多一次**（幂等键 + 租约 + 栅栏令牌三判合一、执行意图
+  持久化、未知结果对账）；`invocation` 判的是**工具调用账本**。二者合成才闭合崩溃窗口
+  （`invocation/invocation.go:26-35` 明文：两个机制，不是一套）⇒ **单迁一件会把
+  「身份 / 至多一次」劈成两仓**，制造新的跨仓耦合；
+- `sideeffect` 虽零编排 import、概念域偏 oekit，但 `invocation` 的解耦点是 **SessionID 词表**
+  ——它留在本仓（SessionID 是编排词表）⇒ 若 `sideeffect` 单独下沉，两件会跨仓耦合；
+- `sideeffect` 是 **Stable** 核心契约面 ⇒ 单件下沉 = breaking（删导出符号），须走
+  `docs/api-compat.md` 的五步流程 + 废弃窗口。
+
+**若将来要搬，前置是三件事**（缺一件就会造出「同一事实两份真相」或 breaking 变更）：
+
+① **invocation 先解 SessionID 词表**（`invocation` 生产 845 行、生产消费 2 文件；
+   具体解耦面**未量化**——这是本条前置的真实成本，不是零）；
+② `sideeffect` 与 `invocation` **同批迁移**（拆开搬 = 恢复轴劈叉）；
+③ 与 `oekit/pkg/distlock` 的归并讨论**另开**（distlock 有 Locker + 三哨兵 + WithLock 骨架，
+   但确无 fence/intent/uncertain 面 ⇒ 不是同一件，合并要另立提案）。
+
+在那之前不动。**不单件下沉 oekit**（路线 b）——那是 Stable breaking 变更，须先经人工拍板。
 **该让（上游已覆盖或本就属宿主/运行时）**：bashguard 式规则 DSL、permgate、fence、
 澄清/合议/复审/路由、工具调度与限流、tokenizer 估算、provider 消息块形态识别。
 
