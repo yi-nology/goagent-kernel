@@ -44,14 +44,16 @@ import 去重；`make hostsurfacecheck` 的报告行同口径），分 10 组彼
 > | 口径 | 数字 | 是什么 |
 > |---|---|---|
 > | 本文覆盖 | **45** 个 kernel import 包 | README/USAGE 代码块 import 去重（`make hostsurfacecheck` 的报告行同口径；另含上游包接入节，不计入此数）|
-> | 仓里有什么 | **45** 个包 | README 包表口径（机器校验，`make docsync` 判）|
+> | 仓里有什么 | **49** 个包 | README 包表口径（机器校验，`make docsync` 判）|
 > | policy 登记 | **51** 个 module id | `architecture-policy.yaml` 的 `modules` 段（机器校验，`make docsync` 判）|
 > | 生命周期登记 | **56** 个包 | `api-lifecycle.yaml` 的 `packages` 段（机器校验，`make apilifecheck` 判）|
 > 后三个数是**仓库事实**（机器判，漂了即红）；第一个数是**文档取舍的投影**——
 > import 条数由 `hostsurfacecheck` 报（当前 45），但「该不该讲某个包」仍是文档
 > 取舍，机器判不了。
 >
-> **包数口径（机器校验，`make docsync` 判）**：本仓共 **45** 个包（README 包表口径）；
+> **包数口径（机器校验，`make docsync` 判）**：本仓共 **49** 个包（README 包表口径；
+> 49 = 45 个顶层包 + 4 个一级子包——`artifact/artifacttest`、`delegate/delegatetest`、
+> `ownership/ownershiptest`、`runner/runnertest`，子包行自 issue #651 起同样受判）；
 > `architecture-policy.yaml` 的 `modules` 段登记 **51** 个 module id（51 数的是 `modules` 段的 `- id:` 条目；这些 id 覆盖的 root 目录共 **56** 个——`taskboard`
 > 有两个 root（含子包 `taskboard/boardtest`），`invocation` 也有两个（`invocation/invocationtest`），`artifact` 也有两个（`artifact/artifacttest`），`ownership` 也有两个（`ownership/ownershiptest`）。**两个数不是同一种量**：52 数 module id，57 数
 > root 目录）。
