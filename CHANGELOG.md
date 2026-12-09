@@ -2,6 +2,16 @@
 
 > 本文件由 `matrix-tools/scripts/gen_changelogs.py` 从 git 历史生成，按 tag 切段、取每段内的 conventional commit 渲染。
 
+## [v0.93.0] — 2026-12-09
+
+### 归位(概念域) + 门禁(判定面)：skilldisclose 整体上移到 oagentkit/skillkit + docsync 子包行收进包表判定面（#660 / #651）
+
+- **`skilldisclose` 包整体上移**（#660，PR #672）：本仓 `skilldisclose` 包（Experimental）删除，内容整体上抛到 `github.com/oagentkit/skillkit/disclose`——三层判据概念域归位（与 skill 渐进披露同族：`skill` 管内容与加载、`disclose` 管「挑哪几个」）；导出面**逐个同形**（`Skill` / `Catalog` / `New` / `Query` / `Budget` / `MetadataBytes` / `Scored` / `Result` 与 `(*Catalog).Disclose`）⇒ **只有 import 路径变**；该包三侧消费面为零 ⇒ **未提供 Deprecated 门面**（v0.y minor 即可 BREAKING）；随之 api-lifecycle 57→56（Experimental 39→38）/ policy modules 52→51 / HOST-SURFACE 56 包分类 / MATURITY 冻结台账行同步；
+- **docsync 子包行收进包表判定面**（#651，PR #674）：README 包表的 4 条一级子包行（`artifact/artifacttest` / `delegate/delegatetest` / `ownership/ownershiptest` / `runner/runnertest`）此前**不在门禁判定面**——`rowRe` 包名捕获组 `[a-z]+` 不含 `/` ⇒ 行数列 / 依赖列 / 重复行 / 职责列全不判（#650 那次合并把 `ownership/ownershiptest` 行丢了、main 全绿四天无人发现即此因）；现逐列受判，走**既有**判定路径（`measure()` 按 `<pkg>/*.go` 实测，glob 不递归 ⇒ 顶层包与子包各量各的，不重复计数）；
+- **清偿两处从未被机器发现的漂移**：`runner/runnertest` 191 → **382 行（差 2 倍）**——量级误述，正是这道门禁存在的理由；`delegate/delegatetest` 依赖列少写 `oekit/concurrency`；另两行按实测改齐（`artifact/artifacttest` 96 → 107 行）；
+- **新增 4 条子包门禁判据**：一致子包行静默通过 / 行数漂移点名 `alpha/sub` / 依赖漂移 / 子包重复行——最后一条是「子包行真的进了解析面」的**独立**证明（若子包行被漏解析，其余用例会因「没报错」而假绿，这条立刻转红）；
+- **零生产 API 变更**：本版只改门禁的**判定面**与 README/USAGE 的声明值（包数口径 45 → **49** = 45 个顶层包 + 4 个一级子包），**无依赖地板变化** ⇒ 下游**无需 `go mod tidy`**；
+
 ## [v0.92.0] — 2026-12-09
 
 ### 单源(词表/判据)：下游参考实现与读面四件收编——词表主人出结论，适配器删副本（#652-#655）
