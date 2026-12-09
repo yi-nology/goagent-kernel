@@ -2,6 +2,52 @@
 
 > 本文件由 `matrix-tools/scripts/gen_changelogs.py` 从 git 历史生成，按 tag 切段、取每段内的 conventional commit 渲染。
 
+## [v0.94.0] — 2026-12-10
+
+### 重构(taskboard/coord/handoff)：四份同形并发判据收成共享骨架 internal/racejudge（#666）
+
+四处判据是**同一并发判据的四份近似拷贝**（起跑闸 + WaitGroup + 计数 +
+「赢家 / 正常输家 / 没走到争用 / 基础设施故障」四分类，合计 ~215 行）：
+taskboard.ConcurrentClaim / taskboard.DuplicateTokenSubmit /
+coord.ConcurrentTxn / handoff.ConcurrentTake。
+## 改动
+- **新增 internal/racejudge**：起跑闸 + 四分类计数 + 收口时限收成共享骨架。
+  收在 internal 是因为四处分属四个公共包，谁都不是对方的上游 ⇒ 放进任何
+  一个公共包都会造出「A 依赖 B」的依赖方向债；而 internal 无对外承诺 ⇒
+  骨架形态演进不留破坏面（宿主既不可 import 也不用升级）。
+- **四处各留 ~15 行词表适配**（各包的错误哨兵怎么归类）+ 收尾判据，
+  **行为逐字不变**：赢家数、输家错误分类、基础设施故障可辨、超时措辞、
+  「没走到争用」的点名全部保持原样。
+- **共享层不许放宽牙齿**：基础设施故障**原样**返回（包装文案归各包），
+  绝不混进输家计数——把存储故障算成输家，判据会在存储坏掉时变绿。
+- 连带登记：architecture-policy（新增 racejudge module + 三处 requires +
+  scan_roots）、api-lifecycle（Experimental）、docs/error-semantics（ErrTimeout）、
+  docs/HOST-SURFACE.md、docs/PLANES.md、docs/MATURITY.md、docs/api-compat.md、
+  docs/USAGE.md（登记数）、README（包表依赖列 + 工程底座三个数）、seam-baseline。
+## 第二项：worker 双续期环的口径裁定（#666 第二问）
+- **裁定结论：分治，不合并**。worker.Loop 的在途续期环与 worker.LeaseSession
+  的会话续期环**不是**同一机制的两代——服务对象（驱动认领的多条在途任务 vs
+  受管执行器的一次会话的单条租约）、失格粒度（任务级 vs 会话级）、兜底面
+  （失败计数 + 到期调度 vs 本地资格截止）三者都不同。
+- 「按到期时刻动态调度」是**正典**（Loop 侧已按此实现，#266）；LeaseSession
+  的固定节拍是机制面（会话存续期间持有资格有人管），其调度策略升级属
+  #266 车道，不在本单范围。
+- **留痕**：两处包头互指（worker/heartbeat.go 与 worker/managed_lease.go），
+  消除「看起来像漏改」的歧义。
+## 影响面
+- **零对外导出面变化**：新增的是 internal 包（Go 可见性挡住外部引用），
+  四处判据的导出签名与行为逐字未变。
+- 依赖地板零变化 ⇒ **无需 go mod tidy**。
+- 新增两个接缝（internal/racejudge.Runner / Classify）已在 seam-baseline 登记，
+  并按本仓接缝契约写齐三条约束（不得重入 / 不得阻塞 / panic 隔离）。
+## 验了什么
+- GOWORK=off go build ./... ；go test ./... 全绿；gofmt 干净；go vet 干净
+- 本地门禁：docsync / apilifecheck / archcheck / seamcheck / ledgercheck /
+  acceptancecheck / routecheck / invariantcheck / hostsurfacecheck /
+  semanticscheck / planecheck / deploycheck / storagecheck / hygiene 全绿
+- 共享骨架自带用例：四类计数 / NotReached 下标点名 / 故障原样返回且赢家数
+  仍带出 / 收口超时 / 零竞争者拒绝 / 竞争者 panic 被隔离
+
 ## [v0.93.1] — 2026-12-09
 
 ### 留任(恢复轴)：`sideeffect` 与 `invocation` 成对留任——恢复轴的一对，不拆着搬（#661）
