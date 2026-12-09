@@ -78,6 +78,7 @@ updated: 2026-12-09
 | internal/routeledger | 维持演进 | — | — | — | 内部件，路线对账门禁专用 |
 | internal/invariantledger | 维持演进 | — | — | — | 内部件，#523 对账门禁专用（11-28 立包） |
 | internal/hostsurface | 维持演进 | — | — | — | 内部件，#524 接入面门禁专用（11-28 立包） |
+| internal/racejudge | 维持演进 | — | — | — | 内部件，#666 四份同形并发判据的共享骨架（12-09 立包） |
 | backend | 维持演进 | — | runtime 真实 import | TestFaultSilentBudgetCannotWinOnWeakestIsolation（沉默预算不得被最弱档选中）+ 基础设施故障与作业失败分层用例 | 执行后端契约刚立，Docker/K8s 接入形态待真实引擎磨合；故障路径已有选路与失败分层两类注入 |
 | handoff | 维持演进 | — | — | TestFaultExpiredTicketLateTakeAndReplyRejected（#631：过期单三形态 + 代次递增） | 四问契约草案刚落，跨进程存储形态未定；TTL 过期边界已有机判面 |
 | ownership | 维持演进 | — | — | TestFaultCandidateEpochCommitRejectedBeforeConfirm + TestOwnershipTransferInterleavingExhaustive（#636）+ ownership/ownershiptest 契约套件接 MemoryAuthority（#631） | 单提交新件（11-17）；换代边界与交错已有机判面（#636/#631），落库形态与真实多区域接入未验证 |
@@ -171,6 +172,7 @@ updated: 2026-12-09
 | internal/routeledger | 明文留 | 内部件，路线对账门禁专用 | 1.0 | apilifecheck | open |
 | internal/invariantledger | 明文留 | 内部件，#523 对账门禁专用 | 1.0 | apilifecheck | open |
 | internal/hostsurface | 明文留 | 内部件，#524/#635 接入面与接入指针门禁专用 | 1.0 | apilifecheck | open |
+| internal/racejudge | 明文留 | 内部件，#666 并发判据共享骨架（Go 可见性挡外） | 1.0 | apilifecheck | open |
 | backend | 明文留 | 执行后端契约刚立，Docker/K8s 接入形态待真实引擎磨合 | 1.0 | apilifecheck | open |
 | handoff | 明文留 | 四问契约草案刚落，跨进程存储形态未定；TTL 过期边界已机判（#631） | 1.0 | apilifecheck | open |
 | ownership | 明文留 | 契约套件与协议穷举已立（#631/#636），共享权威落库形态与真实多区域接入未验证 | 1.0 | apilifecheck | open |

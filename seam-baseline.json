@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "declarations": 95,
-  "callsites": 566,
-  "fully_written": 5,
+  "declarations": 97,
+  "callsites": 568,
+  "fully_written": 7,
   "seams": [
     {
       "id": "artifact/artifacttest.Resolver",
@@ -305,6 +305,26 @@
       "id": "hookengine.Runner",
       "kind": "interface",
       "callsites": 2
+    },
+    {
+      "id": "internal/racejudge.Classify",
+      "kind": "func",
+      "callsites": 1,
+      "written": [
+        "reentry",
+        "blocking",
+        "panic"
+      ]
+    },
+    {
+      "id": "internal/racejudge.Runner",
+      "kind": "func",
+      "callsites": 1,
+      "written": [
+        "reentry",
+        "blocking",
+        "panic"
+      ]
     },
     {
       "id": "invocation.Store",
