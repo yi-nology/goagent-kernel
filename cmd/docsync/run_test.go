@@ -201,3 +201,84 @@ func TestRunRejectsPackageWithoutProductionFiles(t *testing.T) {
 		t.Fatalf("应报「没有生产 .go 文件」，实得 %v", err)
 	}
 }
+
+// TestRunAcceptsConsistentSubPackageRow 正向：子包行（`a/b` 形态）与顶层包行同判。
+//
+// 这条与下面三条同源：判定面收进子包行后，子包行必须**逐列**受判——
+// 行数、依赖、重复行、职责列，一样都不能漏。
+func TestRunAcceptsConsistentSubPackageRow(t *testing.T) {
+	fixtureRepo(t, pkgTable(
+		"| `alpha` | 3 | 无 | 顶层包 |",
+		"| `alpha/sub` | 3 | 无 | 一级子包 |",
+	), map[string]string{
+		"alpha/a.go":     "package alpha\n\nvar X = 1\n",
+		"alpha/sub/s.go": "package sub\n\nvar Y = 1\n",
+	})
+	if err := run(); err != nil {
+		t.Fatalf("一致的子包行不该报错: %v", err)
+	}
+}
+
+// TestRunCatchesSubPackageRowDrift 子包行的行数漂移必须报出来。
+//
+// # 这条钉的就是 issue #651 那个盲区
+//
+// 此前 `rowRe` 的包名捕获组是 `[a-z]+`（不含 `/`）⇒ 子包行整体不在判定面。
+// 本仓 README 的 `runner/runnertest` 行长期写 191 行、实际 382 行（**差 2 倍**），
+// 在旧口径下**永远绿**——门禁对这条行完全失明。
+//
+// 断言的是「报的是这一条」，不是「报了个错」：漂移确实报了但报的是另一条问题，
+// 维护者按提示改完仍是红。
+func TestRunCatchesSubPackageRowDrift(t *testing.T) {
+	body := "package sub\n" + strings.Repeat("\n// 填充\n", 50)
+	fixtureRepo(t, pkgTable("| `alpha/sub` | 3 | 无 | 一级子包 |"), map[string]string{
+		"alpha/sub/s.go": body,
+	})
+	err := run()
+	if err == nil || !strings.Contains(err.Error(), "超过容差") {
+		t.Fatalf("子包行行数漂移时应报「超过容差」，实得 %v", err)
+	}
+	if !strings.Contains(err.Error(), "alpha/sub") {
+		t.Fatalf("报错应点名 alpha/sub，实得 %v", err)
+	}
+}
+
+// TestRunCatchesSubPackageDependencyDrift 子包行的依赖列漂移必须报出来。
+//
+// 依赖列是**逐项比对**（长度 + 后缀匹配），少写一项即判红——
+// 顶层包如此，子包行也必须如此（issue #651 的另一半）。
+func TestRunCatchesSubPackageDependencyDrift(t *testing.T) {
+	fixtureRepo(t, pkgTable("| `alpha/sub` | 3 | 无 | 一级子包 |"), map[string]string{
+		"alpha/sub/s.go": "package sub\n\nimport _ \"github.com/oekit/pkg/errors\"\n",
+	})
+	err := run()
+	if err == nil || !strings.Contains(err.Error(), "依赖写") {
+		t.Fatalf("子包行依赖漂移时应报「依赖写」，实得 %v", err)
+	}
+	if !strings.Contains(err.Error(), "alpha/sub") {
+		t.Fatalf("报错应点名 alpha/sub，实得 %v", err)
+	}
+}
+
+// TestRunRejectsDuplicateSubPackageRow 同一子包出现两行：必须报重复。
+//
+// # 这条是「子包行真的进了判定面」的**独立**证明
+//
+// 重复行检测只在**已解析出来的行**之间比对。若子包行压根没被解析出来
+// （旧口径下正是如此），这条用例会安静通过——于是「子包行被漏判」这件事
+// 本身就没有任何用例能抓住。
+//
+// 有了它：子包行一旦从解析面掉出去（改回 `[a-z]+`、或改判定面时误伤），
+// 本用例立刻转红。
+func TestRunRejectsDuplicateSubPackageRow(t *testing.T) {
+	fixtureRepo(t, pkgTable(
+		"| `alpha/sub` | 3 | 无 | 一级子包 |",
+		"| `alpha/sub` | 3 | 无 | 重复的一行 |",
+	), map[string]string{
+		"alpha/sub/s.go": "package sub\n\nvar Y = 1\n",
+	})
+	err := run()
+	if err == nil || !strings.Contains(err.Error(), "重复行") {
+		t.Fatalf("子包行重复时应报「重复行」，实得 %v", err)
+	}
+}

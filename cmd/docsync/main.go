@@ -1,6 +1,7 @@
 // Command docsync 校验 README 的声明面与仓库实际状态一致：
 //
 //   - 包清单表：包名 / 生产行数（相对容差）/ 外部依赖（见 pkgtable.go）
+//     ——顶层包与**一级子包**（`a/b` 形态的行）同判，见 rowRe 处注释
 //   - 「工程底座」表：生产行数、生产文件数、测试文件数（**判相等**，见 baseline.go）
 //   - 职责列里手抄的三张判定词表：与代码导出常量逐值一致（见 wordtables.go）
 //
@@ -48,7 +49,25 @@ type row struct {
 
 var (
 	// 表头：| `pkg` | loc | deps | 职责 |
-	rowRe = regexp.MustCompile("^\\|\\s*`([a-z]+)`\\s*\\|\\s*([0-9]+)\\s*\\|\\s*([^|]*?)\\s*\\|\\s*(.*?)\\s*\\|$")
+	//
+	// 包名捕获组允许**一级子包路径**（`a/b`）：README 包表里有 4 条子包行
+	// （`artifact/artifacttest` / `delegate/delegatetest` /
+	// `ownership/ownershiptest` / `runner/runnertest`），行形态与顶层包行完全一致。
+	//
+	// # 为什么必须把它们收进判定面（issue #651）
+	//
+	// 此前捕获组是 `[a-z]+`（**不含 `/`**）⇒ 这 4 条行整体不在判定面：
+	// 行数列、依赖列、重复行检测、职责列词表判据（wordtables.go 同理只判命中的行）
+	// 全都不判。这不是假想——#650 那次合并把 `ownership/ownershiptest` 行丢了
+	//（同场事故还把 HOST-SURFACE 三分类表从 57 截断到 16），main 全绿，
+	// 之后 #647 / #648 / #649 三次合并都没人发现，直到 #650 的对账才检出。
+	//
+	// # 放宽后子包行走**既有**判定路径，不需要新口径
+	//
+	// measure() 按 `<pkg>/*.go` 实测（pkgtable.go），顶层包与子包各量各的：
+	// glob 不递归 ⇒ 子包文件不会被算进顶层包的行数，也不会重复计数。
+	// 行数容差（25%）与依赖列比对口径对子包行同样适用。
+	rowRe = regexp.MustCompile("^\\|\\s*`([a-z]+(?:/[a-z]+)?)`\\s*\\|\\s*([0-9]+)\\s*\\|\\s*([^|]*?)\\s*\\|\\s*(.*?)\\s*\\|$")
 	// 外部依赖判定：第二段起表示子路径；仓内自身的 module 不算外部。
 	selfModule = "github.com/yi-nology/goagent-kernel"
 )
