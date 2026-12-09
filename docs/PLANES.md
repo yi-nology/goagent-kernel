@@ -54,7 +54,6 @@ updated: 2026-12-08
 | `egress` | E | 出站强制件（代理与网络策略执行面） |
 | `gatecheck` | C | 门禁判据装配：审批×沙箱联合准入裁决 |
 | `preset` | C | 命名权限预设：档位×审批×出口的审批配置面 |
-| `skilldisclose` | E | 技能披露面（skill 对模型的可见性） |
 | `hookengine` | C | 钩子判定面：匹配 / allow-deny 裁决 / 顺序收口 |
 | `delegate` | C | 改派委托骨架（跨域兜底的判定与执行步） |
 | `delegate/delegatetest` | X | delegate 共享契约测试套件（Executor + 终态接纳 Sink） |

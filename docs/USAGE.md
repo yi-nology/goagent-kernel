@@ -44,15 +44,15 @@ import 去重；`make hostsurfacecheck` 的报告行同口径），分 10 组彼
 > | 口径 | 数字 | 是什么 |
 > |---|---|---|
 > | 本文覆盖 | **45** 个 kernel import 包 | README/USAGE 代码块 import 去重（`make hostsurfacecheck` 的报告行同口径；另含上游包接入节，不计入此数）|
-> | 仓里有什么 | **46** 个包 | README 包表口径（机器校验，`make docsync` 判）|
-> | policy 登记 | **52** 个 module id | `architecture-policy.yaml` 的 `modules` 段（机器校验，`make docsync` 判）|
-> | 生命周期登记 | **57** 个包 | `api-lifecycle.yaml` 的 `packages` 段（机器校验，`make apilifecheck` 判）|
+> | 仓里有什么 | **45** 个包 | README 包表口径（机器校验，`make docsync` 判）|
+> | policy 登记 | **51** 个 module id | `architecture-policy.yaml` 的 `modules` 段（机器校验，`make docsync` 判）|
+> | 生命周期登记 | **56** 个包 | `api-lifecycle.yaml` 的 `packages` 段（机器校验，`make apilifecheck` 判）|
 > 后三个数是**仓库事实**（机器判，漂了即红）；第一个数是**文档取舍的投影**——
 > import 条数由 `hostsurfacecheck` 报（当前 45），但「该不该讲某个包」仍是文档
 > 取舍，机器判不了。
 >
-> **包数口径（机器校验，`make docsync` 判）**：本仓共 **46** 个包（README 包表口径）；
-> `architecture-policy.yaml` 的 `modules` 段登记 **52** 个 module id（52 数的是 `modules` 段的 `- id:` 条目；这些 id 覆盖的 root 目录共 **57** 个——`taskboard`
+> **包数口径（机器校验，`make docsync` 判）**：本仓共 **45** 个包（README 包表口径）；
+> `architecture-policy.yaml` 的 `modules` 段登记 **51** 个 module id（51 数的是 `modules` 段的 `- id:` 条目；这些 id 覆盖的 root 目录共 **56** 个——`taskboard`
 > 有两个 root（含子包 `taskboard/boardtest`），`invocation` 也有两个（`invocation/invocationtest`），`artifact` 也有两个（`artifact/artifacttest`），`ownership` 也有两个（`ownership/ownershiptest`）。**两个数不是同一种量**：52 数 module id，57 数
 > root 目录）。
 >
@@ -2645,12 +2645,11 @@ winners, err := taskboard.ConcurrentClaim(ctx, board, "t-1", []taskboard.AgentID
 - `ConcurrentClaim` 区分三种结果：`ErrTaken`（有输家，说明原子性成立）、`ErrBlocked`（压根没到争用）、
   其它 = **基础设施故障**。把后者当成「原子性没问题」是本判据最容易犯的误读。
 
-#### 其余六个：什么时候你需要它
+#### 其余五个：什么时候你需要它
 
 | 包 | 你需要它的信号 | 最容易接错的一点 |
 |---|---|---|
 | 上游 `promptx/sessionref` | 要把**另一个会话的结论**注入当前上下文 | 只判 TTL 不判版本。长 TTL + 源高频更新是最常见的失效形态；版本**回退**同样要判 stale |
-| `skilldisclose` | 技能数量多到不能全塞进 prompt | 把「相关度」和「点名」混成一个分数——用户已明确表达的意图会被相关度压过去 |
 | `hookengine` | 要支持 hooks，但不想被某一种传输（外部进程 / 插件包）焊死 | 让非阻塞 hook 参与裁决。它一旦能影响裁决就只是「慢的阻塞 hook」，而你会以为它是旁路的 |
 | 上游 `promptx/memorypipe` | 要把长期记忆注入 prompt | `scope` 做父级兜底。按 `project` 查却回退到 `global`，作用域就失去了意义，而报告完全正常 |
 | `delegate` | 要把任务交给异构执行方（ACP 一类） | 按配置书写顺序取第一个执行方。一次无关重排就会换掉执行方——应取能力**最少**者 |

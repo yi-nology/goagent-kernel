@@ -50,7 +50,7 @@ title: 能力详解
     <text x="380" y="294" text-anchor="middle" fill="var(--k-diagram-text-mute)" font-size="10.5">retryplan · sideeffect · sidetest</text>
     <rect x="520" y="244" width="220" height="72" rx="10" fill="var(--k-diagram-panel-alt)" stroke="var(--k-diagram-stroke)"/>
     <text x="630" y="270" text-anchor="middle">⑨ 协作与治理</text>
-    <text x="630" y="294" text-anchor="middle" fill="var(--k-diagram-text-mute)" font-size="10.5">taskboard · skilldisclose · hookengine · memorypipe…</text>
+    <text x="630" y="294" text-anchor="middle" fill="var(--k-diagram-text-mute)" font-size="10.5">taskboard · hookengine · memorypipe…</text>
   </g>
   <line x1="380" y1="316" x2="380" y2="338" stroke="var(--k-diagram-blue)" stroke-width="1.5" marker-end="url(#ar1)"/>
   <rect x="200" y="344" width="360" height="38" rx="10" fill="var(--k-diagram-panel)" stroke="var(--k-diagram-stroke)"/>
@@ -389,7 +389,7 @@ title: 能力详解
 
 ## 9 · 协作与治理面
 
-`taskboard`（多 agent 认领与依赖）· `skilldisclose`（技能渐进披露）·
+`taskboard`（多 agent 认领与依赖）·
 `hookengine`（钩子装配）· `memorypipe`（记忆管道）· `trajectory`（轨迹）·
 `toolname`（工具名净化）· `gatecheck`（审批 × 档位联合判据）·
 `sessionref` / `worktree` / `delegate`（会话引用 / 工作树 / 委派）。

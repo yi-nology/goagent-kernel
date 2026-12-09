@@ -27,7 +27,8 @@ type Match struct {
 //
 // 为什么要有它：Search 的返回值只有命中项，调用方拿不到「还有更多候选」的信号。
 // 模型看到三条就会认定「就这三个工具相关」，宿主也无法据此决定要不要再检索一次。
-// 字段名与 skilldisclose.Result 对齐：Truncated 同义（裁剪发生了），Omitted 给出
+// 字段名与 oagentkit/skillkit disclose.Result 对齐（原 kernel skilldisclose，#660）：
+// Truncated 同义（裁剪发生了），Omitted 给出
 // 「还有多少条未披露」。
 type SearchResult struct {
 	// Matches 与 Search 返回值相同：按 (分值降序, 名字升序) 排好并已截断的命中。
@@ -60,7 +61,7 @@ func (c *Catalog) Search(query string) []Match {
 
 // SearchWithMeta 与 Search 同一次检索，额外返回截断统计（Total / Omitted / Truncated）。
 //
-// Truncated 的语义与 skilldisclose.Result.Truncated 对齐：**预算/上限裁掉了候选**
+// Truncated 的语义与 oagentkit/skillkit disclose.Result.Truncated 对齐：**预算/上限裁掉了候选**
 // 就必须标出来，静默截断会让调用方以为「就这几个」。
 func (c *Catalog) SearchWithMeta(query string) SearchResult {
 	matches, total := c.search(query)

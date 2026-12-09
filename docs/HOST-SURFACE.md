@@ -89,7 +89,6 @@ import 去重**（`make hostsurfacecheck` 报告行的「N 条文档 import」�
 | egress | 可选 | 出站强制件（代理与网络策略的执行面） |
 | gatecheck | 可选 | 门禁判据装配（准入裁决的组合面） |
 | preset | 可选 | 预设装配（档位 / 策略包的打包面） |
-| skilldisclose | 可选 | 技能披露面（skill 对模型的可见性） |
 | hookengine | 可选 | 钩子裁决引擎（宿主回调的编排序次） |
 | delegate | 可选 | 委托契约：能力判定 / 三值回执 / 执行结果三轴 / 终态接纳面 Sink（身份与围栏同源，未知态只走对账） |
 | delegate/delegatetest | 可选 | delegate 的共享契约套件：`Run`（Executor）+ `RunSink`（终态接纳）+ 两类 Fake + 15 场景矩阵（硬失败不跳过） |

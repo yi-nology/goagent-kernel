@@ -143,10 +143,6 @@ packages:
     level: Experimental
     since: v0.33.0
     reason: 预设集随「档位×审批×出口」三件判据演进，三件其一未冻结则预设组合还会变。
-  - pkg: skilldisclose
-    level: Experimental
-    since: v0.33.0
-    reason: 三信号触发权重（点名>资源>描述）仍在校准，检索面未冻结。
   - pkg: hookengine
     level: Experimental
     since: v0.33.0
