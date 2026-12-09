@@ -2,6 +2,16 @@
 
 > 本文件由 `matrix-tools/scripts/gen_changelogs.py` 从 git 历史生成，按 tag 切段、取每段内的 conventional commit 渲染。
 
+## [v0.92.0] — 2026-12-09
+
+### 单源(词表/判据)：下游参考实现与读面四件收编——词表主人出结论，适配器删副本（#652-#655）
+
+- **`delegate.ToContractStatus`**（#652）：生命周期 → contract 状态词映射单源（completed→succeeded、failed/rejected/unsupported→failed、timeout→timed_out、cancelled→cancelled、非终局→running），终局判定复用既有 `Lifecycle.Terminal`——下游 trace 不再手拼第二张含 delegate 词的合并终态表；architecture-policy delegate.requires 增补 contract（映射的直接依据）；
+- **`eventbus.Normalize` / `eventbus.StepIDArg`**（#653）：存储落库口径归一单源（Level 缺省 info + Payload nil → 空对象；*uint64 → SQL 整型绑定形态）——pgstore/sqliteadapter 两个参考适配器各带的逐字同形私有副本随下游升级删除；与发布路径判据（Clone/ID 清零/OccurredAt 补钟）的分工写进 godoc；
+- **`tenant.Resolve`**（#654）：声明租户 vs 上下文租户一致性裁决单源（scoped=false 回落 declared / scoped=true fail-closed / 冲突 ⇒ ErrTenantMismatch 拒绝猜测）——下游双份逐字副本与双哨兵收编，errors.Is 跨适配器判定到同一哨兵；
+- **`taskboard.MintLeaseToken`**（#655）：`tok-` 前缀 + 16 字节 hex 租约令牌铸造单源（fail-fast 不降级可预测令牌——ABA 封死的前提）——下游双份 mintToken 收编；
+- 下游接入：goagent-runtime 的 trace / pgstore / sqliteadapter 随地板升级收编（error-semantics.md 同步登记 ErrTenantMismatch / ErrMintToken 两哨兵）。
+
 ## [v0.91.0] — 2026-12-09
 
 ### 验收(所有权)：跨执行模型的所有权与并发一致性组合验收矩阵（#631）
