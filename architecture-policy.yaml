@@ -363,7 +363,7 @@ modules:
 
   - id: delegate
     roots: [delegate, delegate/delegatetest]
-    requires: ["ext:github.com/oekit/concurrency", "ext:github.com/oekit/pkg"]
+    requires: [contract, "ext:github.com/oekit/concurrency", "ext:github.com/oekit/pkg"] # 生命周期→contract 状态词映射单源 ToContractStatus（issue #652：词表主人出结论，下游不拼第二张终态表）
     owner: harness
     managed: true
     notes: |
