@@ -2,8 +2,9 @@ package tenant
 
 import (
 	"context"
-	"errors"
 	"testing"
+
+	"github.com/oekit/pkg/errors"
 )
 
 // TestResolve #654：三段判定的顺序与口径钉子（scoped=false 回落 declared；

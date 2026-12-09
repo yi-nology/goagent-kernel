@@ -333,6 +333,7 @@
 | `ErrNoContext` | 写路径判据在未注入租户上下文时被调用（fail-closed，配额判定同） | 修声明：先 `WithContext` 注入上下文再走写路径；读路径用 `From`（宽容）不报错 |
 | `ErrUnauthorized` | 授权不足（required 不在注入上下文的 Scopes 内） | 放弃本次动作并换有权限的上下文；重试不会让凭据多出权限 |
 | `ErrQuotaExceeded` | 配额超限（Enforce 判定出口，明细随包装链消息携带） | 等配额释放或提升限额后重试；结构性超限按拒绝处理，不绕过 Enforce |
+| `ErrTenantMismatch` | 写入声明的租户与上下文租户不一致（`Resolve` 裁决，拒绝猜测） | 修声明：核对写入声明与注入上下文哪个是错的——同一份写入只能有一个租户结论 |
 
 ### tooldisclose
 
