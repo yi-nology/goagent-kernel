@@ -2,6 +2,15 @@
 
 > 本文件由 `matrix-tools/scripts/gen_changelogs.py` 从 git 历史生成，按 tag 切段、取每段内的 conventional commit 渲染。
 
+## [v0.93.1] — 2026-12-09
+
+### 留任(恢复轴)：`sideeffect` 与 `invocation` 成对留任——恢复轴的一对，不拆着搬（#661）
+
+- **`docs/OAGENTKIT-OVERLAP.md` §四 增补「成对留任 + 搬迁前置」条目**（issue #661 的路线 a）：`sideeffect`（跨进程副作用至多一次：幂等键 + 租约 + 栅栏令牌三判合一、执行意图持久化、未知结果对账）与 `invocation`（工具调用账本）构成**恢复轴的一对**（`invocation/invocation.go:26-35` 明文：两个机制，不是一套；两者合成才闭合崩溃窗口）⇒ **单迁一件会把「身份 / 至多一次」劈成两仓**，制造新的跨仓耦合；
+- **留任的判据与代价**（本轮实测，kernel @ `ce21f58`）：`sideeffect` 生产 1434 行、**Stable**（`api-lifecycle.yaml:45-48`）、生产面零本仓 import（仅 `oekit/pkg/encoding` + `oekit/pkg/errors`）、全文件（含测试）tool/sandbox/agent/session 四词命中 **0**；消费面 kernel **48** 文件（生产 21）+ runtime **45** 文件（生产 23）⇒ 概念域虽偏 oekit，但迁出成本与劈叉风险都高于收益；
+- **搬迁前置写明三件事**（缺一件就会造出「同一事实两份真相」或 breaking 变更）：① `invocation` 先解 SessionID 词表（解耦面**未量化**，是本条前置的真实成本而非零）；② 两件**同批迁移**；③ 与 `oekit/pkg/distlock` 的归并**另开提案**（distlock 确无 fence/intent/uncertain 面，不是同一件）；
+- **不单件下沉 oekit**（路线 b）：那是 Stable 核心契约面的 breaking 变更（删导出符号），须走 `docs/api-compat.md` 的五步流程 + 废弃窗口 ⇒ 按巡检规范升级给人工拍板，**本版不含该路线的任何代码**；
+- **零生产 API 变更**：本版只改本仓一份文档（`docs/OAGENTKIT-OVERLAP.md`），**无导出符号变化、无依赖地板变化、无公共 API 变化** ⇒ 下游**无需 `go mod tidy`**。
 ## [v0.93.0] — 2026-12-09
 
 ### 归位(概念域) + 门禁(判定面)：skilldisclose 整体上移到 oagentkit/skillkit + docsync 子包行收进包表判定面（#660 / #651）
