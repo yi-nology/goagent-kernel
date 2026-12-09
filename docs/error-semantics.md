@@ -325,6 +325,7 @@
 | `ErrLeaseLost` | 令牌不匹配（租约已易主或被释放过），或**租约已过期**（`Complete` 侧，issue #497：资格在到期时刻终止） | 对账：本次操作作废，重新 `Claim`（过期 ⇒ 任务已可被接管，先看它归了谁） |
 | `ErrInvalidBatch` | 批量领取数量非正（`ClaimReady` 的 n <= 0） | 修声明：给正整数；零/负数不是「暂时没有活」，不得静默当空结果 |
 | `ErrUnknownState` | 任务状态不在词表内（open/claimed/done/failed），写路径拒绝认领 | 修数据：查状态来源（写库 bug / 跨版本 schema / 截断写）；与体检面 `CodeUnknownState` 同向，不得当成可领任务 |
+| `ErrMintToken` | 底层随机源不可用，`MintLeaseToken` 铸造失败 | 修环境：随机源故障是 fail-fast（不降级为可预测令牌——令牌跨进程不复用不重合是 ABA 封死的前提），恢复后重试 |
 
 ### tenant
 
