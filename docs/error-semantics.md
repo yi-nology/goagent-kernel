@@ -325,6 +325,7 @@
 | `ErrLeaseLost` | 令牌不匹配（租约已易主或被释放过），或**租约已过期**（`Complete` 侧，issue #497：资格在到期时刻终止） | 对账：本次操作作废，重新 `Claim`（过期 ⇒ 任务已可被接管，先看它归了谁） |
 | `ErrInvalidBatch` | 批量领取数量非正（`ClaimReady` 的 n <= 0） | 修声明：给正整数；零/负数不是「暂时没有活」，不得静默当空结果 |
 | `ErrUnknownState` | 任务状态不在词表内（open/claimed/done/failed），写路径拒绝认领 | 修数据：查状态来源（写库 bug / 跨版本 schema / 截断写）；与体检面 `CodeUnknownState` 同向，不得当成可领任务 |
+| `ErrMintToken` | 底层随机源不可用，`MintLeaseToken` 铸造失败 | 修环境：随机源故障是 fail-fast（不降级为可预测令牌——令牌跨进程不复用不重合是 ABA 封死的前提），恢复后重试 |
 
 ### tenant
 
@@ -333,6 +334,7 @@
 | `ErrNoContext` | 写路径判据在未注入租户上下文时被调用（fail-closed，配额判定同） | 修声明：先 `WithContext` 注入上下文再走写路径；读路径用 `From`（宽容）不报错 |
 | `ErrUnauthorized` | 授权不足（required 不在注入上下文的 Scopes 内） | 放弃本次动作并换有权限的上下文；重试不会让凭据多出权限 |
 | `ErrQuotaExceeded` | 配额超限（Enforce 判定出口，明细随包装链消息携带） | 等配额释放或提升限额后重试；结构性超限按拒绝处理，不绕过 Enforce |
+| `ErrTenantMismatch` | 写入声明的租户与上下文租户不一致（`Resolve` 裁决，拒绝猜测） | 修声明：核对写入声明与注入上下文哪个是错的——同一份写入只能有一个租户结论 |
 
 ### tooldisclose
 
