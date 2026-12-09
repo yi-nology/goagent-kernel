@@ -109,7 +109,7 @@
 
 | 组 | 包 | 特征 |
 |---|---|---|
-| **机制面** | `protocol` `scheduling` `eventbus` `dispatch` `statemachine` `contract` `checkpoint` `commitgate` `tooldisclose` `sideeffect` `invocation` `egress` `delta` `drain` `deadline` `runner` `reconcile` `finalize` `steer` `ptc` `backend` `watchdog` `guardset` `trajectory` `eval` `taskboard` `coord` `skilldisclose` `hookengine` `delegate` `artifact` `sop` `handoff` `ownership` `worker` `worktree` `metrics` `cost` `tenant` `controlplane` | 真正的逻辑所在。改这些包 = 改本仓的对外能力。 |
+| **机制面** | `protocol` `scheduling` `eventbus` `dispatch` `statemachine` `contract` `checkpoint` `commitgate` `tooldisclose` `sideeffect` `invocation` `egress` `delta` `drain` `deadline` `runner` `reconcile` `finalize` `steer` `ptc` `backend` `watchdog` `guardset` `trajectory` `eval` `taskboard` `coord` `hookengine` `delegate` `artifact` `sop` `handoff` `ownership` `worker` `worktree` `metrics` `cost` `tenant` `controlplane` | 真正的逻辑所在。改这些包 = 改本仓的对外能力。 |
 | **契约套件** | `sidetest` `taskboard/boardtest` `invocation/invocationtest` `delegate/delegatetest` `artifact/artifacttest` `runner/runnertest` | 判「宿主实现是否满足契约」的**共享判据**（只给「怎么判」，不给生产实现；硬失败不静默跳过；各自配坏实现变异打红验证，由 `make contract` 执行）。 |
 | **组合机制** | `retryplan` `gatecheck` `preset` | 把多个机制的既有判定**组合**成一条结论（与 `guardset` 同族：**组合逻辑归内核，判定归各自机制**）。`retryplan` 只回答「该走哪条路径」；`gatecheck` 把审批层与沙箱层合成一条判定（两层都同意才放行）；`preset` 把档位 × 审批 × 出口收成一份具名组合。三者都**不重新判定**任何东西。**依赖方向是 preset → gatecheck**（高层组装件认识低层判据，反过来不行）。 |
 | **门禁执行体** | `archcheck` `raceprobe` / `cmd/*` | policy 与 race 门禁的可执行面。`archcheck` 与 `raceprobe` 为可导入包，宿主可复用同一套判据；CLI 工具位于 `cmd/`。 |

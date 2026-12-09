@@ -3,7 +3,7 @@ package tooldisclose
 // 检索截断的显式信号（issue #287）。
 //
 // Search 契约写明「已截断」，但返回值只有 Tool+Score：宿主拿不到「还有多少候选
-// 没披露」，模型看到三条就会认定「只有这三个相关」。与 skilldisclose.Result.Truncated
+// 没披露」，模型看到三条就会认定「只有这三个相关」。与 oagentkit/skillkit disclose.Result.Truncated
 // 对齐：裁剪必须可判，不静默。
 
 import (
@@ -30,7 +30,7 @@ func TestSearchWithMetaReportsTruncation(t *testing.T) {
 		t.Fatalf("Omitted 应为 %d，实得 %d", len(ts)-limit, got.Omitted)
 	}
 	if !got.Truncated {
-		t.Fatal("截断了候选就必须标 Truncated（与 skilldisclose.Result.Truncated 同义）")
+		t.Fatal("截断了候选就必须标 Truncated（与 oagentkit/skillkit disclose.Result.Truncated 同义）")
 	}
 	// Search 与 SearchWithMeta 的 Matches 必须逐项一致（同一实现，不另算一份）。
 	plain := c.Search("共用")

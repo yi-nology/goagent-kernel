@@ -136,7 +136,7 @@ packages:
 
 ## 当前定级一览
 
-api-lifecycle.yaml 登记 **57** 个包（Stable 18 / Experimental 39 / Deprecated 0；v0.35.0 删五个 Stable 门面包后口径，v0.47.0 新增 internal/ledgerstatus，v0.50.0 新增 examples/sqliteadapter，v0.50.0 删 examples/sqlitestore，v0.60.0 新增 roundguard，v0.69.0 删 toolname（上移 oekit/pkg，v0.70.0 归位 oagentkit），v0.72.0 新增 raceprobe，v0.73.0 删 netguard/ticket/cmdpolicy（三包上移上游），v0.74.0 新增 internal/acceptancepath 与 internal/routeledger，v0.81.0 新增 internal/invariantledger 与 internal/hostsurface，v0.81.0 新增 delegate/delegatetest（ADR-0012 / #575），v0.82.0 新增 artifact 与 artifact/artifacttest（K-04 / #580），v0.83.0 新增 runner（K-05 / #581），v0.86.0 新增 runner/runnertest（K-05 共享套件），v0.91.0 新增 ownership/ownershiptest（所有权权威共享契约套件，#631））。逐包理由看清单 `reason` 字段；本节只说分组的**依据**：
+api-lifecycle.yaml 登记 **56** 个包（Stable 18 / Experimental 38 / Deprecated 0；v0.35.0 删五个 Stable 门面包后口径，v0.47.0 新增 internal/ledgerstatus，v0.50.0 新增 examples/sqliteadapter，v0.50.0 删 examples/sqlitestore，v0.60.0 新增 roundguard，v0.69.0 删 toolname（上移 oekit/pkg，v0.70.0 归位 oagentkit），v0.72.0 新增 raceprobe，v0.73.0 删 netguard/ticket/cmdpolicy（三包上移上游），v0.74.0 新增 internal/acceptancepath 与 internal/routeledger，v0.81.0 新增 internal/invariantledger 与 internal/hostsurface，v0.81.0 新增 delegate/delegatetest（ADR-0012 / #575），v0.82.0 新增 artifact 与 artifact/artifacttest（K-04 / #580），v0.83.0 新增 runner（K-05 / #581），v0.86.0 新增 runner/runnertest（K-05 共享套件），v0.91.0 新增 ownership/ownershiptest（所有权权威共享契约套件，#631），v0.92.0 删 skilldisclose（上移 oagentkit/skillkit 的 disclose 子包，#660））。逐包理由看清单 `reason` 字段；本节只说分组的**依据**：
 
 - **核心契约面 Stable**：`contract` / `protocol` / `sideeffect` / `taskboard` /
   `checkpoint` / `commitgate` / `statemachine` / `sidetest` / `invocation` /
@@ -153,7 +153,7 @@ api-lifecycle.yaml 登记 **57** 个包（Stable 18 / Experimental 39 / Deprecat
   `trajectory` 投影面随上游事件流扩、`egress` 的声明 / 判据面已齐
   （`Env`/`Verify` + `SatisfiedVerdict` 四档强度 + e2e 三条真请求）但强制件
   在上游、部署形态随宿主；2026-11-06 批次的 `delegate` / `worktree` /
-  `hookengine` / `skilldisclose`），以及**无对外承诺也不该有**的门禁与内部件
+  `hookengine`），以及**无对外承诺也不该有**的门禁与内部件
   （`archcheck` 判据面随 policy 演进、`internal/*` 五件是内部件）。已上移
   上游的包（`budget` / `spill` / `offload` / `pending` / `netguard` /
   `cmdpolicy` / `toolname` / `ticket` 等）不在本组——它们的定级由上游仓的

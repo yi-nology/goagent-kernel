@@ -328,23 +328,6 @@ modules:
       内容比对认错人，这是 commitgate 踩过的坑）；③ **failed 不是终态**
       （一次失败不能把子任务永久钉死，否则宿主的补救路径静默失效）。
 
-  - id: skilldisclose
-    roots: [skilldisclose]
-    requires: ["ext:github.com/oekit/pkg"]
-    owner: harness
-    managed: true
-    notes: |
-      技能披露：确定性挑出该给模型看的那几个技能（P2 里唯一立刻可做的一项）。
-
-      与 tooldisclose 的分工不是「重复」：tooldisclose 的检索键是**工具调用需求**，
-      而技能的触发信号有三种且**强度不同**——点名 > 资源命中 > 描述相关。
-      混成一个分数会让「相关」压过「点名」，而那正是用户已经明确表达过的意图。
-
-      三条判据：点名权重必须高于任何相关度信号；同分按名字（不依赖 map 顺序）；
-      预算裁剪必须显式（静默截断会让宿主以为「就这几个相关」）。空结果必须
-      写明原因——「没有检查」与「检查通过」在调用方看起来一样。
-      #510 复核（2026-11-26）留 kernel 不与 skillkit 合并：判据不同层（本包=挑选判定三信号打分+显式裁剪；skillkit decision=投递面预算渲染+eino 工具封装）；边界=本包管「选哪些+是否裁剪」、skillkit 管「渲染与全文上限」，未来接线单向（本包输出喂 skillkit 渲染）不反向依赖。
-
   - id: hookengine
     roots: [hookengine]
     requires: ["ext:github.com/oekit/pkg"]
@@ -2634,7 +2617,7 @@ thresholds:
   # 耦合提醒（删包时必须同做）：modules 段与 scan_roots 段必须**同步**——
   # 只摘一边，policy 自校验当天即红（「登记在 modules 段却不在 thresholds.scan_roots
   # 段」/「thresholds.scan_roots 项 %q 不存在或无法读取」）。
-  scan_roots: [protocol, statemachine, eventbus, ptc, watchdog, delta, drain, reconcile, contract, checkpoint, sop, artifact, artifact/artifacttest, commitgate, tooldisclose, guardset, sideeffect, sidetest, retryplan, egress, preset, taskboard, taskboard/boardtest, invocation, invocation/invocationtest, skilldisclose, hookengine, delegate, runner, runner/runnertest, worktree, gatecheck, trajectory, archcheck, internal/ledgerstatus, internal/acceptancepath, internal/routeledger, internal/invariantledger, internal/hostsurface, cmd, backend, handoff, ownership, ownership/ownershiptest, eval, coord, worker, scheduling, cost, tenant, controlplane, metrics, finalize, steer, dispatch, deadline, raceprobe]
+  scan_roots: [protocol, statemachine, eventbus, ptc, watchdog, delta, drain, reconcile, contract, checkpoint, sop, artifact, artifact/artifacttest, commitgate, tooldisclose, guardset, sideeffect, sidetest, retryplan, egress, preset, taskboard, taskboard/boardtest, invocation, invocation/invocationtest, hookengine, delegate, runner, runner/runnertest, worktree, gatecheck, trajectory, archcheck, internal/ledgerstatus, internal/acceptancepath, internal/routeledger, internal/invariantledger, internal/hostsurface, cmd, backend, handoff, ownership, ownership/ownershiptest, eval, coord, worker, scheduling, cost, tenant, controlplane, metrics, finalize, steer, dispatch, deadline, raceprobe]
   enforce: true
   # enforce=true 时超阈值即非零退出。切换条件（两条均已满足，2026-10-18 切换）：
   #   1) 现存超限项清零或显式登记为债；
