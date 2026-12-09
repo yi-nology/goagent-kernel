@@ -17,7 +17,9 @@ import (
 // **虚拟地址空间**——Go runtime 的虚拟 arena 预留远超任何有意义的内存帽：
 //
 //	RLIMIT_AS=256MB  → fatal error: runtime: out of memory（runtime 自己起不来）
+//	RLIMIT_AS=1GB    → fatal error: out of memory（同上）
 //	RLIMIT_AS=4GB    → runtime 起来了，但 4GB 里已有 2.2GB 是 runtime 的虚拟预留
+//	RLIMIT_DATA=1GB  → fatal error: out of memory allocating heap arena metadata
 //
 // 即：上限必须设到 GB 量级才起得来，而那时虚拟预留已经吃掉大半——
 // 作为「程序快速分配把宿主撑爆」的兜底，它既兜不住（大数才生效）

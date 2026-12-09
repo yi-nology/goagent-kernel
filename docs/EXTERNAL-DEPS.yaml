@@ -906,22 +906,6 @@ deps:
       exempt: 环境变量就是父子进程协议本身（子进程模式开关）；注入它等于改了协议，不是接缝的正确形态。
       reason: 环境变量就是父子进程协议本身（子进程模式开关）；注入它等于改了协议，不是接缝的正确形态。
     - package: ptc
-      function: linuxMemCgroup.attach
-      deps:
-        - fs
-      role: tool
-      seam: ""
-      exempt: ""
-      reason: 执行外部动作本身就是目的：注入了就能绕过真实文件/真实命令（门禁纪律本身要求读真文件、跑真命令）
-    - package: ptc
-      function: linuxMemCgroup.release
-      deps:
-        - fs
-      role: tool
-      seam: ""
-      exempt: ""
-      reason: 执行外部动作本身就是目的：注入了就能绕过真实文件/真实命令（门禁纪律本身要求读真文件、跑真命令）
-    - package: ptc
       function: mountBindings
       deps:
         - clock
@@ -945,23 +929,6 @@ deps:
       seam: ""
       exempt: ""
       reason: 执行外部动作本身就是目的：注入了就能绕过真实文件/真实命令（门禁纪律本身要求读真文件、跑真命令）
-    - package: ptc
-      function: newMemCgroup
-      deps:
-        - clock
-        - fs
-      role: decide
-      seam: ""
-      exempt: 探测的是**运行环境本身**（这一层 cgroup 上有没有 memory 控制器）——它是「这台机器长什么样」的答案；用例要测的是探测逻辑，自己造目录即可。
-      reason: 探测的是**运行环境本身**（这一层 cgroup 上有没有 memory 控制器）——它是「这台机器长什么样」的答案；用例要测的是探测逻辑，自己造目录即可。
-    - package: ptc
-      function: ownCgroupDir
-      deps:
-        - fs
-      role: decide
-      seam: ""
-      exempt: 读 /proc/self/cgroup 得到的是**本进程在环境里的位置**——它没有「别的取值」可注入。
-      reason: 读 /proc/self/cgroup 得到的是**本进程在环境里的位置**——它没有「别的取值」可注入。
     - package: ptc
       function: runChild
       deps:
