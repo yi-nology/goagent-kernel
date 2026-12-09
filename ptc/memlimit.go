@@ -55,15 +55,17 @@ type memCgroup interface {
 // procx.ErrMemLimitUnsupported；这里桥接回本包哨兵 ErrMemoryLimitUnsupported
 // （宿主判的是本包哨兵，上游哨兵的拼写变化不外溢）。
 func newMemCgroup(maxMemory int64) (memCgroup, error) {
-	if maxMemory <= 0 {
-		return nil, fmt.Errorf("ptc: 内存上限须为正数")
+	if maxMemory <= 0 || maxMemory > 1<<62 {
+		return nil, fmt.Errorf("ptc: 内存上限须为正数且不超过 2^62（实得 %d）", maxMemory)
 	}
 	g, err := procx.NewMemGroup(maxMemory)
 	if err != nil {
-		if errors.Is(err, procx.ErrMemLimitUnsupported) {
-			return nil, fmt.Errorf("%w：%v", ErrMemoryLimitUnsupported, err)
-		}
-		return nil, err
+		// 建组失败对宿主**一律归哨兵**（旧自建实现同口径）：无 cgroup v2、
+		// 无写权限（容器里 mkdir 被拒）、委托建组失败……这些对调用方是同一件事
+		// ——「本环境无法施加内存上限」，宿主据此 fail-closed 不选这个后端。
+		// 上游把「平台不支持」与「权限不足」分成两类哨兵/裸错，那是它的分类学；
+		// 跨过模块边界后分类学不外溢，procx 的具体原因保留在消息里供诊断。
+		return nil, fmt.Errorf("%w：%v", ErrMemoryLimitUnsupported, err)
 	}
 	return &procxMemCgroup{g: g}, nil
 }
