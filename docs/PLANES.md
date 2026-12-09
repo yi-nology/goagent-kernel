@@ -73,6 +73,7 @@ updated: 2026-12-08
 | `internal/routeledger` | X | 路线达成对账判据（本仓门禁用） |
 | `internal/invariantledger` | X | 不变量绑定对账判据（本仓门禁用） |
 | `internal/hostsurface` | X | 接入面绑定对账判据（本仓门禁用） |
+| `internal/racejudge` | X | 并发判据共享骨架（本仓门禁用） |
 | `taskboard/boardtest` | X | 任务板竞争契约测试套件 |
 | `backend` | E | 执行后端注册与出进程执行（容器后端接线面） |
 | `handoff` | C | 跨进程任务交接（负责人改写与回执） |

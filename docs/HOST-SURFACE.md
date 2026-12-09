@@ -119,6 +119,7 @@ import 去重**（`make hostsurfacecheck` 报告行的「N 条文档 import」�
 | internal/routeledger | 内部件 | 路线达成对账判据（本仓门禁用） |
 | internal/invariantledger | 内部件 | 不变量绑定对账判据（本仓 #523 门禁用） |
 | internal/hostsurface | 内部件 | 接入面绑定对账判据（本仓 #524 门禁用） |
+| internal/racejudge | 内部件 | 并发判据共享骨架（本仓 #666 门禁用） |
 | raceprobe | 可选 | race 门禁失败形态判定层（纯函数，留公开路径供跨仓复用——与 archcheck 同物种，Go internal 会挡外仓 import） |
 
 ## 三、判据边界（如实登记）

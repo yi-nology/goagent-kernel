@@ -3,15 +3,22 @@
 // 与 taskboard.ConcurrentClaim 同一形态：让 N 个接收方在同一个起跑线上
 // 同时 Take 同一单，赢家必须恰好 1 个。判据长在包里，宿主的存储实现
 // 被它跑一遍就算验过契约。
+// # 骨架与词表（issue #666）
+//
+// 起跑闸 + 四分类计数 + 收口时限收在 @@internal/racejudge@@——本包的
+// ConcurrentTake 与 taskboard / coord 的同形判据共用它。本包只留**词表**
+// （本包哨兵怎么归类：ErrTaken 是输家、ErrExpired / ErrNotAddressee /
+// ErrAlreadySettled 是「没走到争用」）与**收尾判据**（赢家恰好 1 + 超时措辞 +
+// 点名没走到争用的接收方）。
 package handoff
 
 import (
 	"context"
-	"sync"
 	"time"
 
-	"github.com/oekit/concurrency/async"
 	"github.com/oekit/pkg/errors"
+
+	"github.com/yi-nology/goagent-kernel/internal/racejudge"
 )
 
 // ConcurrentTake 让多个接收方同时领取同一交接单，返回成功者数量。
@@ -33,60 +40,42 @@ func ConcurrentTake(ctx context.Context, s Store, key Key, tos []Agent, ttl time
 	if ttl <= 0 {
 		return 0, errors.New("handoff: 并发领取判据需要正的整体时限")
 	}
-	var (
-		wg      sync.WaitGroup
-		mu      sync.Mutex
-		winners int
-		fatal   []error
-		wrong   []Agent
-	)
-	start := make(chan struct{})
-	for _, to := range tos {
-		receiver := to
-		wg.Add(1)
-		// 走 async.GoSafe 而非裸 go func：本仓门禁禁止裸 goroutine
-		// （panic 无法被外层 recover 捕获，会直接杀掉宿主进程）。
-		async.GoSafeLabeled("handoff.contention.take", func() {
-			defer wg.Done()
-			<-start
-			_, err := s.Take(ctx, key, receiver)
-			mu.Lock()
-			defer mu.Unlock()
+	// 骨架（起跑闸 + 四分类计数 + 收口时限）走 internal/racejudge（issue #666）：
+	// 本函数只留 **词表**（本包的错误哨兵怎么归类）与收尾判据。
+	res, err := racejudge.Run(len(tos), "handoff.contention.take", ttl,
+		func(_ int, err error) racejudge.Class {
 			switch {
 			case err == nil:
-				winners++
+				return racejudge.Winner
 			case errors.Is(err, ErrTaken):
 				// 正常的输家：争用真的发生了。
+				return racejudge.Loser
 			case errors.Is(err, ErrExpired), errors.Is(err, ErrNotAddressee), errors.Is(err, ErrAlreadySettled):
 				// 没走到争用那一步：这次判定没测到想测的东西。
-				wrong = append(wrong, receiver)
+				return racejudge.NotReached
 			default:
-				fatal = append(fatal, err)
+				return racejudge.Fatal
 			}
+		},
+		func(i int) error {
+			_, err := s.Take(ctx, key, tos[i])
+			return err
 		})
+	if err != nil {
+		if errors.Is(err, racejudge.ErrTimeout) {
+			return 0, errors.New("handoff: 并发领取判据超时——存储实现可能挂死")
+		}
+		return 0, errors.Wrap(err, "handoff: 并发领取判据遭遇基础设施故障")
 	}
-	close(start)
-	done := make(chan struct{})
-	// 收口时限：判据自己也不能挂死（走 GoSafe 同一纪律）。
-	async.GoSafeLabeled("handoff.contention.wait", func() {
-		defer close(done)
-		wg.Wait()
-	})
-	timer := time.NewTimer(ttl)
-	defer timer.Stop()
-	select {
-	case <-done:
-	case <-timer.C:
-		return 0, errors.New("handoff: 并发领取判据超时——存储实现可能挂死")
-	}
-	if len(fatal) > 0 {
-		return 0, errors.Wrap(fatal[0], "handoff: 并发领取判据遭遇基础设施故障")
-	}
-	if len(wrong) > 0 {
+	if res.NotReached > 0 {
+		wrong := make([]Agent, 0, len(res.NotReachedIdx))
+		for _, i := range res.NotReachedIdx {
+			wrong = append(wrong, tos[i])
+		}
 		return 0, errors.New("handoff: 有接收方因 " + joinAgents(wrong) + " 未走到争用（判定无效）")
 	}
-	if winners != 1 {
-		return winners, errors.New("handoff: 并发领取赢家数量违反契约（应为 1）")
+	if res.Winners != 1 {
+		return res.Winners, errors.New("handoff: 并发领取赢家数量违反契约（应为 1）")
 	}
-	return winners, nil
+	return res.Winners, nil
 }

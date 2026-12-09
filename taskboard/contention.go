@@ -24,6 +24,13 @@
 // **变绿**——它测到的是「没有人赢」而不是「只有一个赢家」，而两者都符合
 // 「winners <= 1」。
 //
+// # 骨架与词表（issue #666）
+//
+// 起跑闸 + 四分类计数（赢家 / 正常输家 / 没走到争用 / 基础设施故障）收在
+// @@internal/racejudge@@——本包与 coord / handoff 的同形判据共用它（同一并发判据
+// 的四份近似拷贝曾各写一份）。本包只留**词表**（本包哨兵怎么归类）与**收尾
+// 判据**（赢家数 / 没走到争用的措辞）。
+//
 // # 第二条判据：重复令牌（issue #97）
 //
 // @@DuplicateTokenSubmit@ 让多个 worker 同时用**同一个**令牌提交，成功者
@@ -34,11 +41,11 @@ package taskboard
 import (
 	"context"
 	"fmt"
-	"sync"
 	"time"
 
-	"github.com/oekit/concurrency/async"
 	"github.com/oekit/pkg/errors"
+
+	"github.com/yi-nology/goagent-kernel/internal/racejudge"
 )
 
 // ConcurrentClaim 让多个 agent 同时认领同一个任务，返回成功者数量。
@@ -52,49 +59,35 @@ func ConcurrentClaim(ctx context.Context, b Board, id TaskID, agents []AgentID, 
 	if len(agents) == 0 {
 		return 0, errors.New("taskboard: 并发认领判据需要至少一个 agent")
 	}
-	var (
-		wg      sync.WaitGroup
-		mu      sync.Mutex
-		winners int
-		fatal   []error
-		blocked int
-	)
-	start := make(chan struct{})
-	for _, a := range agents {
-		agent := a
-		wg.Add(1)
-		// 走 async.GoSafe 而非裸 go func：本仓门禁禁止裸 goroutine
-		// （panic 无法被外层 recover 捕获，会直接杀掉宿主进程）。
-		async.GoSafeLabeled("taskboard.contention.claim", func() {
-			defer wg.Done()
-			<-start
-			_, err := b.Claim(ctx, id, agent, ClaimRequest{TTL: ttl})
-			mu.Lock()
-			defer mu.Unlock()
+	// 骨架（起跑闸 + 四分类计数）走 internal/racejudge（issue #666）：本函数只留
+	// **词表**（本包的错误哨兵怎么归类）与收尾判据。
+	res, err := racejudge.Run(len(agents), "taskboard.contention.claim", 0,
+		func(_ int, err error) racejudge.Class {
 			switch {
 			case err == nil:
-				winners++
+				return racejudge.Winner
 			case errors.Is(err, ErrTaken):
 				// 正常的输家：这说明争用真的发生了。
+				return racejudge.Loser
 			case errors.Is(err, ErrBlocked):
 				// 依赖未完成不是「输」——它意味着这次判定没走到争用那一步。
-				blocked++
+				return racejudge.NotReached
 			default:
-				fatal = append(fatal, err)
+				return racejudge.Fatal
 			}
+		},
+		func(i int) error {
+			_, err := b.Claim(ctx, id, agents[i], ClaimRequest{TTL: ttl})
+			return err
 		})
+	if err != nil {
+		return res.Winners, errors.Wrap(err, "taskboard: 并发认领出现非争用类错误（判据无法给出结论）")
 	}
-	close(start)
-	wg.Wait()
-
-	if len(fatal) > 0 {
-		return winners, errors.Wrap(fatal[0], "taskboard: 并发认领出现非争用类错误（判据无法给出结论）")
+	if res.NotReached > 0 {
+		return res.Winners, fmt.Errorf("taskboard: 有 %d 个 agent 因依赖未完成被拒——"+
+			"这次并发判定没测到争用（请只在就绪任务上跑本判据）", res.NotReached)
 	}
-	if blocked > 0 {
-		return winners, fmt.Errorf("taskboard: 有 %d 个 agent 因依赖未完成被拒——"+
-			"这次并发判定没测到争用（请只在就绪任务上跑本判据）", blocked)
-	}
-	return winners, nil
+	return res.Winners, nil
 }
 
 // DuplicateTokenSubmit 让多个 worker 同时用**同一个**令牌提交同一任务，
@@ -129,40 +122,23 @@ func DuplicateTokenSubmit(ctx context.Context, b Board, id TaskID, workers int, 
 	if err != nil {
 		return 0, errors.Wrap(err, "taskboard: 重复令牌判据认领失败")
 	}
-	var (
-		wg    sync.WaitGroup
-		mu    sync.Mutex
-		won   int
-		fatal []error
-		lost  int
-	)
-	start := make(chan struct{})
-	for range workers {
-		wg.Add(1)
-		// 走 async.GoSafe 而非裸 go func（同 ConcurrentClaim：本仓门禁禁止
-		// 生产代码裸 goroutine——panic 无法被外层 recover，会杀掉宿主进程）。
-		async.GoSafeLabeled("taskboard.contention.submit", func() {
-			defer wg.Done()
-			<-start
-			e := b.Complete(ctx, id, task.Lease.Token)
-			mu.Lock()
-			defer mu.Unlock()
+	res, err := racejudge.Run(workers, "taskboard.contention.submit", 0,
+		func(_ int, err error) racejudge.Class {
 			switch {
-			case e == nil:
-				won++
-			case errors.Is(e, ErrLeaseLost):
+			case err == nil:
+				return racejudge.Winner
+			case errors.Is(err, ErrLeaseLost):
 				// 正常的输家：说明令牌校验真的发生了。
-				lost++
+				return racejudge.Loser
 			default:
-				fatal = append(fatal, e)
+				return racejudge.Fatal
 			}
+		},
+		func(_ int) error {
+			return b.Complete(ctx, id, task.Lease.Token)
 		})
+	if err != nil {
+		return res.Winners, errors.Wrap(err, "taskboard: 重复令牌判据出现非争用类错误（判据无法给出结论）")
 	}
-	close(start)
-	wg.Wait()
-
-	if len(fatal) > 0 {
-		return won, errors.Wrap(fatal[0], "taskboard: 重复令牌判据出现非争用类错误（判据无法给出结论）")
-	}
-	return won, nil
+	return res.Winners, nil
 }

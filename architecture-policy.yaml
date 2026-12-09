@@ -307,7 +307,7 @@ modules:
 
   - id: taskboard
     roots: [taskboard, taskboard/boardtest]
-    requires: ["ext:github.com/oekit/concurrency", "ext:github.com/oekit/pkg", tenant]
+    requires: ["ext:github.com/oekit/concurrency", "ext:github.com/oekit/pkg", tenant, racejudge] # 并发判据骨架（issue #666）
     owner: harness
     managed: true
     notes: |
@@ -633,6 +633,25 @@ modules:
       GitHub 侧的「已关闭」**不在本判据**（由 ledgercheck 判据 5 全量对账）——
       同一事实判两次就是漂移源。
 
+  - id: racejudge
+    roots: [internal/racejudge]
+    requires: ["ext:github.com/oekit/concurrency", "ext:github.com/oekit/pkg"]
+    owner: harness
+    managed: true
+    notes: |
+      「恰好一个赢家」类并发判据的**共享骨架**（issue #666）：起跑闸 + 四分类计数
+      （赢家 / 正常输家 / 没走到争用 / 基础设施故障）+ 收口时限。四处判据共用它——
+      taskboard.ConcurrentClaim / taskboard.DuplicateTokenSubmit /
+      coord.ConcurrentTxn / handoff.ConcurrentTake——各处只留**词表**（本包的错误
+      哨兵怎么归类）与**收尾判据**（赢家数必须恰好 1、版本必须恰好 +1……）。
+
+      为什么收在 internal：四处判据分属四个公共包，谁都不是对方的上游 ⇒ 放进
+      任何一个公共包都会造出「A 依赖 B」的依赖方向债；internal 无对外承诺 ⇒
+      骨架形态演进不留破坏面（宿主既不可 import 也不用升级）。
+
+      纪律不许在共享层放宽：「基础设施故障不算输家」的牙齿留在本层——故障进
+      Result.FatalErr 并原样返回（包装文案归各包），绝不混进输家计数。
+
   - id: backend
     roots: [backend]
     requires: ["ext:github.com/oagentkit/guardx", "ext:github.com/oekit/pkg"]
@@ -650,7 +669,7 @@ modules:
 
   - id: handoff
     roots: [handoff]
-    requires: [delegate, "ext:github.com/oekit/concurrency", "ext:github.com/oekit/pkg"] # 回执状态词表单源引用 delegate.Status（issue #358）
+    requires: [delegate, racejudge, "ext:github.com/oekit/concurrency", "ext:github.com/oekit/pkg"] # 回执状态词表单源引用 delegate.Status（issue #358）；并发判据骨架（issue #666）
     owner: harness
     managed: true
     notes: |
@@ -725,7 +744,7 @@ modules:
   # 队列、不判可达性——与 dispatch 门面正交，不与上游并存第二份实现。
   - id: coord
     roots: [coord]
-    requires: [sideeffect, taskboard, tenant, "ext:github.com/oekit/concurrency", "ext:github.com/oekit/pkg"]
+    requires: [sideeffect, taskboard, tenant, racejudge, "ext:github.com/oekit/concurrency", "ext:github.com/oekit/pkg"] # 并发判据骨架（issue #666）
     owner: harness
     managed: true
     notes: |
@@ -2617,7 +2636,7 @@ thresholds:
   # 耦合提醒（删包时必须同做）：modules 段与 scan_roots 段必须**同步**——
   # 只摘一边，policy 自校验当天即红（「登记在 modules 段却不在 thresholds.scan_roots
   # 段」/「thresholds.scan_roots 项 %q 不存在或无法读取」）。
-  scan_roots: [protocol, statemachine, eventbus, ptc, watchdog, delta, drain, reconcile, contract, checkpoint, sop, artifact, artifact/artifacttest, commitgate, tooldisclose, guardset, sideeffect, sidetest, retryplan, egress, preset, taskboard, taskboard/boardtest, invocation, invocation/invocationtest, hookengine, delegate, runner, runner/runnertest, worktree, gatecheck, trajectory, archcheck, internal/ledgerstatus, internal/acceptancepath, internal/routeledger, internal/invariantledger, internal/hostsurface, cmd, backend, handoff, ownership, ownership/ownershiptest, eval, coord, worker, scheduling, cost, tenant, controlplane, metrics, finalize, steer, dispatch, deadline, raceprobe]
+  scan_roots: [protocol, statemachine, eventbus, ptc, watchdog, delta, drain, reconcile, contract, checkpoint, sop, artifact, artifact/artifacttest, commitgate, tooldisclose, guardset, sideeffect, sidetest, retryplan, egress, preset, taskboard, taskboard/boardtest, invocation, invocation/invocationtest, hookengine, delegate, runner, runner/runnertest, worktree, gatecheck, trajectory, archcheck, internal/ledgerstatus, internal/acceptancepath, internal/routeledger, internal/invariantledger, internal/hostsurface, internal/racejudge, cmd, backend, handoff, ownership, ownership/ownershiptest, eval, coord, worker, scheduling, cost, tenant, controlplane, metrics, finalize, steer, dispatch, deadline, raceprobe]
   enforce: true
   # enforce=true 时超阈值即非零退出。切换条件（两条均已满足，2026-10-18 切换）：
   #   1) 现存超限项清零或显式登记为债；

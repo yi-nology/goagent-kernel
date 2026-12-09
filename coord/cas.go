@@ -14,16 +14,22 @@
 // 跑一遍即算验过——两个进程内竞争者同时断言同一版本、各自写不同的值，
 // 恰好一个提交成功、版本只前进一格。断言与写入分离的坏实现
 // （先查后写没有原子性）在这里必红。
+// # 骨架与词表（issue #666）
+//
+// 起跑闸 + 四分类计数收在 @@internal/racejudge@@——本包的 ConcurrentTxn 与
+// taskboard / handoff 的同形判据共用它。本包只留**词表**（事务面怎么归类：
+// applied=true 是赢家、applied=false 是输家、error 是基础设施故障）与**收尾
+// 判据**（赢家恰好 1 + 版本恰好 +1）。
 package coord
 
 import (
 	"context"
 	"fmt"
 	"strconv"
-	"sync"
 
-	"github.com/oekit/concurrency/async"
 	"github.com/oekit/pkg/errors"
+
+	"github.com/yi-nology/goagent-kernel/internal/racejudge"
 )
 
 // casMaxAttempts CAS 循环重试上限（正常争用几次内收敛；触顶即报冲突）。
@@ -95,44 +101,32 @@ func ConcurrentTxn(ctx context.Context, b Backend, key string, workers int) erro
 	}
 	v := init[key].Ver
 
-	var (
-		wg    sync.WaitGroup
-		mu    sync.Mutex
-		won   int
-		lost  int
-		fatal []error
-	)
-	start := make(chan struct{})
-	for i := range workers {
-		val := []byte("winner-" + strconv.Itoa(i))
-		wg.Add(1)
-		// 走 async.GoSafe 而非裸 go func（本仓门禁禁止裸 goroutine：
-		// panic 无法被外层 recover，会直接杀掉宿主进程）。
-		async.GoSafeLabeled("coord.cas.contention", func() {
-			defer wg.Done()
-			<-start
-			applied, err := b.Txn(ctx, []Assert{{Key: key, Ver: v}}, []Mutation{{Key: key, Val: val}})
-			mu.Lock()
-			defer mu.Unlock()
+	// 骨架（起跑闸 + 四分类计数）走 internal/racejudge（issue #666）：本函数只留
+	// **词表**（本包的事务面怎么归类）与收尾判据（赢家恰好 1 + 版本恰好 +1）。
+	// applied[i] 只由第 i 个协程写、也只由它自己读（同一协程内顺序）⇒ 无竞态。
+	applied := make([]bool, workers)
+	res, err := racejudge.Run(workers, "coord.cas.contention", 0,
+		func(i int, err error) racejudge.Class {
 			switch {
 			case err != nil:
-				fatal = append(fatal, err)
-			case applied:
-				won++
+				return racejudge.Fatal
+			case applied[i]:
+				return racejudge.Winner
 			default:
-				lost++
+				return racejudge.Loser
 			}
+		},
+		func(i int) error {
+			ok, err := b.Txn(ctx, []Assert{{Key: key, Ver: v}}, []Mutation{{Key: key, Val: []byte("winner-" + strconv.Itoa(i))}})
+			applied[i] = ok
+			return err
 		})
+	if err != nil {
+		return errors.Wrap(err, "coord: 并发原子性判据出现非争用类错误（判据无法给出结论）")
 	}
-	close(start)
-	wg.Wait()
-
-	if len(fatal) > 0 {
-		return errors.Wrap(fatal[0], "coord: 并发原子性判据出现非争用类错误（判据无法给出结论）")
-	}
-	if won != 1 {
+	if res.Winners != 1 {
 		return fmt.Errorf("coord: %d 个竞争者同时断言版本 %d，成功者 = %d，契约要求恰好 1 个（>1 = 断言与写入未原子；0 = 判据没测到争用，输家 %d 个）",
-			workers, v, won, lost)
+			workers, v, res.Winners, res.Losers)
 	}
 	after, err := b.Snapshot(ctx, key)
 	if err != nil {
