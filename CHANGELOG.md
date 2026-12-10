@@ -2,6 +2,16 @@
 
 > 本文件由 `matrix-tools/scripts/gen_changelogs.py` 从 git 历史生成，按 tag 切段、取每段内的 conventional commit 渲染。
 
+## [v0.95.0] — 2026-12-10
+
+### 单源(状态/裁决)：失败跳过入转移表 + Outcome 分类面——两包结论对齐（#678 / #656-K）
+
+- **`statemachine` running→skipped 出边**（#678 方案 A）：失败跳过记完成——与 sop.FailSkip（失败记 skipped 计完成）是同一状态面结论：sop 定策略、转移表定状态落点，两包不再各说各话；skipped 本就是终态，IsTerminal 派生自动跟随；全表机判正用例表派生自动覆盖 + 语义钉子 TestRunningToSkipped_FailedSkipEdge；
+- **`statemachine` created→failed 出边**（同 issue 重构发现）：执行前失败（输入解析/装配期）同属「到达 failed 终态」的合法路径，与 running→failed（执行期失败）并存；
+- **`sideeffect.Classify`**（#656-K）：判定结果分类面——contended 双形态（err==nil 正常竞争未施加 = ClassContendedClean ≠ err!=nil 闸故障 = ClassFailed）与「未定义结论不盲调 err.Error()」两条本仓语义知识单源到词表主人；文案映射留宿主（领域概念）；
+- architecture-policy statemachine notes 记录与 sop.FailSkip 的语义联动；
+- 下游接入：goagent-runtime workflow 节点状态写收编 statemachine 转移表（G①）、pipeline 收编 Classify（#656 一节 F/K 遗留清偿）。
+
 ## [v0.94.0] — 2026-12-10
 
 ### 重构(taskboard/coord/handoff)：四份同形并发判据收成共享骨架 internal/racejudge（#666）
