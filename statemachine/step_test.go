@@ -253,3 +253,24 @@ func TestStepStatusValid(t *testing.T) {
 		}
 	}
 }
+
+// TestRunningToSkipped_FailedSkipEdge issue #678 方案 A：running→skipped
+// 出边的语义钉子——「失败跳过记完成」（sop.FailSkip 的状态面结论）。
+// workflow PolicySkip 先重试满额度再收口 skipped；skipped 是终态，
+// IsTerminal 派生自动跟随（本表不加清单）。
+func TestRunningToSkipped_FailedSkipEdge(t *testing.T) {
+	if !CanTransition(StatusRunning, StatusSkipped) {
+		t.Fatal("running→skipped（失败跳过记完成）应合法")
+	}
+	if err := MustTransition(StatusRunning, StatusSkipped); err != nil {
+		t.Fatalf("MustTransition: %v", err)
+	}
+	if !IsTerminal(StepStatus(StatusSkipped)) {
+		t.Fatal("skipped 仍是终态（出边添加不改变终态结论）")
+	}
+	// 计划级跳过（created→skipped）与失败级跳过（running→skipped）并存：
+	// 同一终态词承载两种到达路径，读面不区分到达路径（要区分看事件面）。
+	if !CanTransition(StatusCreated, StatusSkipped) {
+		t.Fatal("计划级 skipped 原边不得回退")
+	}
+}

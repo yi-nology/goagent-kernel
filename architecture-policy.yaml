@@ -74,7 +74,7 @@ modules:
     requires: [contract, "ext:github.com/oekit/pkg"] # 状态词表/终态判据单源引用 contract（issue #354/#357）；哨兵/判定走全仓统一 errors（issue #325）
     owner: harness
     managed: true
-    notes: 环节状态机：条件迁移的纯函数件。状态常量全部是 contract 同值常量的别名、IsTerminal 委托 contract.IsTerminalStatus——词表不设第二份，只保留转移表与环节谓词；无编排依赖
+    notes: 环节状态机：条件迁移的纯函数件。状态常量全部是 contract 同值常量的别名、IsTerminal 委托 contract.IsTerminalStatus——词表不设第二份，只保留转移表与环节谓词；无编排依赖。running→skipped 出边（issue #678 方案 A）：失败跳过记完成，与 sop.FailSkip（失败记 skipped 计完成）是同一状态面结论——sop 定策略、本表定状态落点，两包不再各说各话
 
   - id: eventbus
     roots: [eventbus]
