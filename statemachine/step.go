@@ -94,8 +94,12 @@ func (s StepStatus) Valid() bool {
 // 恢复面显式驱动，不是状态机自行前进），登记在 compensations。故 failed
 // 仍是终态，且与 contract.IsTerminalStatus 的结论一致（issue #354）。
 var transitions = map[StepStatus][]StepStatus{
-	StatusCreated:         {StatusRunning, StatusSkipped},
-	StatusRunning:         {StatusSucceeded, StatusFailed, StatusInterrupted, StatusWaitingApproval},
+	StatusCreated: {StatusRunning, StatusSkipped},
+	// running → skipped（issue #678 方案 A）：**失败跳过记完成**——执行过但
+	// 按策略放弃（sop.FailSkip 的状态面结论）。skipped 从「仅计划级」扩为
+	// 「计划级或失败级」；它本就是终态，IsTerminal 派生自动跟随，与
+	// contract.IsTerminalStatus 的结论一致。
+	StatusRunning:         {StatusSucceeded, StatusFailed, StatusSkipped, StatusInterrupted, StatusWaitingApproval},
 	StatusWaitingApproval: {StatusApproved, StatusRejected, StatusExpired, StatusCancelled},
 	StatusApproved:        {StatusRunning},
 	// rejected/expired/succeeded/failed/interrupted/skipped/rolled_back/cancelled 无自行出边（终态）
