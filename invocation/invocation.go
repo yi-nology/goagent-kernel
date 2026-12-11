@@ -161,12 +161,23 @@ func AllStates() []State {
 	return out
 }
 
-// Known 判该状态是否在词表内。
+// Valid 报告该状态是否在词表内。
 //
 // 读不懂的状态不是「还没初始化」，是**未知**：fail-closed（不判已知）。
-func Known(s State) bool {
+//
+// 命名对齐全仓「词表成员判定 = Valid() 方法」惯例（statemachine/taskboard/
+// handoff 同形；issue #697 收敛判定面形状——同一判据概念不该按包换名字）。
+func (s State) Valid() bool {
 	_, ok := transitions[s]
 	return ok
+}
+
+// Known 判该状态是否在词表内。
+//
+// Deprecated: 改用 [State.Valid]——与全仓「词表成员判定 = Valid() 方法」
+// 惯例同名同形（issue #697）。别名保留一个兼容期，行为逐字一致。
+func Known(s State) bool {
+	return s.Valid()
 }
 
 // CanTransition 判状态转移是否合法（纯函数）。

@@ -2406,8 +2406,9 @@ word_tables:
     - pkg: invocation
       backing: transitions
       enum: AllStates
-      # 判定面（Known 读 transitions，与枚举出口同一张表）。
-      predicate: Known
+      # 判定面（State.Valid 读 transitions，与枚举出口同一张表；
+      # Known 是 Valid 的 Deprecated 别名，经它转发同读一张表——issue #697）。
+      predicate: State.Valid
       # 族前缀：主人包里以 State 开头的字符串常量都属于这张表。
       family: State
       desc: 工具调用账本状态词表（8 值）
