@@ -2727,7 +2727,7 @@ lease, err := store.ReserveLease(ctx, scheduling.QuotaRequest{
 	Resource: "model:opus",
 	Amount:   1,
 	TaskID:   taskID,           // 关联任务 ⇒ 回收前可问租约存活
-	TTL:      2 * time.Minute, // 不限期（TTL=0）⇒ 不得回收
+	TTL:      2 * time.Minute, // 有效期；TTL=0 ⇒ 不限期且**永不可回收**（见下「零 TTL 判据对照表」）
 })
 
 err = store.Release(ctx, lease)   // 正常完成：凭 Token 立即归还
@@ -2750,6 +2750,25 @@ n, err := store.SweepExpired(ctx) // Worker 失联：Reconciler 定期扫
 - **拿 `Resource` / `Amount` 当归还凭据**。归还只认 Token 查到的存储记录；租约里的
   `Resource` / `Amount` 是**预占时的快照**，带错字段也只会归还那一笔原始预占。
 - **`MemQuotaStore` 上生产**。多副本部署下每个副本各记一份账 ⇒ 超卖 N 倍。
+
+#### 零 TTL 判据对照表（跨包，issue #700）
+
+同一个「零 TTL」配置形状，在四族租约机制里是**三种不同方向**加一条**契约禁止**。
+宿主在机制之间复用同一份配置值之前，先查这张表——照错方向的处置文案会让一个
+本该立即失败的配置错误变成「永远等下去」。
+
+| 包 / 机制 | 零值（TTL ≤ 0）的语义 | 判据位置 | 宿主该怎么做 |
+|---|---|---|---|
+| `sideeffect` 动作租约（`NewRunner` 的 ttl） | **拒绝**：≤ 0 ⇒ `ErrInvalidAction`「租约有效期必须为正」 | `sideeffect/runner.go` | 装配期就给正时长；零值是配置错误，不是「不限期」 |
+| `sideeffect` 对账认领（`BeginReconcile` 的 ttl） | **拒绝**：≤ 0 ⇒ `ErrInvalidTTL`（出生即过期的认领 = 没有占用） | `sideeffect/uncertain.go` | 同上：认领窗口必须为正 |
+| `taskboard` 认领期限（`ClaimRequest.TTL`） | **不限期，宿主自担**：零值 ⇒ 租约永不到期，按「在持」判 | `taskboard/taskboard.go` | 持有着崩了会留下一把锁——续期与兜底释放由宿主负责 |
+| `scheduling` 配额预占（`QuotaRequest.TTL`） | **不限期且永不可回收**：Until 零值 ⇒ `Reclaim` 恒返 `ErrLeaseNotExpired`，`SweepExpired` 根本不扫描它 ⇒ **只能显式 `Release` 归还** | `scheduling/quota_store.go` / `scheduling/quota_memory.go` | 要留回收余地就别用零 TTL；Worker 失联且没人 `Release` ⇒ 这笔额度永久占用、调度慢慢停摆 |
+| `handoff` 跨进程交接（TTL） | **契约禁止**：≤ 0 ⇒ 校验拒绝（`CodeTTLNonPositive`）——无时限的交接单没有新鲜度判据 | `handoff/handoff.go` / `handoff/judge.go` | 交接必须有界：跨进程交接没有截止时刻 ⇒ 接收方无从判定这份交接是不是陈的 |
+
+**同一个哨兵下的两种处置**（`docs/error-semantics.md` 的 scheduling 段）：一般情形
+「等待到期再回收」；但 TTL=0 的预占**永不到期**，等到期等于永远等下去 ⇒ 只能显式
+`Release`。两种情形落在同一个 `ErrLeaseNotExpired` 上，靠「TTL 是不是零」区分，
+别一律照「等到期」办。
 
 ### 3.17 存储选型：什么时候用 SQLite、什么时候用 PostgreSQL（issue #424）
 

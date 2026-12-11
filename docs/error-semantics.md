@@ -241,7 +241,7 @@
 | `ErrInvalidConfig` | 权重非正 / 配额上限为负 / 背压阈值为负 / 占用释放量非正 / 公平选择器空集 | 修声明：装配期参数错误，重试无意义 |
 | `ErrQuotaExhausted` | 配额余额不足以整单占用 | **重试**：等别的调用方 Release 后同一调用可能成功；当永久失败处理会让动作永远丢失 |
 | `ErrOverRelease` | 释放/回收凭据未知或已归还（重复释放、已回收后的迟到释放） | 修调用点：重复释放或释放了别人的额度；钳位会把配额账本变成负数 |
-| `ErrLeaseNotExpired` | 配额预占尚未到期就要回收 | 等待到期再回收：Worker 可能还在真跑（issue #267） |
+| `ErrLeaseNotExpired` | 配额预占尚未到期就要回收 | 等待到期再回收：Worker 可能还在真跑（issue #267）。**TTL=0 的预占永不到期**（Until 零值 ⇒ `Reclaim` 恒落这条、`SweepExpired` 根本不扫描它）⇒ 只能显式 `Release` 归还，别等到期（issue #700）|
 | `ErrLeaseStillHeld` | 关联任务的租约仍有效，回收被拒 | 放弃回收：旧任务可能还在真跑；确认任务租约失效后再走 Reclaim |
 | `ErrNoLeaseOracle` | 预占带任务归属但未注入任务租约判定面（TaskLeaseOracle） | 修装配：注入任务租约存活判定；判不了就不回收（fail-closed） |
 
