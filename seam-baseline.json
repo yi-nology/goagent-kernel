@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "declarations": 98,
-  "callsites": 590,
-  "fully_written": 7,
+  "declarations": 101,
+  "callsites": 607,
+  "fully_written": 8,
   "seams": [
     {
       "id": "artifact/artifacttest.Resolver",
@@ -42,7 +42,7 @@
     {
       "id": "checkpoint.StoreCAS",
       "kind": "interface",
-      "callsites": 17
+      "callsites": 19
     },
     {
       "id": "commitgate.SeedWarn",
@@ -244,6 +244,16 @@
       "callsites": 4
     },
     {
+      "id": "eventbus.Reader",
+      "kind": "interface",
+      "callsites": 0,
+      "written": [
+        "reentry",
+        "blocking",
+        "panic"
+      ]
+    },
+    {
       "id": "eventbus.Relay",
       "kind": "interface",
       "callsites": 1,
@@ -432,7 +442,7 @@
     {
       "id": "sidetest.CASFactory",
       "kind": "func",
-      "callsites": 7
+      "callsites": 8
     },
     {
       "id": "sidetest.ClockedStore",
@@ -442,6 +452,16 @@
         "reentry",
         "blocking"
       ]
+    },
+    {
+      "id": "sidetest.EventStore",
+      "kind": "interface",
+      "callsites": 8
+    },
+    {
+      "id": "sidetest.EventStoreFactory",
+      "kind": "func",
+      "callsites": 6
     },
     {
       "id": "sidetest.Factory",

@@ -1295,6 +1295,25 @@ graph := []checkpoint.StepDef{
 也不给「看起来能跑」的半截计划。**这是唯一一种阻断异常**，其余异常都按最保守解释
 给出可执行计划。
 
+**④ 快照版本位与迁移缝（跨版本恢复）**——`Snapshot.SchemaVersion` 是快照的**形状版本**
+（内核自身形状 + 宿主领域数据共用一个字段：快照只有一份，版本号也只有一份）。
+**零值 = 初版语义**（`SchemaVersionInitial`）：历史快照逐字兼容，不需要一次性数据迁移。
+版本间迁移由宿主注册单步函数、内核按链执行：
+
+```go
+checkpoint.RegisterMigration(1, 2, func(s checkpoint.Snapshot) (checkpoint.Snapshot, error) {
+    s.Status = "v2-status"   // 只换形状/领域语义；RunID/Seq 是恢复判定的事实，不动
+    return s, nil
+})
+
+// 宿主在自己的 Load 里迁：链上缺一步 ⇒ ErrUnknownSchemaVersion（附 from/to）
+snap, err := checkpoint.Migrate(loaded, myDomainVersion)
+```
+
+链上任何一步**未注册**都显式报错，**绝不猜着迁**——猜着迁会把旧语义当新语义读
+（恢复点错判 ⇒ 已完成的步骤重跑 / 未完成的被当完成），那是静默的正确性事故。
+用版本位的宿主必须让存储实现**逐字保真** `SchemaVersion`（字段被丢掉 ⇒ 版本锚失效）。
+
 **③ 序号单调闸**——`SeqGate` 保证快照序号不倒退。
 
 ```go
@@ -1467,6 +1486,25 @@ func commitStep(ctx context.Context, g *commitgate.Guard, ref commitgate.Ref,
   （副作用只做一次 vs 终态只提交一次），别指望互相替代。
 
 ### 3.7 实时事件：`eventbus` + `watchdog`
+
+**事件存储的读面是可选接缝**（`eventbus.Reader`，issue #688）——写面契约
+（`eventbus.Store`：落库拿权威游标 → 广播）早已立，但「按会话/租户取一段历史」
+这类读判据此前全在宿主实现里各写一套。实现了 `Reader` 就多一条读法，
+**没实现也不影响既有写面一字不变**（`Store` 是 Stable 契约面，给它加方法等于逼
+所有宿主改代码）：
+
+```go
+// 按会话取一段（接管重放的对账读法）+ 该维度的水位线
+evs, watermark, err := store.Read(ctx, eventbus.ReadQuery{
+    Tenant: "t1", SessionID: "s1", After: lastCursor, Limit: 200,
+})
+```
+
+判据三条最要紧：返回段**按 ID 升序且互异**（游标推进的前提）；**租户隔离
+fail-closed**（`Tenant` 非空时绝不返回别租户的事件）；**水位线不受 `After`/`Limit`
+影响**——它答的是「这一维度现在到哪儿了」，不是「这次取到了哪儿」（两者混同会让
+接管方以为自己追平了，实际还差一段）。读失败**不得返回半截结果**。
+宿主接共享契约套件：`sidetest.RunEventStore`（写面 + 读面六场景）。
 
 ```go
 package myapp

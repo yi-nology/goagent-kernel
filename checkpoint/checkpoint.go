@@ -73,6 +73,16 @@ type Snapshot struct {
 	// Fields 宿主领域状态走开放键（目标、策略档、租户……）。
 	// 内核不解释键的含义、不校验、不假设它存在。
 	Fields map[string]string
+
+	// SchemaVersion 快照的**形状版本**（issue #687）。
+	//
+	// 零值 = 初版语义（SchemaVersionInitial）：历史快照（无版本字段）逐字
+	// 兼容，不需要一次性数据迁移。宿主按自己的领域版本推进它，并用
+	// RegisterMigration / Migrate 声明版本间的迁移（见 version.go）。
+	//
+	// **使用版本位的宿主必须逐字保真该字段**（Save/Load 往返不得丢）——
+	// 字段被存储实现丢掉 ⇒ 版本锚失效，旧快照被当新语义读。
+	SchemaVersion uint32
 }
 
 // Clone 深拷贝快照——**保留引用**的 Store 实现的防御面（issue #554）。
@@ -116,7 +126,10 @@ func (s Snapshot) Clone() Snapshot {
 //   - 并发安全（编排可能从多个环节同时落库）；
 //   - **不持未拷贝的引用**：同步消费（序列化即弃）无需拷贝；保留 s 及其
 //     切片/map 别名的实现必须先 Clone（分界与三改写面见 Clone 的文档，
-//     issue #554）。
+//     issue #554）；
+//   - **使用版本位时逐字保真 SchemaVersion**（issue #687）：字段被存储实现
+//     丢掉 ⇒ 版本锚失效，旧快照被当新语义读；不使用版本位的宿主不受影响
+//     （零值即初版语义）。
 type Store interface {
 	Save(ctx context.Context, s Snapshot) error
 	Load(ctx context.Context, runID string) (Snapshot, error)
