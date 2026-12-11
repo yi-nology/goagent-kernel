@@ -52,8 +52,6 @@ updated: 2026-12-08
 | `trajectory` | X | 轨迹记录与投影（可复读的执行史） |
 | `ptc` | E | 程序化工具编排：子进程/goja 执行器与沙箱档位 |
 | `egress` | E | 出站强制件（代理与网络策略执行面） |
-| `gatecheck` | C | 门禁判据装配：审批×沙箱联合准入裁决 |
-| `preset` | C | 命名权限预设：档位×审批×出口的审批配置面 |
 | `hookengine` | C | 钩子判定面：匹配 / allow-deny 裁决 / 顺序收口 |
 | `delegate` | C | 改派委托骨架（跨域兜底的判定与执行步） |
 | `delegate/delegatetest` | X | delegate 共享契约测试套件（Executor + 终态接纳 Sink） |
@@ -97,14 +95,14 @@ updated: 2026-12-08
 
 | from | to | 裁决 | 理由 |
 |---|---|---|---|
-| C | E | 允许 | 控制面裁决写执行面效果行是「权威唯一」的设计本体（#268/#278：AdjudicateWritesThroughEffectAuthority 走副作用闸同一份状态）；审批裁决读执行面能力声明（gatecheck/preset→egress）是「读状态」不是「改状态」——与任务板同账经由 X 面完成，不经旁路 |
+| C | E | 允许 | 控制面裁决写执行面效果行是「权威唯一」的设计本体（#268/#278：AdjudicateWritesThroughEffectAuthority 走副作用闸同一份状态）；控制面读执行面能力声明是「读状态」不是「改状态」——与任务板同账经由 X 面完成，不经旁路 |
 | R | E | 允许 | 恢复面补发事件/重放写执行面状态——恢复的定义就是把执行面推回正轨（Outbox 补做、水位线推进、孤儿回收） |
 | R | C | 允许 | 收尾路由要读控制面的介入信号（deadline.Route 认 steer.ErrSteered 哨兵）——终态收敛必须认识「被改道」 |
 | E | C | 禁止 | 执行是被驱动的：执行面依赖控制面裁决入口会让执行链反向长出调度逻辑。需要「决定」时把判据下沉为 X 或由宿主注入（预防性禁令，反向验证靶） |
 | C | R | 禁止 | 介入走权威状态传达（C→E 同账），不直接操纵恢复链——控制面直接调恢复机制会造出第二条收尾路径（预防性禁令） |
 
-**观测基线（2026-12-08，回归锚点；注：本行数字与边清单为手抄快照，加包或引入新跨面边后须以 `make planecheck` 输出同步刷新并更新日期）**：生产代码非 X 跨面边 **6 条 / 3 方向**——
-C→E（controlplane→sideeffect、gatecheck→egress、preset→egress、runner→backend）、R→E
+**观测基线（2026-12-08，回归锚点；注：本行数字与边清单为手抄快照，加包或引入新跨面边后须以 `make planecheck` 输出同步刷新并更新日期）**：生产代码非 X 跨面边 **4 条 / 3 方向**——
+C→E（controlplane→sideeffect、runner→backend）、R→E
 （coord→sideeffect）、R→C（deadline→steer）；全部落「允许」规则。
 **负事实**：E→C = 0、C→R = 0、E→R = 0——评审最警惕的坏方向当前干净，
 这两条按预防性禁令登记（被真实 import 命中即红），也是回归锚点：

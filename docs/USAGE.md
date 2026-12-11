@@ -43,19 +43,19 @@ import 去重；`make hostsurfacecheck` 的报告行同口径），分 10 组彼
 >
 > | 口径 | 数字 | 是什么 |
 > |---|---|---|
-> | 本文覆盖 | **45** 个 kernel import 包 | README/USAGE 代码块 import 去重（`make hostsurfacecheck` 的报告行同口径；另含上游包接入节，不计入此数）|
-> | 仓里有什么 | **49** 个包 | README 包表口径（机器校验，`make docsync` 判）|
-> | policy 登记 | **52** 个 module id | `architecture-policy.yaml` 的 `modules` 段（机器校验，`make docsync` 判）|
-> | 生命周期登记 | **57** 个包 | `api-lifecycle.yaml` 的 `packages` 段（机器校验，`make apilifecheck` 判）|
+> | 本文覆盖 | **44** 个 kernel import 包 | README/USAGE 代码块 import 去重（`make hostsurfacecheck` 的报告行同口径；另含上游包接入节，不计入此数）|
+> | 仓里有什么 | **47** 个包 | README 包表口径（机器校验，`make docsync` 判）|
+> | policy 登记 | **50** 个 module id | `architecture-policy.yaml` 的 `modules` 段（机器校验，`make docsync` 判）|
+> | 生命周期登记 | **55** 个包 | `api-lifecycle.yaml` 的 `packages` 段（机器校验，`make apilifecheck` 判）|
 > 后三个数是**仓库事实**（机器判，漂了即红）；第一个数是**文档取舍的投影**——
-> import 条数由 `hostsurfacecheck` 报（当前 45），但「该不该讲某个包」仍是文档
+> import 条数由 `hostsurfacecheck` 报（当前 44），但「该不该讲某个包」仍是文档
 > 取舍，机器判不了。
 >
-> **包数口径（机器校验，`make docsync` 判）**：本仓共 **49** 个包（README 包表口径；
-> 49 = 45 个顶层包 + 4 个一级子包——`artifact/artifacttest`、`delegate/delegatetest`、
+> **包数口径（机器校验，`make docsync` 判）**：本仓共 **47** 个包（README 包表口径；
+> 47 = 43 个顶层包 + 4 个一级子包——`artifact/artifacttest`、`delegate/delegatetest`、
 > `ownership/ownershiptest`、`runner/runnertest`，子包行自 issue #651 起同样受判）；
-> `architecture-policy.yaml` 的 `modules` 段登记 **52** 个 module id（52 数的是 `modules` 段的 `- id:` 条目；这些 id 覆盖的 root 目录共 **57** 个——`taskboard`
-> 有两个 root（含子包 `taskboard/boardtest`），`invocation` 也有两个（`invocation/invocationtest`），`artifact` 也有两个（`artifact/artifacttest`），`ownership` 也有两个（`ownership/ownershiptest`）。**两个数不是同一种量**：52 数 module id，57 数
+> `architecture-policy.yaml` 的 `modules` 段登记 **50** 个 module id（50 数的是 `modules` 段的 `- id:` 条目；这些 id 覆盖的 root 目录共 **55** 个——`taskboard`
+> 有两个 root（含子包 `taskboard/boardtest`），`invocation` 也有两个（`invocation/invocationtest`），`artifact` 也有两个（`artifact/artifacttest`），`ownership` 也有两个（`ownership/ownershiptest`）。**两个数不是同一种量**：50 数 module id，55 数
 > root 目录）。
 >
 > 三个数不一样是对的：本文没讲的那些包里，有门禁工具（`archcheck`）、
@@ -886,7 +886,7 @@ stages := []invoke.Stage{
 - **没装审批门（`gate == nil`）⇒ 不放行这道门，但不是静默**：留痕里仍有这一环，
   名称可查（`audit_gate`）。
 - **审批与执行后端是两层**：审批判「该不该做」，上游 `sandbox` 的档位判「在哪跑」。
-  两者要**一起同意**才放行——那正是 `gatecheck` 包做的事（见 §3.11）。
+  两者要**一起同意**才放行——那正是上游 `toolgate/gatecheck` 做的事（见 §3.11）。
 
 #### 3.3.5 撤销的归属：`guardset.Assembly`
 
@@ -2221,79 +2221,16 @@ case retryplan.PathReplayed:
 **退避**：`d.Backoff` 与 `d.RetryAfter` 给了退避建议（限流类必须退避：
 立刻重试只会立刻再被限流，把一次退避能吸收的拥塞放大成重试风暴）。
 
-### 3.11 审批 × 档位的联合判据：`gatecheck`
+### 3.11 审批 × 档位的联合判据：`gatecheck` + `preset`（**已上抛上游**，v0.96.0）
 
-审批层（上游 `toolgate/policy`）与沙箱层（上游 `guardx/sandbox`）各自分属两个上游模块，**互不知情**
-（`toolgate/policy` 不 import `guardx/sandbox`，反之亦然）。于是
-「两层是否都同意」这个判定**没有单点**——它落在每个宿主手里，必然漂移：
-同一个调用在 A 宿主被判「需人审」、在 B 宿主被判「自动放行」。
-
-`gatecheck` 把它收成**一条**判定（**只做合成，不重新实现任何一层**）。
-
-```go
-import (
-	"github.com/yi-nology/goagent-kernel/gatecheck"
-	"github.com/oagentkit/toolgate/policy"
-	"github.com/oagentkit/guardx/sandbox"
-)
-
-// 装配一次，之后每次执行走同一套判据（次序固定在一处）。
-g := gatecheck.NewGuard(policyGate, sandboxRegistry)
-
-out, dec := g.Run(ctx, gatecheck.Request{
-	Op:       policy.Op{Type: policy.OpExecuteStep, Mode: policy.ModeAuto},
-	MinLevel: sandbox.LevelOS,
-	Budget:   sandbox.Budget{MaxMemory: 1 << 30},
-	Program:  program,
-})
-switch dec.Outcome {
-case gatecheck.OutcomeProceed:
-	// out 已执行完成
-case gatecheck.OutcomeNeedHuman:
-	// 去问人（不要去换后端）
-case gatecheck.OutcomeDenied:
-	// 这次操作被否
-case gatecheck.OutcomeLevelShort:
-	// 档位不足 / 预算兜不住 ⇒ 宿主该换环境
-case gatecheck.OutcomePlanOnly:
-	// 计划模式：只审不执行
-}
-```
-
-**判据顺序是有意的**：
-
-| 审批层 | 沙箱层 | 结论 | 写反的后果 |
-|---|---|---|---|
-| 拒绝 | 任意 | **拒绝** | 档位不足 → 宿主去**换后端**，而该做的是「这次被否了」 |
-| 需人审 | 选不到 | **需人审** | 档位不足 → 宿主**不找人** ⇒ 这次调用既没执行也没人管，**静默丢失** |
-| 放行 | 选不到 | 拒绝（档位不足） | 降级放行 ⇒ 「以为兜住了、实际没有」 |
-
-**「需人审」必须优先于「档位不足」**：两条拒绝对宿主处置完全不同——
-档位不足该**换环境**，需人审该**去问人**。先报哪条决定宿主去找谁。
-
-**两处 fail-closed**：没装审批门 ⇒ 按需人审；要求了档位却没有登记簿 ⇒ 拒绝。
-
-**受管后端（`gatecheck.Managed`）**：把真后端包起来，判据在 `Exec` 内部、
-紧挨着执行，**不可绕过**——否则「判过的后端 ≠ 实际跑的后端」又有了信号落差。
-
-```go
-// 把 ptc.SubprocessProvider（或任何 sandbox.Provider）包成受管后端，
-// 注册进登记簿即可。
-managed := gatecheck.NewManaged(inner, policyGate, sandboxRegistry, sandbox.LevelProcess)
-_ = sandboxRegistry.Register(managed)
-```
-
-**承诺边界**：本包只判「两层是否都同意」，**不判「实际隔离强度是否兑现声明」**
-——档位是后端自报的，内核不校验其真实性（那要审后端实现，不是判据能做的事）。
-
-**什么时候不该用**
-
-- **你只有一层**（只有审批没有档位，或只有档位没有审批）——直接用上游的 `policy.Stage`
-  或 `sandbox.Execute` 就够，不必再叠一层判定。
-- **执行后端不受你控制**——本包只判「两层是否都同意」，**不判实际隔离强度**；
-  档位是后端自报的。
-- **想要本包替你选后端**——它不选；`sandbox.Registry.Resolve` 选不到满足档位的后端就是**拒绝**，
-  不降级。
+审批门（上游 `toolgate/policy`）与沙箱层（上游 `guardx/sandbox`）各自完整、互不知情，
+「两层是否都同意」这个判定此前没有单点。2026-12-11 按执行安全语义跨宿主必须单源
+上抛归位（toolgate#175 / #176）：`github.com/oagentkit/toolgate/gatecheck`——
+deny > 需人审 > 档位不足 > plan_only 的次序矩阵 + `Guard`/`ExecuteAndRun`/`Managed`
+判据与执行焊死（判过的后端 = 实际跑的后端）；`github.com/oagentkit/toolgate/preset`——
+档位 × 审批 × 出口收成具名、只读、加载期自检的整份配置。API 逐字未变，
+宿主把 import 从 `yi-nology/goagent-kernel/{gatecheck,preset}` 换成上游路径即可；
+判据顺序的教学表（拒绝/需人审/选不到的三行矩阵）随包迁入上游 doc.go。
 
 ### 3.12 门包清零之后：这几个包去哪找
 
@@ -2321,8 +2258,8 @@ v0.35.0 起，本仓**不再提供** `policy` / `reminder` / `toolfail` / `sandb
   **选不到满足档位的后端即 `ErrNoProvider`，不静默降级**。
 - `injectband`：`Wrap` / `SanitizeBody`。
 
-本仓保留的是**组合层**（`gatecheck` 合成审批 × 档位、`preset` 收成具名组合、
-`egress` 判出口兑现）与**门面纪律**，不含判定本体。
+本仓保留的只有 `egress`（出口兑现判据的 Deprecated 兼容门面，待废弃）——审批 × 档位
+合成与具名组合已上抛上游 `toolgate/gatecheck` / `toolgate/preset`（见 §3.11），不含判定本体。
 
 ⚠️ **`dispatch` 同名不同物，别混**：旧门包 `dispatch`（权限即拓扑）随 v0.35.0 整包删除，
 消费方直连上游 `github.com/oagentkit/agent/dispatch`（allow 矩阵 / 深度上限 / 自派发拒绝，
@@ -2521,46 +2458,13 @@ prov := ptc.NewSubprocessProvider(ptc.SubprocessOptions{
   在 spawn 之前**看得见兑现的两半**——env 生成 + 后端能力问询」。宿主仓复用同一份执行体，
   在自己的 policy 里写 `egress_paths` 段即可（见 §4.4 后半）。
 
-#### `preset`：把「档位 × 审批 × 出口」收成一份具名组合
+#### `preset`（上游 `github.com/oagentkit/toolgate/preset`）：把「档位 × 审批 × 出口」收成一份具名组合
 
 散参数的病不是难写，是**改一处漏两处**：档位调到 OS 级而出口忘开代理、审批放到 auto 而沙箱仍是进程内，
-组合出来的权限谁都没声明过。
-
-```go
-import (
-	"github.com/yi-nology/goagent-kernel/egress"
-	"github.com/yi-nology/goagent-kernel/gatecheck"
-	"github.com/yi-nology/goagent-kernel/preset"
-	"github.com/oagentkit/guardx/sandbox"
-	"github.com/oagentkit/toolgate/policy"
-)
-
-set, err := preset.New([]preset.Preset{
-	{Name: "readonly", Level: sandbox.LevelOS, Mode: policy.ModeConfirm,
-		Egress: egress.Spec{Mode: egress.ModeProxy, Proxy: proxyURL}},
-	{Name: "open", Level: sandbox.LevelNone, Mode: policy.ModeAuto,
-		Egress: egress.Spec{Mode: egress.ModeUnrestricted},
-		Unsafe: true, Justification: "仅本机调试用，不进生产配置"},
-})
-
-p, err := set.Resolve(cfg.Preset)                  // 未登记名字 → **报错，不降级**
-req, err := set.GateRequest(baseReq, cfg.Preset)   // 三面一次性展开进审批请求
-```
-
-**坑**
-
-- **三面全松必须显式 `Unsafe` 且写理由**。这条不是为了拦你，是为了让「先跑起来」这个决定留下痕迹。
-- **两个名字同一份组合即报错**：配置里看起来是「两个选择」，而执行报告里出现两个名字，
-  读者会以为执行过两种权限。
-- **`Resolve` / `All` 的副本可以改，但改不穿集合**：出口 `Allow` / `Bypass` 在构造、
-  `Resolve`、`All` 三个边界都做深拷贝（值类型只挡字段替换，挡不住 `p.Egress.Allow[0] = ...`）。
-  集合构造后确实可并发共享。
-- **语义键只编码该出口档位下参与兑现的维度**：代理模式编 `proxy` / `allow` / `bypass`；
-  `unrestricted` / `denied` 下这三个字段不参与 `Env` 兑现，因此**不进键**——两份有效约束
-  相同的预设会被判为语义相同并拒收。名单元素做可逆转义，`["a,b"]` 与 `["a","b"]`
-  是两份不同白名单，不会被误判成同一份。
-- **依赖方向是 preset → gatecheck**。`gatecheck` 不认识 `preset`，别反向接——
-  低层判据认识高层组装件会立刻出现循环。
+组合出来的权限谁都没声明过。2026-12-11 与 `gatecheck` 配套上抛上游（toolgate#175 / #176），
+API 逐字未变；三条最关键的坑随包迁入上游 doc.go——**三面全松必须显式 `Unsafe` 且写理由**；
+**语义相同的两个名字即报错**（留痕里两个名字指同一档）；**`Resolve` 未登记名字报错不降级**
+（降级方向不可预测，可能比意图更松）。`Set.GateRequest` 仍一次把三面展开进审批请求。
 
 #### `cmdpolicy`（上游 `github.com/oagentkit/tools/cmdpolicy`）：一次审批通过之后，那条命令怎么判
 
@@ -3502,7 +3406,7 @@ if !res.OK {
   对应关系只写在注释里。
 - **vs `egress`**：egress 管出站**声明与兑现证据**；backend 的 `EgressEnforcer`
   是「这个执行后端能强制哪一档」的问询面，词表复用 `sandbox.EgressMode`。
-- **vs `gatecheck`**：gatecheck 合成「审批 × 沙箱档位」的放行结论；backend 是
+- **vs `gatecheck`（上游 `toolgate/gatecheck`）**：gatecheck 合成「审批 × 沙箱档位」的放行结论；backend 是
   执行后端的登记与选路。一个判「能不能跑」，一个答「用谁跑」。
 
 ### 3.27 控制面：`controlplane`
