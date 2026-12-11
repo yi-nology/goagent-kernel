@@ -371,6 +371,10 @@ func advance(from, to statemachine.StepStatus) error {
 - **`MustTransition` 区分「状态不在词表」与「迁移非法」**：词表外 `from`/`to`
   包装 `ErrUnknownStatus`（文案不含「非法状态转移」），词表内但不允许的迁移
   包装 `ErrIllegalTransition`。宿主要按 `errors.Is` 分流排障方向。
+- **`MustTransition` 不 panic——必须接返回值**（issue #694）：本包的 `Must` 取
+  「**必须成立的迁移检查**」义，不是 Go 惯例的「失败即 panic」（如 `regexp.MustCompile`）。
+  非法迁移一律**返回 error** ⇒ 按 Go 惯例写 `MustTransition(a, b)`（不接返回值）
+  会**静默吞掉**非法迁移；调用方必须接返回值（宿主仓的 lint errcheck 会报未处理错误）。
 - `statemachine` 只依赖 `oekit/pkg/errors`（错误哨兵与判定），无编排/存储依赖。
 
 ---
