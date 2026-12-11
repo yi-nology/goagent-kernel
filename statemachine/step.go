@@ -9,6 +9,21 @@
 // 逐包理由见 api-lifecycle.yaml。
 //
 // 所有状态迁移走条件 UPDATE（repo 层），影响行数=0 即竞态失败——standalone/cluster 同一写法。
+//
+// # Must 的口径（issue #694）
+//
+// 本包的 MustTransition 取 Go 惯例里 Must 的**另一层**义：「**必须成立的迁移**」
+// （要求检查），**不是** Go 惯例的「失败即 panic」。
+// ⇒ MustTransition **不 panic**：非法迁移返回 error（包装 ErrIllegalTransition 或
+// ErrUnknownStatus），由调用方处置。
+// ⇒ 调用方**必须接返回值**（宿主仓的 lint errcheck 会报未处理错误）；
+// 函数名不该承担兜底职责。
+//
+// 为什么写在这里：Go 社区的 Must* 几乎都是「失败即 panic」（如 regexp.MustCompile）。
+// 本包的 MustTransition 是**全仓唯一的导出 Must\* 函数**，熟悉该惯例的读者在这里
+// 看到 Must 会**误判 panic 边界**——这正是 issue #694 指出的那个真痛点。
+// 行为面早有机器覆盖（TestIllegalTransitions / TestMustTransitionUnknownStatus：
+// 非法迁移返回 error，不 panic），本次只把口径写明。
 package statemachine
 
 import (
@@ -149,6 +164,15 @@ var (
 )
 
 // MustTransition 非法转移返回错误（repo 条件 UPDATE 前的快速失败；DB 侧仍有条件守卫兜底）。
+//
+// # 必须接返回值（本函数**不 panic**）
+//
+// ⚠️ Go 惯例里 Must* 通常是「失败即 panic」（regexp.MustCompile 等），
+// 而本包的 Must 取「**必须成立的迁移检查**」义 ⇒ **本函数不 panic**：
+// 非法迁移一律**返回 error**，由调用方处置。
+// ⇒ 按 Go 惯例写 MustTransition(a, b)（不接返回值）会**静默吞掉**非法迁移；
+// 调用方必须接返回值（宿主仓的 lint errcheck 会报未处理错误）。
+// 口径与理由见包注释「Must 的口径」（issue #694）。
 //
 // # 错误分三类（issue #325）
 //
