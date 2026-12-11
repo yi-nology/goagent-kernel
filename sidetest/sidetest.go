@@ -102,6 +102,10 @@
 // PostgreSQL 参考实现（examples/pgstore）跑同一段断言，宿主的 FencedSink
 // 实现也接它，不另造一套。
 //
+// 跨进程进度快照（**checkpoint.StoreCAS**）的契约面独立成套：**RunCAS**
+// （cas.go，7 场景）——StoreCAS 无租约/时钟语义，不复用 ClockedStore 形态，
+// 两面各自最小（issue #685）。
+//
 // # 时钟
 //
 // 租约过期需要可控时钟，否则只能靠 sleep（慢且 flaky）。
@@ -112,7 +116,8 @@
 //
 //   - **入口清单**：`Run`（33 场景 + `RunSinkContract` 下游栅栏一族）——必须全接
 //     才算接入，没有可选子集；用到下游栅栏面（`FencedSink`）的宿主另接
-//     `RunSinkContract`。
+//     `RunSinkContract`；实现跨进程快照存取（`checkpoint.StoreCAS`）的宿主
+//     另接 `RunCAS`。
 //
 //   - **硬失败口径**：入口一律 `t.Fatalf`，不 `t.Skip`——显式接入＝声明满足
 //     契约，跳过等于把「我没测过」伪装成「我通过了」。

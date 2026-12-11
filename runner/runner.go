@@ -117,7 +117,7 @@ func Select(req Requirements, descs []Descriptor, available func(Descriptor) Res
 		return Descriptor{}, err
 	}
 	if available == nil {
-		return Descriptor{}, errors.Wrap(ErrMissingAvailable, "配额判据不可缺省")
+		return Descriptor{}, errors.New("runner: 未提供可用量快照（配额判据不可缺省）")
 	}
 	type candidate struct {
 		desc Descriptor

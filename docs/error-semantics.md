@@ -142,18 +142,6 @@
 | 哨兵 | 触发条件 | 调用方处置 |
 |---|---|---|
 | `ErrNoCandidate` | 没有任何执行体同时满足能力 / 隔离 / 配额 / 亲和要求 | 按错误里逐候选的拒绝原因处置（补能力 / 换区域 / 等配额）；重试同一组候选无意义 |
-| `ErrMissingActorID` | 执行体缺 ID（声明缺 ID、转移输入缺旧/新执行体 ID 同类） | 修声明：执行体不支持匿名形态，补 ID |
-| `ErrMissingEpoch` | 转移输入缺旧代次——0 不是一次真实授权 | 修装配：代次来自上一次授权的事实，0 值说明装配链断了 |
-| `ErrIsolationOutOfRange` | 隔离档取值越界（声明档或要求下限） | 修声明：取值须在 `backend.Isolation` 词表内 |
-| `ErrEmptyCapability` | 能力串为空（声明里或要求里出现空能力） | 修声明：空串不是能力，删掉或补全 |
-| `ErrDuplicateCapability` | 同一能力重复声明 | 修声明：去重（重复声明不改变能力集，只制造噪音） |
-| `ErrEmptyRegion` | 区域串为空 | 修声明：空串不是区域；「不声明任何区域」用空列表表达 |
-| `ErrDuplicateRegion` | 同一区域重复声明 | 修声明：去重 |
-| `ErrDuplicateWorkspace` | 同一工作区身份重复声明 | 修声明：去重 |
-| `ErrNegativeResource` | 资源声明为负（CPU / 内存 / 槽位任一） | 修声明：负资源不是「没声明」，是坏数据 |
-| `ErrUnknownCommand` | 要求的控制指令不在词表内 | 修装配：指令取值须在 `controlplane` 命令词表内 |
-| `ErrUnknownObservation` | 观测取值不在词表内（心跳 / 副作用） | 修装配：观测值是枚举不是自由文本 |
-| `ErrMissingAvailable` | 未提供可用量快照——配额判据不可缺省 | 修装配：快照必须显式给出（不静默当成「无限」） |
 
 ### drain
 
