@@ -242,7 +242,7 @@
 | `ErrInvalidConfig` | 权重非正 / 配额上限为负 / 背压阈值为负 / 占用释放量非正 / 公平选择器空集 | 修声明：装配期参数错误，重试无意义 |
 | `ErrQuotaExhausted` | 配额余额不足以整单占用 | **重试**：等别的调用方 Release 后同一调用可能成功；当永久失败处理会让动作永远丢失 |
 | `ErrOverRelease` | 释放/回收凭据未知或已归还（重复释放、已回收后的迟到释放） | 修调用点：重复释放或释放了别人的额度；钳位会把配额账本变成负数 |
-| `ErrLeaseNotExpired` | 配额预占尚未到期就要回收 | 等待到期再回收：Worker 可能还在真跑（issue #267） |
+| `ErrLeaseNotExpired` | 配额预占尚未到期就要回收 | **有到期时间的预占**：等待到期再回收（Worker 可能还在真跑，issue #267）。**零 TTL 预占永不到期**（TTL=0 = 不限期且不得回收）⇒ 只能显式 `Release`（凭 Token）；照「等待到期」处置会永远等下去（issue #700） |
 | `ErrLeaseStillHeld` | 关联任务的租约仍有效，回收被拒 | 放弃回收：旧任务可能还在真跑；确认任务租约失效后再走 Reclaim |
 | `ErrNoLeaseOracle` | 预占带任务归属但未注入任务租约判定面（TaskLeaseOracle） | 修装配：注入任务租约存活判定；判不了就不回收（fail-closed） |
 
@@ -253,6 +253,7 @@
 | `ErrNotFound` | 取一条不存在的账目（会话/调用 ID 对不上） | 修声明：核对会话与调用 ID；不要当成「已完成」放行（读不懂的账目不是空账目） |
 | `ErrIdentityConflict` | 同一 (会话, 调用) 的工具名或参数摘要与首次登记不一致 | 修声明：那是**另一个动作**（同款口径见 sideeffect.ErrActionConflict）；不要改参数硬塞，按新调用落账 |
 | `ErrIllegalTransition` | 状态转移不合法（跳态 / 从终态再动；**两个状态都在词表内**） | 修声明：按账本状态机推进（planned → executing → applied → result_recorded）；终态不可再动 |
+| `ErrUnknownState` | 状态取值不在账本词表内（**读不懂**，不是迁移写错；issue #691，与 statemachine 的 `ErrUnknownStatus` 同口径） | 修数据：查状态来源（写库口径错 / 跨版本 schema / 写截断）；**不要**按「非法迁移」方向排查（issue #325） |
 
 ### sideeffect
 
@@ -273,6 +274,7 @@
 | `ErrActionConflict` | 同一 Key 的动作身份（Resource/Payload/RetrySafety）与首次登记不一致——判定优先于「已完成 → 重放」 | 不可重试：要么用与登记一致的身份，要么承认 Key 撞号（两条逻辑动作共用一个 Key），换 Key |
 | `ErrReconcileLost` | 出示的对账占用凭据不是当前有效的一份（已过期 / 已被接管 / 从未认领） | 迟到的对账者：放弃本次裁决；要提交就重新 BeginReconcile 认领后再查（旧查询窗口跨越了状态变化，不可信） |
 | `ErrInvalidTTL` | BeginReconcile 的 ttl ≤ 0（出生即过期的认领 = 没有占用） | 修正入参：给正时长的认领窗口（对账查询的预估耗时 + 余量） |
+| `ErrMintHolder` | 铸造持有者身份失败（底层随机源不可用；`sideeffect.TryMintHolder` 的 error 形态，issue #693） | 修环境：随机源故障是 fail-fast（不降级为可预测凭据——可预测的持有者身份让「凭持有者认人」名存实亡），恢复后重试。既有 `sideeffect.MintHolder` 是 panic 形态（新代码用 `TryMintHolder` 取可判错误） |
 
 ### sidetest
 
@@ -291,6 +293,7 @@
 | `ErrUnknownStep` | 步骤 ID 不在版本内 | 修声明或版本：步骤必须存在于该 Version；不得按未知步骤静默放行 |
 | `ErrConditionUnresolved` | 执行前没有给出某个 `When` 步骤的条件判定 | 由宿主解析条件引用后补判定；不得默认选中 |
 | `ErrUnexpectedCondition` | 给没有 `When` 的步骤提供了条件判定 | 修宿主解析器：判定只能落在声明了 `When` 的步骤上 |
+| `ErrConditionNotApplicable` | 判定键落在了**本次计划不执行**的步骤上（版本内存在，但不在本次 Run 集合内——已跳过 / 已完成 / 上一轮留下的旧判定表；issue #695） | 修声明：判定表只覆盖本次要执行的步骤；别把上一轮或别的计划的判定表整份传进来 |
 | `ErrPlanBlocked` | 对 kernel 判为阻断的计划应用条件 | 先处理阻断原因（终态闸 / 词表外状态 / 副作用冲突），再重算计划 |
 | `ErrMissingInput` | 失效判定/输入摘要计算时 current 集里缺少某前驱的产物引用 | 补全 current（按步骤 ID 提供当前产物引用）；补不全就按失效处理，不猜 |
 | `ErrApprovalStale` | 审批绑定的 Attempt 不是 Gate 当前 Attempt，或 Gate 已完成 | 重新走当前 Attempt 的审批；旧审批不得放行新一次挂起 |
@@ -369,10 +372,33 @@
 
 | 符号 | 含义 | 调用方处置 |
 |---|---|---|
-| `commitgate.AlreadyCommittedError` | 终态重复提交的现场：先前提交者（`Prev`）、`PrevSeq`、双方状态与分支 | `As` 后读字段对账谁是赢家；`Unwrap` 回 `ErrAlreadyCommitted` 可统一 Is 判定 |
+| `commitgate.AlreadyCommittedError` | 终态重复提交的现场：先前提交者的**公开快照**（`PrevSnapshot`：Status / Branch / Seq / Token）、`PrevSeq`、双方状态与分支 | `As` 后读字段对账谁是赢家；`Unwrap` 回 `ErrAlreadyCommitted` 可统一 Is 判定。旧字段 `Prev` 的类型未导出 ⇒ 包外读不到任何字段（死重），已 Deprecated（issue #698） |
 | `ptc.ExecutionAborted` | 子进程执行域异常终止：退出状态 `Exit` 与**已脱敏**的 `Stderr` 尾部 | `As` 后读 `Stderr` 判死因（内核兜底 vs 自身 fatal）；与 `ErrMemoryLimitUnsupported` 分开处置 |
 | `ptc.SyntaxError` | 预编译期语法错误的现场（issue #553）：程序内定位 `Location` 与 goja 原始错（`Unwrap`） | `As` 后读 `Location` 做定位展示；`Error()` 文案与 Run 的 syntax kind 结果同形，按文案展示的路径零感知 |
 | `tooldisclose.GateError` | 门禁拒绝的结构化形态：工具名、拒绝类别、是否可重试、是否已激活 | `As` 后按字段分派处置；模型侧指引走链上 `Reason`，不要自己拼文案 |
+
+## 零 TTL 判据对照表（同一配置形状，五种语义；issue #700）
+
+> 同一个「零 TTL」在不同机制里指向**不同**的东西。宿主在机制之间复用同一份
+> 配置值时，先查这张表——照另一处的语义接线会踩空。
+
+| 机制 / 面 | 零 TTL 的语义 | 失败形态 | 落点 |
+|---|---|---|---|
+| `sideeffect.Runner`（租约有效期） | **拒绝**：零 = 没给有效期（既不永不过期也不立刻过期） | `ErrInvalidAction`「租约有效期必须为正」 | `sideeffect/runner.go` |
+| `sideeffect.BeginReconcile`（对账认领窗口） | **拒绝**：零/负 = 出生即过期的认领（等于没有占用） | `ErrInvalidTTL` | `sideeffect/uncertain.go` |
+| `taskboard.ClaimRequest.TTL` | **不限期**：零值 = 不限期，宿主自担（到期不再被接管） | 修声明 | `taskboard` 租约面 |
+| `scheduling.QuotaRequest.TTL` | **不限期且永不可回收**：零值 ⇒ `Until` 恒零 ⇒ `Reclaim`/`SweepExpired` 永久拒收，只能显式 `Release`（凭 Token） | `ErrLeaseNotExpired` | `scheduling/quota_store.go` |
+| `handoff`（交接单） | **契约禁止**：无时限的交接不允许 | 修声明 | `handoff` 包文档 |
+
+**最锋利的一处**（`scheduling`）：零 TTL 的预占**只能**显式 `Release`——
+`Until.IsZero()` 短路使回收面永久拒收它。若照 `ErrLeaseNotExpired` 的
+处置文案「等待到期再回收」去做，会**永远等下去**（到期永不到来）。
+⇒ 该哨兵的处置列已按「有到期时间 / 零 TTL」两分叉写明（见上表）。
+
+**为什么不在本轮统一 fail 方向**：五个机制的零值语义各是**有意裁决**
+（拒绝 / 不限期自担 / 不限期但不得回收 / 契约禁止），统一到任一方向都要改
+既有可观测语义（属破坏性变更）⇒ 本轮只落**对照表 + 处置文案自洽**，
+方向统一留待人工定夺。
 
 ## 维护纪律
 

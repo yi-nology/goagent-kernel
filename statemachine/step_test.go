@@ -32,8 +32,8 @@ func TestLegalTransitions(t *testing.T) {
 			if !CanTransition(from, to) {
 				t.Errorf("期望合法: %s → %s", from, to)
 			}
-			if err := MustTransition(from, to); err != nil {
-				t.Errorf("MustTransition(%s, %s) 应为 nil，实得 %v", from, to, err)
+			if err := CheckTransition(from, to); err != nil {
+				t.Errorf("CheckTransition(%s, %s) 应为 nil，实得 %v", from, to, err)
 			}
 			positive++
 		}
@@ -54,7 +54,7 @@ func TestIllegalTransitions(t *testing.T) {
 			if CanTransition(from, to) {
 				t.Errorf("期望非法（不在转移表）: %s → %s", from, to)
 			}
-			err := MustTransition(from, to)
+			err := CheckTransition(from, to)
 			if !errors.Is(err, ErrIllegalTransition) {
 				t.Errorf("词表内非法转移应报 ErrIllegalTransition: %s → %s，实得 %v", from, to, err)
 			}
@@ -198,7 +198,7 @@ func TestRequiresApprovalFailClosed(t *testing.T) {
 // TestMustTransitionUnknownStatus 「状态不在词表内」必须与「非法转移」分成
 // 两条可判定的错误：前者是「读不懂」，后者是「迁移写错了」，排障方向完全不同。
 func TestMustTransitionUnknownStatus(t *testing.T) {
-	unknownFrom := MustTransition(StepStatus("bogus"), StatusRunning)
+	unknownFrom := CheckTransition(StepStatus("bogus"), StatusRunning)
 	if unknownFrom == nil {
 		t.Fatal("词表外 from 必须报错")
 	}
@@ -212,7 +212,7 @@ func TestMustTransitionUnknownStatus(t *testing.T) {
 		t.Fatalf("词表外 from 的错误文案不得含「非法状态转移」：%v", unknownFrom)
 	}
 
-	unknownTo := MustTransition(StatusCreated, StepStatus("bogus"))
+	unknownTo := CheckTransition(StatusCreated, StepStatus("bogus"))
 	if !errors.Is(unknownTo, ErrUnknownStatus) {
 		t.Fatalf("词表外 to 应报 ErrUnknownStatus，实得 %v", unknownTo)
 	}
@@ -221,7 +221,7 @@ func TestMustTransitionUnknownStatus(t *testing.T) {
 	}
 
 	// 词表内但迁移非法：报 ErrIllegalTransition，不是未知状态。
-	illegal := MustTransition(StatusCreated, StatusApproved)
+	illegal := CheckTransition(StatusCreated, StatusApproved)
 	if !errors.Is(illegal, ErrIllegalTransition) {
 		t.Fatalf("非法迁移应报 ErrIllegalTransition，实得 %v", illegal)
 	}
@@ -262,8 +262,8 @@ func TestRunningToSkipped_FailedSkipEdge(t *testing.T) {
 	if !CanTransition(StatusRunning, StatusSkipped) {
 		t.Fatal("running→skipped（失败跳过记完成）应合法")
 	}
-	if err := MustTransition(StatusRunning, StatusSkipped); err != nil {
-		t.Fatalf("MustTransition: %v", err)
+	if err := CheckTransition(StatusRunning, StatusSkipped); err != nil {
+		t.Fatalf("CheckTransition: %v", err)
 	}
 	if !IsTerminal(StepStatus(StatusSkipped)) {
 		t.Fatal("skipped 仍是终态（出边添加不改变终态结论）")
@@ -282,10 +282,36 @@ func TestCreatedToFailed_ExecuteTimeFailure(t *testing.T) {
 	if !CanTransition(StatusCreated, StatusFailed) {
 		t.Fatal("created→failed（执行前失败）应合法")
 	}
-	if err := MustTransition(StatusCreated, StatusFailed); err != nil {
-		t.Fatalf("MustTransition: %v", err)
+	if err := CheckTransition(StatusCreated, StatusFailed); err != nil {
+		t.Fatalf("CheckTransition: %v", err)
 	}
 	if !IsTerminal(StepStatus(StatusFailed)) {
 		t.Fatal("failed 仍是终态")
+	}
+}
+
+// TestMustTransitionAlias #694：Deprecated 别名与 CheckTransition 行为逐字一致。
+//
+// 别名期存在的意义是「老调用点不改也能编译」——但**行为必须逐字一致**
+// （同一个错误哨兵、同一份文案），否则老调用点会得到不同的诊断结论。
+func TestMustTransitionAlias(t *testing.T) {
+	if err := MustTransition(StatusCreated, StatusRunning); err != nil {
+		t.Fatalf("合法迁移不应报错: %v", err)
+	}
+	errAlias := MustTransition(StatusCreated, StatusApproved)
+	errNew := CheckTransition(StatusCreated, StatusApproved)
+	if errAlias == nil || errNew == nil {
+		t.Fatal("非法迁移应报错")
+	}
+	if errAlias.Error() != errNew.Error() {
+		t.Fatalf("别名与新名的错误文案应逐字一致：%q vs %q", errAlias.Error(), errNew.Error())
+	}
+	if !errors.Is(errAlias, ErrIllegalTransition) {
+		t.Fatalf("别名应仍报 ErrIllegalTransition，实得 %v", errAlias)
+	}
+	unknownAlias := MustTransition(StepStatus("bogus"), StatusRunning)
+	unknownNew := CheckTransition(StepStatus("bogus"), StatusRunning)
+	if !errors.Is(unknownAlias, ErrUnknownStatus) || !errors.Is(unknownNew, ErrUnknownStatus) {
+		t.Fatalf("词表外应报 ErrUnknownStatus：别名 %v / 新名 %v", unknownAlias, unknownNew)
 	}
 }

@@ -7,6 +7,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/oekit/pkg/errors"
+
 	"github.com/yi-nology/goagent-kernel/invocation"
 	"github.com/yi-nology/goagent-kernel/invocation/invocationtest"
 )
@@ -346,4 +348,53 @@ func TestConformancePredecessorsStore(t *testing.T) {
 	invocationtest.Run(t, func(*testing.T) invocation.Store {
 		return &predecessorStore{rows: map[string]invocation.Entry{}}
 	})
+}
+
+// TestUnknownStateSentinelDistinct #691：「读不懂」与「迁移写错」是两个哨兵。
+//
+// 压成同一条的后果是宿主照错误方向排查：真因往往是写库口径错 / 跨版本
+// schema / 写截断，去查推进代码是白查（issue #325 的口径）。
+func TestUnknownStateSentinelDistinct(t *testing.T) {
+	if invocation.ErrUnknownState == nil || invocation.ErrIllegalTransition == nil {
+		t.Fatal("两个哨兵都必须存在")
+	}
+	if errors.Is(invocation.ErrUnknownState, invocation.ErrIllegalTransition) ||
+		errors.Is(invocation.ErrIllegalTransition, invocation.ErrUnknownState) {
+		t.Fatal("「读不懂」与「迁移写错」不得共用同一个哨兵")
+	}
+}
+
+// unknownStateStore 读到词表外状态时报 ErrUnknownState 的最小存储实现。
+type unknownStateStore struct {
+	cur invocation.State
+}
+
+func (s *unknownStateStore) Plan(context.Context, invocation.Entry) error { return nil }
+
+func (s *unknownStateStore) Get(context.Context, string, string) (invocation.Entry, error) {
+	return invocation.Entry{State: s.cur}, nil
+}
+
+func (s *unknownStateStore) List(context.Context, string) ([]invocation.Entry, error) {
+	return nil, nil
+}
+
+func (s *unknownStateStore) Advance(_ context.Context, _, _ string, to invocation.State, _ invocation.Update) (invocation.Entry, error) {
+	if !to.Valid() {
+		return invocation.Entry{}, invocation.ErrUnknownState
+	}
+	s.cur = to
+	return invocation.Entry{State: to}, nil
+}
+
+// TestStoreUnknownStateSentinel #691：存储侧遇到词表外状态时报 ErrUnknownState。
+func TestStoreUnknownStateSentinel(t *testing.T) {
+	st := &unknownStateStore{cur: invocation.State("bogus")}
+	_, err := st.Advance(context.Background(), "s1", "c1", invocation.State("also-bogus"), invocation.Update{})
+	if !errors.Is(err, invocation.ErrUnknownState) {
+		t.Fatalf("词表外目标态应报 ErrUnknownState，实得 %v", err)
+	}
+	if errors.Is(err, invocation.ErrIllegalTransition) {
+		t.Fatalf("词表外目标态不得压成 ErrIllegalTransition：%v", err)
+	}
 }

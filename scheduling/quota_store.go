@@ -74,7 +74,8 @@ type QuotaLease struct {
 	TaskID string
 	// Owner 预占者标识（观测与排查；回收判据不凭它认人）。
 	Owner string
-	// Until 预占有效期（零值 = 不限期，不得回收）。
+	// Until 预占有效期（零值 = 不限期，不得回收——只能显式 Release，
+	// 见 QuotaRequest.TTL 的注释与 docs/error-semantics.md 的零 TTL 对照表）。
 	//
 	// 到期只说明「可能失联」，**不**等于可以回收：关联任务租约仍有效时
 	// 旧任务可能还在真跑（见 QuotaStore.Reclaim 契约）。
@@ -91,7 +92,13 @@ type QuotaRequest struct {
 	TaskID string
 	// Owner 预占者（可选；留痕/排查用）。
 	Owner string
-	// TTL 预占有效期（0 = 不限期；不限期租约不得回收）。
+	// TTL 预占有效期（0 = 不限期；不限期租约**不得回收**）。
+	//
+	// ★ 零值的锋利处（issue #700）：TTL=0 的预占**只能显式 Release**——
+	// 它的 `Until` 恒为零值，回收面（Reclaim / SweepExpired）会永久拒收
+	// （`ErrLeaseNotExpired`：尚未到期）。照「等待到期再回收」处置会
+	// **永远等下去**（到期永不到来）。零 TTL 判据的全机制对照见
+	// docs/error-semantics.md 的「零 TTL 判据对照表」。
 	TTL time.Duration
 }
 
@@ -119,6 +126,10 @@ func (u QuotaUsage) Remaining() int64 { return max(0, u.Limit-u.Used) }
 // 回收协议的失败哨兵（判定方按 errors.Is 认人）。
 var (
 	// ErrLeaseNotExpired 预占尚未到期：不得回收（Worker 可能还在真跑）。
+	//
+	// ★ 零 TTL 预占永不到期（issue #700）：它的处置**不是**「等待到期再
+	// 回收」——只能显式 Release（凭 Token）。全机制零 TTL 对照表见
+	// docs/error-semantics.md。
 	ErrLeaseNotExpired = errors.New("scheduling: 配额预占尚未到期，不得回收")
 	// ErrLeaseStillHeld 关联任务的租约仍有效：不得回收（旧任务可能还在真跑）。
 	ErrLeaseStillHeld = errors.New("scheduling: 关联任务租约仍有效，不得回收配额")

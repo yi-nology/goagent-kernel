@@ -283,6 +283,53 @@ func TestApplyConditionsErrors(t *testing.T) {
 	}
 }
 
+// TestApplyConditionsDecisionKeyOwnership #695：判定键的归属必须显形。
+//
+// 三分支：Run 内（正常）/ 版本内但不在 Run（如已跳过步骤）/ 版本外。
+// 前两者此前对「Run 之外的键」**静默丢弃**，与同函数「判定错位必须显形」
+// 的契约口径自相矛盾。
+func TestApplyConditionsDecisionKeyOwnership(t *testing.T) {
+	v := conditionVersion(t)
+	st, _ := NewRunState(v, "cond-run")
+	st.Status = contract.StatusRunning
+	st.Done = []StepID{"root"}
+	base, err := BuildPlan(v, st, PlanOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// ① Run 内：正常通过。
+	if _, err := ApplyConditions(v, st, base, map[StepID]bool{
+		"branch_a": true, "branch_b": true,
+	}); err != nil {
+		t.Fatalf("Run 内的判定键不应报错: %v", err)
+	}
+
+	// ② 版本内但不在本次执行集（root 已完成 ⇒ 落在 Skip）：显形。
+	_, err = ApplyConditions(v, st, base, map[StepID]bool{
+		"branch_a": true, "branch_b": true, "root": true,
+	})
+	if !errors.Is(err, ErrConditionNotApplicable) {
+		t.Fatalf("不在本次执行集的判定键应报 ErrConditionNotApplicable: %v", err)
+	}
+
+	// ③ 版本外：报 ErrUnknownStep（对齐既有口径）。
+	_, err = ApplyConditions(v, st, base, map[StepID]bool{
+		"branch_a": true, "branch_b": true, "nope": true,
+	})
+	if !errors.Is(err, ErrUnknownStep) {
+		t.Fatalf("版本外的判定键应报 ErrUnknownStep: %v", err)
+	}
+
+	// 既有 ErrUnexpectedCondition 不回归：Run 内、没有 When 的步骤给了判定。
+	_, err = ApplyConditions(v, st, base, map[StepID]bool{
+		"branch_a": true, "branch_b": true, "join": true,
+	})
+	if !errors.Is(err, ErrUnexpectedCondition) {
+		t.Fatalf("给无条件步骤判定应仍报 ErrUnexpectedCondition: %v", err)
+	}
+}
+
 func TestFiveNodeKindsPlanTogether(t *testing.T) {
 	v := mustVersion(t,
 		baseStep("agent", KindAgent),

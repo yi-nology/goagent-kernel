@@ -4,14 +4,13 @@ package handoff
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"fmt"
 	"sort"
 	"sync"
 	"time"
 
 	"github.com/oekit/pkg/errors"
+	"github.com/oekit/pkg/stringx"
 )
 
 // MemoryLedger Ledger 的进程内参考实现。
@@ -276,14 +275,20 @@ func normalizeRecord(rec Record) Record {
 }
 
 // mintToken 铸造领取令牌（128 位随机；跨进程不复用不重合）。
+//
+// 铸造原语是**上游单源**（oekit/pkg/stringx.RandomToken，issue #693：本仓
+// 曾有四份逐字同形的 rand.Read+hex 拷贝）。
+//
+// 失败裁决：panic——凭据铸造失败时宁可 panic 也不发一份可预测的令牌（与
+// sideeffect.MintHolder 同一条纪律：凭据由判据面铸造，铸造失败不能被降级
+// 成「用了个弱凭据」）。上游返回的是可判错误，本包把它转成 panic 是
+// **本包的不可恢复裁决**（登记在 docs/error-semantics.md）。
 func mintToken() string {
-	var b [16]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		// 凭据铸造失败时宁可 panic 也不发一份可预测的令牌（与 sideeffect.MintHolder
-		// 同一条纪律：凭据由判据面铸造，铸造失败不能被降级成「用了个弱凭据」）。
+	tok, err := stringx.RandomToken(16, stringx.TokenHex)
+	if err != nil {
 		panic(fmt.Sprintf("handoff: 铸造领取令牌失败: %v", err))
 	}
-	return "take-" + hex.EncodeToString(b[:])
+	return "take-" + tok
 }
 
 // cloneRecord 深拷贝一条记录（Payload / 回执产出物不共享底层数组）。

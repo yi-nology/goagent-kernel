@@ -58,8 +58,21 @@ var (
 	// ErrIdentityConflict 同一 (会话, 调用) 的身份与首次登记不一致——
 	// 那不是重试，是**另一个动作**（同款口径见 sideeffect.ErrActionConflict）。
 	ErrIdentityConflict = errors.New("invocation: 同一调用的身份与首次登记不一致")
-	// ErrIllegalTransition 状态转移不合法（跳态 / 从终态再动 / 词表外取值）。
+	// ErrIllegalTransition 状态转移不合法（跳态 / 从终态再动）。
+	//
+	// **词表外取值不走本哨兵**——那是 [ErrUnknownState]（issue #691）：
+	// 「迁移写错」与「读不懂状态」是两种现场，排障方向相反（前者查推进
+	// 代码，后者查数据来源/写库口径/版本）。
 	ErrIllegalTransition = errors.New("invocation: 非法的状态转移")
+	// ErrUnknownState 状态取值不在本包词表内（读不懂，不是迁移写错）。
+	//
+	// 与 statemachine.ErrUnknownStatus / checkpoint 的三态分类同口径
+	//（issue #325）：库里的状态读不懂时，宿主照「非法转移」方向排查会
+	// 找错地方——真因往往是写库口径错、跨版本 schema 或写截断。
+	//
+	// Store 实现遇到词表外当前态或目标态时**必须**报它（不得压成
+	// ErrIllegalTransition）。
+	ErrUnknownState = errors.New("invocation: 状态不在词表内")
 )
 
 // Digest 参数摘要（sha256 hex）——身份的一部分。
@@ -89,7 +102,10 @@ func Digest(args []byte) string {
 //     同一次原子判定里完成；
 //   - **令牌/序号由存储侧铸造**（Entry.Seq），调用方自带序号等于没有序号；
 //   - **失败形态是变红**：非法转移、身份冲突、状态未知，一律显式报错，
-//     不静默放行、不静默改写。
+//     不静默放行、不静默改写；
+//   - **状态未知报 [ErrUnknownState]**（issue #691）：当前态或目标态不在
+//     本包词表内时，报「读不懂」那一条，**不得**压成 ErrIllegalTransition
+//     ——两者的排障方向不同（查数据来源 vs 查推进代码）。
 type Store interface {
 	// Plan 落一条待执行调用（身份一经落账不可变）。
 	//

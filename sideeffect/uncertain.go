@@ -77,6 +77,9 @@ var ErrReconcileLost = errors.New("对账占用凭据已失效：认领已过期
 // 零/负 TTL 造出的是一段**出生即过期**的对账认领：BeginReconcile 成功
 // 返回、下一次 BeginReconcile 立即可重入——「同一时刻至多一个对账者」
 // 的承诺从未真正生效。宁可在认领时拒绝，也不发一份立即失效的凭据。
+//
+// （零 TTL 的各机制语义互不相同——拒绝 / 不限期 / 不得回收 / 契约禁止——
+// 全机制对照见 docs/error-semantics.md 的「零 TTL 判据对照表」。）
 var ErrInvalidTTL = errors.New("对账认领的 TTL 必须为正时长")
 
 // RetrySafety 动作在**施加失败**后的重试安全性声明。

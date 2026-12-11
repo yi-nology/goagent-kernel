@@ -7,7 +7,7 @@
 //
 // # 它防的是什么
 //
-// 本仓的 statemachine 是**纯谓词**：CanTransition / MustTransition 只回答
+// 本仓的 statemachine 是**纯谓词**：CanTransition / CheckTransition 只回答
 // 「这次迁移合不合法」，不回答「有没有人已经提交过了」。当编排把一个环节拆成
 // 两条并发分支推进时，两条分支会各自通过同一个纯谓词检查，各自把活干完，
 // 各自提交终态——**没有任何一层会发现这件事发生过**。
@@ -207,7 +207,14 @@ func (g *Guard) Acquire(ctx context.Context, c Commit) (Lease, error) {
 	if !claimed {
 		prev := record{status: out.Status, branch: out.Branch, seq: out.Seq, token: out.Token}
 		return Lease{}, &AlreadyCommittedError{
-			Ref:       c.Ref,
+			Ref: c.Ref,
+			// 公开快照与内部记录同源（issue #698）：字段全导出，包外可读。
+			PrevSnapshot: PrevRecord{
+				Status: prev.status,
+				Branch: prev.branch,
+				Seq:    prev.seq,
+				Token:  prev.token,
+			},
 			Prev:      prev,
 			PrevSeq:   prev.seq,
 			Status:    prev.status,
@@ -221,9 +228,35 @@ func (g *Guard) Acquire(ctx context.Context, c Commit) (Lease, error) {
 	return Lease{Ref: c.Ref, Token: out.Token}, nil
 }
 
+// PrevRecord 先前提交的**公开快照**（issue #698）。
+//
+// 为什么要有它：导出字段的类型未导出（`Prev record`，record 是包内类型）
+// ⇒ 包外 As 到该错误后**读不到任何字段**——那个字段对外是死重，而
+// error-semantics.md 指引的「读先前提交者与状态」实际只能靠并存的导出
+// 字段 Status/Branch/PrevSeq。本类型把那份快照以**字段全导出**的形态给出，
+// 外部消费方不必再靠零散字段拼。
+type PrevRecord struct {
+	// Status 先前提交的状态。
+	Status string
+	// Branch 先前提交者（分支名 / agent 名）。
+	Branch string
+	// Seq 先前提交的序号。
+	Seq uint64
+	// Token 先前那次占用的令牌（由 Store 铸造）。
+	Token uint64
+}
+
 // AlreadyCommittedError 终态重复提交。带先前提交者与先前状态。
 type AlreadyCommittedError struct {
-	Ref       Ref
+	Ref Ref
+	// PrevSnapshot 先前提交的公开快照（包外可读；issue #698）。
+	PrevSnapshot PrevRecord
+	// Prev 先前提交的内部记录。
+	//
+	// Deprecated: 本字段的类型（record）未导出 ⇒ 包外**读不到任何字段**
+	// （导出字段暴露未导出类型，字段对外是死重，issue #698）。改用
+	// [PrevSnapshot]；本字段保留一个兼容期（删字段是破坏性变更，按
+	// docs/api-compat.md 的期限在 minor 版本边界删除）。
 	Prev      record
 	PrevSeq   uint64
 	Status    string

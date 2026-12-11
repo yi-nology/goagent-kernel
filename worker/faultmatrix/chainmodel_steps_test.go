@@ -162,14 +162,14 @@ func (e *chainEnv) mustTask() taskboard.Task {
 // mustStep 环节轴的判定面：statemachine 的转移表（跨包真实判据，不是模型自说自话）。
 func mustStep(e *chainEnv, from statemachine.StepStatus, to statemachine.StepStatus) {
 	e.t.Helper()
-	if err := statemachine.MustTransition(from, to); err != nil {
+	if err := statemachine.CheckTransition(from, to); err != nil {
 		e.t.Fatalf("statemachine 判 %s → %s 应合法: %v", from, to, err)
 	}
 }
 
 func mustStepIllegal(e *chainEnv, from statemachine.StepStatus, to statemachine.StepStatus) {
 	e.t.Helper()
-	if err := statemachine.MustTransition(from, to); !errors.Is(err, statemachine.ErrIllegalTransition) {
+	if err := statemachine.CheckTransition(from, to); !errors.Is(err, statemachine.ErrIllegalTransition) {
 		e.t.Fatalf("statemachine 判 %s → %s 必须拒（ErrIllegalTransition），实得 %v", from, to, err)
 	}
 }

@@ -200,6 +200,7 @@ func (r *Runner) ExecuteWith(ctx context.Context, act Action, eff Effect) (Outco
 	if r.ttl <= 0 {
 		// 零 TTL 不是「无限期」，而是「没给有效期」——判为非法，
 		// 因为它会让一道闸要么永远关着、要么立刻过期，两个都不是意图。
+		// （全机制零 TTL 语义对照见 docs/error-semantics.md 的「零 TTL 判据对照表」。）
 		return OutcomeContended, Result{}, errors.Wrap(ErrInvalidAction, "租约有效期必须为正", "ttl", r.ttl.String())
 	}
 	if eff.Apply == nil {

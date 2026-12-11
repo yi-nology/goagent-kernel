@@ -287,6 +287,14 @@ func Recovery(e Entry) RecoveryAction {
 		return ActionNone
 	}
 	// 词表外 ⇒ 显式对账（不猜）：读不懂的状态不许当「已完成」放行。
+	//
+	// ★ 这是「读不懂」的 **fail-closed 投影**（issue #691）：ActionReconcile
+	// 是处置词表里唯一「不许猜」的档——它要求先对账裁决，而不是按某个
+	// 默认状态继续推进。词表外状态**没有独立的恢复处置档**（加一档会让
+	// 处置词表多出一个宿主必须逐档学习的分支，而语义上它与 reconcile
+	// 同向），但它与「迁移非法」的错误分类**必须**分开：存储侧读到词表外
+	// 的当前态时报 [ErrUnknownState]（不是 ErrIllegalTransition），宿主
+	// 据此去查数据来源/写库口径，而不是去查推进代码。
 	return ActionReconcile
 }
 

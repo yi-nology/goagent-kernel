@@ -74,7 +74,7 @@ func (s StepStatus) normalized() StepStatus {
 // Valid 报告状态是否在本状态机词表内（归一化后判定；词表 = 全部状态常量）。
 //
 // 词表外的值代表「内核读不懂这个状态」，与「状态合法但迁移非法」是两种
-// 不同的现场：前者排障应查数据来源/版本，后者查迁移代码。MustTransition
+// 不同的现场：前者排障应查数据来源/版本，后者查迁移代码。CheckTransition
 // 据此分成两条可判定的错误（issue #325）。
 //
 // 大小写/空白变体与规范形态同结论（issue #373）：它们是同一个状态，不是
@@ -148,7 +148,8 @@ var (
 	ErrUnknownStatus = errors.New("statemachine: 状态不在词表内")
 )
 
-// MustTransition 非法转移返回错误（repo 条件 UPDATE 前的快速失败；DB 侧仍有条件守卫兜底）。
+// CheckTransition 校验一次状态迁移是否合法；非法时返回错误（repo 条件
+// UPDATE 前的快速失败；DB 侧仍有条件守卫兜底）。
 //
 // # 错误分三类（issue #325）
 //
@@ -159,7 +160,15 @@ var (
 //
 // 判定方向不变（词表外仍然拒绝），变的只是诊断分类：把「读不懂」说成
 // 「写错了」会让宿主照着错方向查。
-func MustTransition(from, to StepStatus) error {
+//
+// # 为什么叫 Check 而不是 Must（issue #694）
+//
+// Go 惯例里 `Must` 前缀表示「失败即 panic」（regexp.MustCompile /
+// template.Must）。本函数**返回 error 而不 panic**，沿用 Must 前缀会让
+// 按惯例调用（不接返回值）的调用方**静默吞掉**非法迁移——恰是状态机闸
+// 「快速失败」要防的形态。故正名 CheckTransition，旧名保留为 Deprecated
+// 别名一个兼容期（见 [MustTransition]）。
+func CheckTransition(from, to StepStatus) error {
 	if !from.Valid() || !to.Valid() {
 		return fmt.Errorf("%w: %s → %s", ErrUnknownStatus, from, to)
 	}
@@ -167,6 +176,15 @@ func MustTransition(from, to StepStatus) error {
 		return nil
 	}
 	return fmt.Errorf("%w: %s → %s", ErrIllegalTransition, from, to)
+}
+
+// MustTransition 校验一次状态迁移是否合法（Deprecated 别名，见 [CheckTransition]）。
+//
+// Deprecated: 改用 [CheckTransition]——「Must 前缀 = panic」是 Go 惯例，
+// 本函数返回 error 而不 panic，按惯例调用（不接返回值）会**静默吞掉**
+// 非法迁移（issue #694）。别名保留一个兼容期，行为逐字一致。
+func MustTransition(from, to StepStatus) error {
+	return CheckTransition(from, to)
 }
 
 // normalized 写法归一：类别取值来自计划文件/配置（字符串），大小写与空白

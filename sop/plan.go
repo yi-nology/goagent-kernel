@@ -14,6 +14,14 @@ var (
 	ErrConditionUnresolved = errors.New("sop: 条件步骤没有给出判定")
 	// ErrUnexpectedCondition 给一个没有 When 的步骤提供了条件判定（宿主解析错位）。
 	ErrUnexpectedCondition = errors.New("sop: 步骤没有声明条件却提供了判定")
+	// ErrConditionNotApplicable 判定键落在了**本次计划不执行**的步骤上
+	// （issue #695）：版本内存在，但不在本次 Run 集合内（已跳过 / 已完成 /
+	// 别的轮次留下的旧判定表）。
+	//
+	// 与 ErrUnknownStep 分开：那条是「版本外」（拼错了 ID），这条是
+	// 「版本内但本次不执行」——两者的排障方向不同（查版本 vs 查判定表
+	// 是上一轮/别的计划留下的）。
+	ErrConditionNotApplicable = errors.New("sop: 判定键不在本次执行集内")
 	// ErrPlanBlocked 计划被 kernel 判为阻断（不可继续执行）。
 	ErrPlanBlocked = errors.New("sop: 计划被阻断")
 )
@@ -125,6 +133,26 @@ func ApplyConditions(v *Version, state RunState, p Plan, decisions map[StepID]bo
 	for _, id := range state.Skipped {
 		if _, ok := v.Step(id); ok {
 			autoSkip[id] = true
+		}
+	}
+	// 判定键的归属判定（issue #695）：入口先对 decisions 的**键全集**做归属
+	// 判定。此前只读 p.Run 里的键 ⇒ 落在 Run 之外的判定（指向已跳过步骤、
+	// 或版本外拼错的 ID）被**静默丢弃**；而同函数对「Run 内没有 When 却给了
+	// 判定」是显式报错的——契约口径是「判定错位必须显形」，两处口径必须一致。
+	//
+	// 两种错位分两条哨兵：版本外 → ErrUnknownStep（对齐既有口径）；版本内
+	// 但本次不执行 → ErrConditionNotApplicable。
+	inRun := make(map[StepID]bool, len(p.Run))
+	for _, id := range p.Run {
+		inRun[id] = true
+	}
+	for id := range decisions {
+		if _, ok := v.Step(id); !ok {
+			return Plan{}, errors.Wrapf(ErrUnknownStep, "判定键 %s 不在版本内", id)
+		}
+		if !inRun[id] {
+			return Plan{}, errors.Wrapf(ErrConditionNotApplicable,
+				"判定键 %s 不在本次执行集内（本次执行集：%v）", id, p.Run)
 		}
 	}
 	for _, id := range p.Run {

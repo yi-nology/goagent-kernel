@@ -67,6 +67,37 @@ func TestRejectCarriesIncumbent(t *testing.T) {
 	}
 }
 
+// TestAlreadyCommittedErrorPrevSnapshot #698：先前提交的公开快照包外可读。
+//
+// 旧形态是「导出字段 Prev 的类型未导出」⇒ 包外 As 到该错误后读不到任何
+// 字段（死重）。PrevSnapshot 是字段全导出的公开快照。
+func TestAlreadyCommittedErrorPrevSnapshot(t *testing.T) {
+	gd := g()
+	_, _ = gd.Acquire(context.Background(), Commit{Ref: ref("s1"), Status: "succeeded", Branch: "branch-A", Seq: 7})
+
+	_, err := gd.Acquire(context.Background(), Commit{Ref: ref("s1"), Status: "failed", Branch: "branch-B", Seq: 9})
+	var ae *AlreadyCommittedError
+	if !errors.As(err, &ae) {
+		t.Fatalf("应能取出结构化错误，实得 %T", err)
+	}
+	if ae.PrevSnapshot.Branch != "branch-A" {
+		t.Fatalf("先前提交者应为 branch-A，实得 %q", ae.PrevSnapshot.Branch)
+	}
+	if ae.PrevSnapshot.Status != "succeeded" {
+		t.Fatalf("先前状态应为 succeeded，实得 %q", ae.PrevSnapshot.Status)
+	}
+	if ae.PrevSnapshot.Seq != 7 {
+		t.Fatalf("先前序号应为 7（不是本次的 9），实得 %d", ae.PrevSnapshot.Seq)
+	}
+	if ae.PrevSnapshot.Token == 0 {
+		t.Fatal("先前占用的令牌应由存储铸造，不得为零")
+	}
+	// 与并存的导出字段同源（信息不矛盾）。
+	if ae.PrevSnapshot.Branch != ae.Branch || ae.PrevSnapshot.Status != ae.Status || ae.PrevSnapshot.Seq != ae.PrevSeq {
+		t.Fatal("公开快照与并存字段应同源")
+	}
+}
+
 // TestNonTerminalPassesRepeatedly 中间态本来就可以多次推进，不受独占约束。
 // 若这里也拦，正常的多轮推进会被误判成重复提交。
 func TestNonTerminalPassesRepeatedly(t *testing.T) {

@@ -6,9 +6,9 @@
 package ownership
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"fmt"
+
+	"github.com/oekit/pkg/stringx"
 )
 
 // mintToken 铸造授权令牌（128 位随机）。
@@ -27,11 +27,18 @@ func mintTransferID() TransferID {
 }
 
 // mintRandom 取 128 位随机数的十六进制形式。
+//
+// 铸造原语是**上游单源**（oekit/pkg/stringx.RandomToken，issue #693：本仓
+// 曾有四份逐字同形的 rand.Read+hex 拷贝，算法/长度演进要改四处）。长度口径
+// 与编码口径（16 字节 / 小写 hex）随之统一。
+//
+// 失败裁决：panic——凭据铸造失败不能被降级成「用了个弱凭据」（可预测的
+// 令牌让「凭令牌认人」名存实亡）。上游返回的是可判错误，本包把它转成
+// panic 是**本包的不可恢复裁决**（登记在 docs/error-semantics.md）。
 func mintRandom() string {
-	var b [16]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		// 凭据铸造失败不能被降级成「用了个弱凭据」。
+	tok, err := stringx.RandomToken(16, stringx.TokenHex)
+	if err != nil {
 		panic(fmt.Sprintf("ownership: 铸造凭据失败: %v", err))
 	}
-	return hex.EncodeToString(b[:])
+	return tok
 }

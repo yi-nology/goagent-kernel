@@ -75,24 +75,24 @@ func TestStepStatusValidNormalizesLikeStepType(t *testing.T) {
 func TestMustTransitionAcceptsSpellingVariants(t *testing.T) {
 	for _, from := range stateVariants(StatusRunning) {
 		for _, to := range stateVariants(StatusSucceeded) {
-			if err := MustTransition(StepStatus(from), StepStatus(to)); err != nil {
-				t.Errorf("MustTransition(%q, %q) 应合法: %v", from, to, err)
+			if err := CheckTransition(StepStatus(from), StepStatus(to)); err != nil {
+				t.Errorf("CheckTransition(%q, %q) 应合法: %v", from, to, err)
 			}
 		}
 	}
 
 	// 合法词表 + 非法迁移：仍然必须是 ErrIllegalTransition（不能被归一吞成
 	// 未知状态，也不能被归一放行）。
-	err := MustTransition(StepStatus("RUNNING"), StepStatus("APPROVED"))
+	err := CheckTransition(StepStatus("RUNNING"), StepStatus("APPROVED"))
 	if !errors.Is(err, ErrIllegalTransition) {
 		t.Fatalf("RUNNING → APPROVED 应报 ErrIllegalTransition，实得 %v", err)
 	}
 
 	// 真词表外：大小写变体救不了它。
 	for _, unknown := range []StepStatus{"bogus", "BOGUS", "bogus ", "degraded", "PLANN"} {
-		err := MustTransition(unknown, StatusRunning)
+		err := CheckTransition(unknown, StatusRunning)
 		if !errors.Is(err, ErrUnknownStatus) {
-			t.Errorf("MustTransition(%q, running) 应报 ErrUnknownStatus，实得 %v", unknown, err)
+			t.Errorf("CheckTransition(%q, running) 应报 ErrUnknownStatus，实得 %v", unknown, err)
 		}
 		if errors.Is(err, ErrIllegalTransition) {
 			t.Errorf("词表外 %q 不得被报成非法迁移: %v", unknown, err)
