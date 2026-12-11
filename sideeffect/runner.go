@@ -22,6 +22,21 @@ var ErrNoStore = errors.New("未装配存储，无法执行副作用")
 // 不是让下游自己挑一个默认值**。
 var ErrUnknownOutcome = errors.New("副作用闸返回未知结论")
 
+// ErrContended 资源正被他人持有，本次动作**未执行**。
+//
+// 存在的理由：Run 的其余失败出口全有哨兵（ErrNoStore / ErrInvalidAction /
+// ErrUnknownOutcome），唯独「没轮上」这一类没有——而它恰恰是**唯一值得
+// 区别对待**的一类：contended = 资源被别人活持有，动作确定未施加，
+// 可以退避后重试；其余失败是真失败，重试语义完全不同。
+//
+// 没有哨兵时调用方只能匹配中文文案（「副作用资源正被他人持有」）——文案
+// 即协议，一改即静默失效，且改文案的人不会知道有人在匹配它。
+//
+// 与 ClassContendedClean 的分工：那个是**存储侧正常竞争**（err == nil 的
+// 正常路径，不是失败）；本哨兵是 Run 把 contended 结论**降级成 error**
+// 之后的那条出口（Run 是「自愿放弃区分」的便捷面）。
+var ErrContended = errors.New("副作用资源正被他人持有")
+
 // ErrLeaseLost 续期时发现闸已易主（本次持有资格已失效）。
 //
 // 与 ErrFenceStale 分开是为了让调用方能区分两件事：
@@ -356,13 +371,22 @@ func (r *Runner) Reconcile(ctx context.Context, act Action, res Resolution) (Out
 // 用它就等于自愿放弃区分「我做完了」「别人做过了我拿回结果」
 // 「正被别人占着」「上次结果未知」这几种情况——若调用方需要那个区分
 // （审计、计费、给用户看「已完成」而不是「正在做」），请用 Execute。
+//
+// # contended 的处置口径（issue #699）
+//
+// Run 把「正被别人占着」降级成一个 error 返回（Execute 侧那是一条**不带
+// error** 的正常结论）。该错误可 errors.Is 判为 ErrContended——调用方据此
+// 分流：**动作确定未施加，退避后重试即可**（不是真失败，不要放弃重试）。
+// 这一点值得单独一条哨兵：Run 的其余失败出口（ErrNoStore / ErrInvalidAction
+// / ErrUnknownOutcome）都是真失败，只有这一类值得区别对待，而它此前是包内
+// 唯一没有哨兵的错误。
 func (r *Runner) Run(ctx context.Context, act Action, fn func(ctx context.Context, lease Lease) (Result, error)) (Result, error) {
 	outcome, res, err := r.Execute(ctx, act, fn)
 	if err != nil {
 		return Result{}, err
 	}
 	if outcome == OutcomeContended {
-		return Result{}, errors.Wrap(errors.New("副作用资源正被他人持有"), "本次未执行动作", "key", string(act.Key), "resource", act.Resource)
+		return Result{}, errors.Wrap(ErrContended, "本次未执行动作", "key", string(act.Key), "resource", act.Resource)
 	}
 	return res, nil
 }
