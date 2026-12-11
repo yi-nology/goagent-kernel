@@ -241,7 +241,7 @@
 | `ErrInvalidConfig` | 权重非正 / 配额上限为负 / 背压阈值为负 / 占用释放量非正 / 公平选择器空集 | 修声明：装配期参数错误，重试无意义 |
 | `ErrQuotaExhausted` | 配额余额不足以整单占用 | **重试**：等别的调用方 Release 后同一调用可能成功；当永久失败处理会让动作永远丢失 |
 | `ErrOverRelease` | 释放/回收凭据未知或已归还（重复释放、已回收后的迟到释放） | 修调用点：重复释放或释放了别人的额度；钳位会把配额账本变成负数 |
-| `ErrLeaseNotExpired` | 配额预占尚未到期就要回收 | 等待到期再回收：Worker 可能还在真跑（issue #267） |
+| `ErrLeaseNotExpired` | 配额预占尚未到期就要回收 | 等待到期再回收：Worker 可能还在真跑（issue #267）。**TTL=0 的预占永不到期**（Until 零值 ⇒ `Reclaim` 恒落这条、`SweepExpired` 根本不扫描它）⇒ 只能显式 `Release` 归还，别等到期（issue #700）|
 | `ErrLeaseStillHeld` | 关联任务的租约仍有效，回收被拒 | 放弃回收：旧任务可能还在真跑；确认任务租约失效后再走 Reclaim |
 | `ErrNoLeaseOracle` | 预占带任务归属但未注入任务租约判定面（TaskLeaseOracle） | 修装配：注入任务租约存活判定；判不了就不回收（fail-closed） |
 
@@ -251,7 +251,8 @@
 |---|---|---|
 | `ErrNotFound` | 取一条不存在的账目（会话/调用 ID 对不上） | 修声明：核对会话与调用 ID；不要当成「已完成」放行（读不懂的账目不是空账目） |
 | `ErrIdentityConflict` | 同一 (会话, 调用) 的工具名或参数摘要与首次登记不一致 | 修声明：那是**另一个动作**（同款口径见 sideeffect.ErrActionConflict）；不要改参数硬塞，按新调用落账 |
-| `ErrIllegalTransition` | 状态转移不合法（跳态 / 从终态再动 / 目标状态不在词表内） | 修声明：按账本状态机推进（planned → executing → applied → result_recorded）；终态不可再动 |
+| `ErrIllegalTransition` | 状态转移不合法（跳态 / 从终态再动） | 修声明：按账本状态机推进（planned → executing → applied → result_recorded）；终态不可再动 |
+| `ErrUnknownState` | 账目当前态或目标态**不在词表内**（读不懂的状态） | 修**数据来源**：库里写进了词表外的值；这不是「推进顺序错」，别照 `ErrIllegalTransition` 的方向去查 Advance 代码 |
 
 ### sideeffect
 
@@ -287,7 +288,7 @@
 | `ErrStaleAttempt` | 结果所属 Attempt 不是该步骤的当前 Attempt（迟到/旧尝试） | 丢弃该结果，不落完成集；以当前 Attempt 的结果为准（副作用仍由 `sideeffect` 闸兜底） |
 | `ErrAttemptNotMonotonic` | 新 AttemptID 没有严格大于已记录值 | 修铸造：AttemptID 由宿主存储按围栏口径铸造（taskboard.Fence / handoff.Epoch），调用方不得自增/补号 |
 | `ErrStepDone` | 步骤已完成仍提交结果 / 未重开就再次尝试 | 先 `RunState.Reopen`（或 `checkpoint.BuildPlanWithOptions` 的 Reopen）再换代尝试；重复结果直接丢弃 |
-| `ErrUnknownStep` | 步骤 ID 不在版本内 | 修声明或版本：步骤必须存在于该 Version；不得按未知步骤静默放行 |
+| `ErrUnknownStep` | 步骤 ID 不在版本内（**含判定表里拼错的判定键**） | 修声明或版本：步骤必须存在于该 Version；判定键拼错同样要修——不得按未知步骤静默放行 |
 | `ErrConditionUnresolved` | 执行前没有给出某个 `When` 步骤的条件判定 | 由宿主解析条件引用后补判定；不得默认选中 |
 | `ErrUnexpectedCondition` | 给没有 `When` 的步骤提供了条件判定 | 修宿主解析器：判定只能落在声明了 `When` 的步骤上 |
 | `ErrPlanBlocked` | 对 kernel 判为阻断的计划应用条件 | 先处理阻断原因（终态闸 / 词表外状态 / 副作用冲突），再重算计划 |

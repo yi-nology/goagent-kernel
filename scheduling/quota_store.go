@@ -92,6 +92,16 @@ type QuotaRequest struct {
 	// Owner 预占者（可选；留痕/排查用）。
 	Owner string
 	// TTL 预占有效期（0 = 不限期；不限期租约不得回收）。
+	//
+	// **零 TTL 的后果**（issue #700）：TTL=0 ⇒ 租约 Until 为零值 ⇒ 这笔
+	// 预占**永不到期**——`Reclaim` 恒返 `ErrLeaseNotExpired`（Until.IsZero()
+	// 短路），`SweepExpired` 根本不把它纳入候选（零值 Until 不进扫描集）
+	// ⇒ 它**只能靠显式 `Release` 归还**。Worker 失联且没人 Release ⇒ 这笔
+	// 额度永久占用、调度慢慢停摆。要留回收余地就别用零 TTL。
+	//
+	// 跨机制复用同一份「零 TTL」配置值之前，先查 docs/USAGE.md 的
+	// 「零 TTL 判据对照表」——sideeffect / taskboard / handoff 对同一个零值
+	// 的方向各不相同。
 	TTL time.Duration
 }
 
@@ -119,6 +129,10 @@ func (u QuotaUsage) Remaining() int64 { return max(0, u.Limit-u.Used) }
 // 回收协议的失败哨兵（判定方按 errors.Is 认人）。
 var (
 	// ErrLeaseNotExpired 预占尚未到期：不得回收（Worker 可能还在真跑）。
+	//
+	// 零 TTL 的预占（Until 为零值）**恒**落这条——它永不到期 ⇒ 只能显式
+	// `Release` 归还，别按「等待到期再回收」处置（那会永远等下去）。
+	// 判据见 docs/USAGE.md 的「零 TTL 判据对照表」（issue #700）。
 	ErrLeaseNotExpired = errors.New("scheduling: 配额预占尚未到期，不得回收")
 	// ErrLeaseStillHeld 关联任务的租约仍有效：不得回收（旧任务可能还在真跑）。
 	ErrLeaseStillHeld = errors.New("scheduling: 关联任务租约仍有效，不得回收配额")
