@@ -3628,7 +3628,8 @@ if err := tenant.Enforce(quotaSrc, c, used); err != nil {
 - **vs `controlplane`**：控制面的每个读写入口都经 `tenant.Require`；租户上下文由
   宿主 Authorizer 注入，内核不鉴权。
 - **vs `coord` / `taskboard`**：租户进存储键与领取条件（数据面落点）由
-  `coord.NewTenantBoardAdapter` + `boardtest.RunTenant` 判；事件面 / 审计面 / RLS
+  `coord.NewTenantBoardAdapter` + `boardtest.RunTenant` 判；事件面已有租户字段
+  `eventbus.Event.Tenant`（#275，持久化侧作分区维度），但审计面 / RLS
   仍归宿主。
 
 ### 3.30 驱动循环与接管：`worker`
@@ -4667,8 +4668,10 @@ ctx = tenant.WithContext(ctx, tenant.Context{Tenant: tenantID})
 
 - 副作用幂等键（`sideeffect` 的 Key 由宿主组装：必须把租户纳入身份，
   否则 A 租户的副作用会让 B 租户被判「已施加」）；
-- 事件流（`eventbus.Event` 没有租户字段，Hub 不按租户过滤：共享 Hub 时
-  由宿主在载荷/订阅侧自筛，或每租户一个 Hub）；
+- 事件流（`eventbus.Event.Tenant` **已有租户字段**（issue #275）：持久化
+  实现把它当事件流的分区维度——每租户一条独立 ID 空间与水位线，订阅侧
+  按流取用即按租户过滤；但**进程内 Hub 仍不按租户过滤**（Hub 按 session_id
+  键控）：共享 Hub 时由宿主在载荷/订阅侧自筛，或每租户一个 Hub）；
 - 运行留痕/审计/轨迹（`trajectory`、`controlplane.AuditEntry`）的租户归属；
 - 数据库行级隔离（RLS / 唯一约束 / 连接级租户变量）；
 - 自定义 `taskboard.Board` 实现：不接 `boardtest.RunTenant` 不算声明支持
