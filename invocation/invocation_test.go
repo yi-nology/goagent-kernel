@@ -69,6 +69,16 @@ func TestKnown(t *testing.T) {
 	}
 }
 
+// TestValidMirrorOfKnown Valid() 与 Known 别名必须逐字同结论（issue #697）：
+// 别名收敛期内两出口分叉 = 判据双源，正是本单要消灭的形态。
+func TestValidMirrorOfKnown(t *testing.T) {
+	for _, s := range append(invocation.AllStates(), invocation.State("bogus")) {
+		if s.Valid() != invocation.Known(s) {
+			t.Fatalf("Valid 与 Known 对 %s 结论分叉：Valid=%v Known=%v", s, s.Valid(), invocation.Known(s))
+		}
+	}
+}
+
 // TestAllStates 枚举出口与判定谓词**双向**一致（单向断言会漏掉「表里有
 // 但没导出」）。
 //
