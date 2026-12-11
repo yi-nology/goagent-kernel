@@ -2,6 +2,80 @@
 
 > 本文件由 `matrix-tools/scripts/gen_changelogs.py` 从 git 历史生成，按 tag 切段、取每段内的 conventional commit 渲染。
 
+## [v0.97.0] — 2026-12-12
+
+### 新增(eventbus)：可选读面 Reader——事件存储的读面契约补位（#688）
+
+issue #688 指出：eventbus.Store 契约**只有写面**（Insert），跨副本接管重放需要
+的「按会话取区间 / 按游标分页 / 水位线」判据全在宿主实现里各写一套——写面契约
+已立，读面缺位是对称缺口。
+本提交落 issue 的建议修法（全 additive）：
+- 新增**可选**读面接口 eventbus.Reader（ReadQuery + Read）：按租户/会话/游标
+  区间/上限取一段事件 + 该维度的水位线。**不给 Stable 的 Store 加方法**——
+  那等于逼所有宿主实现改代码（breaking）；实现 Reader 即多一条读法，不实现
+  也不影响既有写面一字不变。
+- 契约六条：返回段按 ID 升序且互异；租户隔离 fail-closed；同一 (租户, 会话)
+  维度内无空洞；水位线 = 维度内当前最大游标（**不受 After/Limit 影响**——它答
+  的是「这一维度现在到哪儿了」，不是「这次取到了哪儿」）；ctx 超时/取消由实现
+  自判且 error 时不得返回半截结果；不得重入/不得阻塞/panic 隔离。
+- MemoryStore 补进程内参考实现（升序、租户隔离、维度内连续、水位线口径同上）。
+- 新增共享契约套件 sidetest.RunEventStore（写面 + 读面六场景，宿主可接进自己
+  的测试自检）；sidetest/cas.go 补一条 version_roundtrip（版本字段逐字保真）。
+用例 eventbus/issue_688_test.go 六条 + sidetest/eventstore_test.go（套件自测：
+用 MemoryStore 跑 RunEventStore，红了 = 套件或契约错）。变异自证三次转红：
+去掉租户过滤 ⇒ 红「租户过滤应只得 t2 的那一条」；水位线改成只按返回段算 ⇒ 红
+「水位线不受 Limit 影响，应为 4, got 2」。
+Refs yi-nology/goagent-kernel#688
+
+### 新增(checkpoint)：快照版本位 + 迁移缝——跨版本恢复有判据位（#687）
+
+issue #687 指出：checkpoint.Snapshot 全字段（RunID/Seq/Status/Done/Fields）里
+**没有版本字段**，快照跨版本兼容没有判据位——内核演进（Done 语义调整、Fields
+键约定变更）后，旧版本快照被新代码 Load 时要么静默误读、要么裸解失败，宿主
+只能自写 try-chain 式迁移（失败时连「坏在哪一版」都不知道）。
+本提交落 issue 的建议修法（全 additive）：
+- Snapshot 增 SchemaVersion uint32：**零值 = 初版语义**（SchemaVersionInitial），
+  历史快照逐字兼容，不需要一次性数据迁移；写回时版本锚推进到初版号。
+  一个字段同时承担「内核自身形状」与「宿主领域数据」两件事——快照只有一份，
+  版本号也只有一份（拆两个字段会出现「内核版 v2 / 领域版 v1」的组合，迁移链
+  无从编排）。
+- 新增迁移缝：RegisterMigration(from, to, fn) 注册单步迁移，Migrate(s, target)
+  按链执行。链上任何一步**未注册** ⇒ ErrUnknownSchemaVersion（附 from/to），
+  **绝不猜着迁**——猜着迁会把旧语义当新语义读（恢复点错判 ⇒ 已完成的步骤重跑 /
+  未完成的被当完成），是静默的正确性事故。目标版本低于当前版本（不降级）、
+  注册了不推进版本的步（死循环防护）同样显式报错。
+- Store 契约补一句：用版本位的宿主必须让存储**逐字保真** SchemaVersion（字段被
+  丢掉 ⇒ 版本锚失效）；不使用版本位的宿主零影响（零值即初版语义）。
+- 哨兵 ErrUnknownSchemaVersion 登记进 docs/error-semantics.md 的 checkpoint 段。
+用例 checkpoint/issue_687_test.go：零值兼容（其余字段逐字不变）、已注册的两步
+链按序生效、缺一步显式报错、降级被拒、不推进版本的步被拒。变异自证两次转红：
+把「缺一步」改成静默跳过 ⇒ 红「缺一步迁移应报 ErrUnknownSchemaVersion」；去掉
+零值归一 ⇒ 红「零值快照迁到初版不应失败」。
+Refs yi-nology/goagent-kernel#687
+
+- 文档(readme)：工程底座生产代码行数按实测校准（74872 → 74874）
+
+上一提交里 eventbus/reader.go 补了「panic 隔离」接缝约束（两行注释），生产代码
+行数随之 +2；README 工程底座三数是确定性量、判相等（docsync 不留容差），故按
+实测校准。
+Refs yi-nology/goagent-kernel#688
+
+- 文档(release)：v0.97.0 下游升级须知 + README 底座数字 + policy 登记 + seam 基线
+
+- README「下游升级须知」补 v0.96.1 与 v0.97.0 两行（v0.97.0 = 快照版本位 +
+  事件读面两件 additive；v0.96.1 = 三态口径补齐 + 判定键归属核对 + 零 TTL
+  对照表，两行都写明「下游无需 go mod tidy」与各宿主要做什么）。
+- README 工程底座三数按实测重算（生产代码 74872 行 / 400 文件、测试 482 个
+  测试文件），sidetest 包行行数 1911 → 2751，守 docsync 的确定性量判相等。
+- architecture-policy.yaml：sidetest 的 requires 登记 eventbus（新增内部依赖
+  先改 policy 再写代码，守 harness-module-dependency-direction）。
+- seam-baseline.json 机器刷新：新增三个接缝（eventbus.Reader / sidetest.EventStore
+  / sidetest.EventStoreFactory），eventbus.Reader 的三条接缝约束写齐（棘轮只升
+  不降：fully_written 7 → 8）。
+Refs yi-nology/goagent-kernel#687
+Refs yi-nology/goagent-kernel#688
+
+
 ## [v0.96.1] — 2026-12-12
 
 ### 新增(sidetest)：补跨进程快照 CAS 契约套件——RunCAS 七场景（issue #685）
