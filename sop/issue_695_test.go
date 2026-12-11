@@ -1,8 +1,9 @@
 package sop
 
 import (
-	"errors"
 	"testing"
+
+	"github.com/oekit/pkg/errors"
 
 	"github.com/yi-nology/goagent-kernel/contract"
 )

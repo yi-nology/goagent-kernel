@@ -1,8 +1,9 @@
 package invocation
 
 import (
-	"errors"
 	"testing"
+
+	"github.com/oekit/pkg/errors"
 )
 
 // #691：词表外取值与非法转移必须**可分辨**——对齐 statemachine 的
