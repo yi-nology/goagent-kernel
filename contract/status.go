@@ -110,6 +110,10 @@ func AllStatuses() []string {
 
 // IsKnownStatus 报告 status 是否为内核状态词表成员（大小写/空白变体先归一）。
 //
+// 与各枚举的 Valid() 方法（statemachine/taskboard/handoff/invocation）同形
+// 同义——「取值在不在内核词表内」这一判据的形态登记（issue #697）：本函数
+// 因入参是 string 无接收者才取自由函数形，语义与 Valid 族一致。
+//
 // 与 ClassifyStatus 的区别：**空串不是词表成员**（本函数为假），但它被
 // 判成 StatusOpen（尚未声明状态）——「不是词表成员」与「读不懂」不是
 // 一回事，前者是「还没说」，后者是「说了但不认识」。
