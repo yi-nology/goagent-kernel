@@ -129,19 +129,19 @@ type TransferDecision struct {
 // 真正的两阶段转移与 Fence 仍归 ownership。
 func PlanTransfer(in TransferInput) (TransferDecision, error) {
 	if strings.TrimSpace(in.OldRunner) == "" {
-		return TransferDecision{}, errors.Wrap(ErrMissingActorID, "转移输入缺旧执行体 ID")
+		return TransferDecision{}, errors.New("runner: 转移输入缺旧执行体 ID")
 	}
 	if strings.TrimSpace(in.NewRunner) == "" {
-		return TransferDecision{}, errors.Wrap(ErrMissingActorID, "转移输入缺新执行体 ID")
+		return TransferDecision{}, errors.New("runner: 转移输入缺新执行体 ID")
 	}
 	if in.OldEpoch == 0 {
-		return TransferDecision{}, errors.Wrap(ErrMissingEpoch, "转移输入（0 不是一次真实授权）")
+		return TransferDecision{}, errors.New("runner: 转移输入缺旧代次（0 不是一次真实授权）")
 	}
 	if !in.Heartbeat.Valid() {
-		return TransferDecision{}, errors.Wrapf(ErrUnknownObservation, "心跳观测 %q", in.Heartbeat)
+		return TransferDecision{}, errors.Newf("runner: 心跳观测 %q 不在词表内", in.Heartbeat)
 	}
 	if !in.Effects.Valid() {
-		return TransferDecision{}, errors.Wrapf(ErrUnknownObservation, "副作用观测 %q", in.Effects)
+		return TransferDecision{}, errors.Newf("runner: 副作用观测 %q 不在词表内", in.Effects)
 	}
 	if err := in.NewDescriptor.Validate(); err != nil {
 		return TransferDecision{}, err

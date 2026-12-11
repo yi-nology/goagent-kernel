@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "declarations": 97,
-  "callsites": 568,
+  "declarations": 98,
+  "callsites": 590,
   "fully_written": 7,
   "seams": [
     {
@@ -42,7 +42,7 @@
     {
       "id": "checkpoint.StoreCAS",
       "kind": "interface",
-      "callsites": 2
+      "callsites": 17
     },
     {
       "id": "commitgate.SeedWarn",
@@ -428,6 +428,11 @@
       "id": "sideeffect.Store",
       "kind": "interface",
       "callsites": 139
+    },
+    {
+      "id": "sidetest.CASFactory",
+      "kind": "func",
+      "callsites": 7
     },
     {
       "id": "sidetest.ClockedStore",

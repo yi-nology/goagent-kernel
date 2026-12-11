@@ -5,6 +5,7 @@
 package runner
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -18,40 +19,6 @@ import (
 
 // ErrNoCandidate 没有任何执行体满足要求（拒绝理由随错误一起给出）。
 var ErrNoCandidate = errors.New("runner: 没有满足要求的执行体")
-
-// 以下为**确定性校验失败**的哨兵族（issue #692）：每次调用 errors.New 产生
-// 新错误值，宿主无法 errors.Is 分流（缺 ID、越界、重复声明、缺代次各有不同
-// 处置），只能匹配中文文案——文案即协议，一改即静默失效。与 ErrNoCandidate
-// 同一登记纪律：docs/error-semantics.md 同步登记，apilifecheck 门禁把关。
-//
-// 文案分工：哨兵携带**稳定短语**（errors.Is 判定位 + 排障锚点），调用点用
-// errors.Wrap/Wrapf 携带定位上下文（哪个执行体、哪个值）。
-var (
-	// ErrMissingActorID 执行体标识缺失（声明缺 ID、转移输入缺执行体 ID 同类）。
-	ErrMissingActorID = errors.New("runner: 执行体缺 ID")
-	// ErrMissingEpoch 缺旧代次——0 不是一次真实授权。
-	ErrMissingEpoch = errors.New("runner: 缺旧代次")
-	// ErrIsolationOutOfRange 隔离档取值越界（声明档或要求下限）。
-	ErrIsolationOutOfRange = errors.New("runner: 隔离档越界")
-	// ErrEmptyCapability 能力串为空（声明里或要求里）。
-	ErrEmptyCapability = errors.New("runner: 能力为空")
-	// ErrDuplicateCapability 同一能力重复声明。
-	ErrDuplicateCapability = errors.New("runner: 能力重复声明")
-	// ErrEmptyRegion 区域串为空。
-	ErrEmptyRegion = errors.New("runner: 区域为空")
-	// ErrDuplicateRegion 同一区域重复声明。
-	ErrDuplicateRegion = errors.New("runner: 区域重复声明")
-	// ErrDuplicateWorkspace 同一工作区身份重复声明。
-	ErrDuplicateWorkspace = errors.New("runner: 工作区重复声明")
-	// ErrNegativeResource 资源声明为负（CPU / 内存 / 槽位任一）。
-	ErrNegativeResource = errors.New("runner: 资源声明为负")
-	// ErrUnknownCommand 要求的控制指令不在词表内。
-	ErrUnknownCommand = errors.New("runner: 控制指令不在词表内")
-	// ErrUnknownObservation 观测取值不在词表内（心跳 / 副作用）。
-	ErrUnknownObservation = errors.New("runner: 观测不在词表内")
-	// ErrMissingAvailable 未提供可用量快照——配额判据不可缺省。
-	ErrMissingAvailable = errors.New("runner: 未提供可用量快照")
-)
 
 // MismatchKind 不匹配原因类别（决定调用方的下一步处置）。
 type MismatchKind string
@@ -110,7 +77,7 @@ type Resources struct {
 // Validate 判资源声明非负。
 func (r Resources) Validate() error {
 	if r.CPU < 0 || r.MemoryBytes < 0 || r.Slots < 0 {
-		return errors.Wrapf(ErrNegativeResource, "cpu=%d memory=%d slots=%d", r.CPU, r.MemoryBytes, r.Slots)
+		return fmt.Errorf("runner: 资源声明为负（cpu=%d memory=%d slots=%d）", r.CPU, r.MemoryBytes, r.Slots)
 	}
 	return nil
 }
@@ -146,10 +113,10 @@ type Descriptor struct {
 // Validate 判执行体声明是否自洽。
 func (d Descriptor) Validate() error {
 	if strings.TrimSpace(d.ID) == "" {
-		return errors.Wrap(ErrMissingActorID, "不支持匿名执行体")
+		return errors.New("runner: 执行体缺 ID（不支持匿名执行体）")
 	}
 	if !d.Isolation.Valid() {
-		return errors.Wrapf(ErrIsolationOutOfRange, "执行体 %s 档位 %d", d.ID, uint8(d.Isolation))
+		return fmt.Errorf("runner: 执行体 %s 的隔离档 %d 越界", d.ID, uint8(d.Isolation))
 	}
 	if err := d.Capacity.Validate(); err != nil {
 		return errors.Wrap(err, "runner: 执行体 "+d.ID)
@@ -157,20 +124,20 @@ func (d Descriptor) Validate() error {
 	seenCaps := make(map[delegate.Capability]bool, len(d.Capabilities))
 	for _, c := range d.Capabilities {
 		if strings.TrimSpace(string(c)) == "" {
-			return errors.Wrapf(ErrEmptyCapability, "执行体 %s 声明了空能力", d.ID)
+			return fmt.Errorf("runner: 执行体 %s 声明了空能力", d.ID)
 		}
 		if seenCaps[c] {
-			return errors.Wrapf(ErrDuplicateCapability, "执行体 %s 声明了 %q", d.ID, c)
+			return fmt.Errorf("runner: 执行体 %s 重复声明能力 %q", d.ID, c)
 		}
 		seenCaps[c] = true
 	}
 	seenRegions := make(map[string]bool, len(d.Regions))
 	for _, region := range d.Regions {
 		if strings.TrimSpace(region) == "" {
-			return errors.Wrapf(ErrEmptyRegion, "执行体 %s 声明了空区域", d.ID)
+			return fmt.Errorf("runner: 执行体 %s 声明了空区域", d.ID)
 		}
 		if seenRegions[region] {
-			return errors.Wrapf(ErrDuplicateRegion, "执行体 %s 声明了 %q", d.ID, region)
+			return fmt.Errorf("runner: 执行体 %s 重复声明区域 %q", d.ID, region)
 		}
 		seenRegions[region] = true
 	}
@@ -181,7 +148,7 @@ func (d Descriptor) Validate() error {
 		}
 		key := workspaceKey(ws)
 		if seenWS[key] {
-			return errors.Wrapf(ErrDuplicateWorkspace, "执行体 %s 声明了 %s", d.ID, key)
+			return fmt.Errorf("runner: 执行体 %s 重复声明工作区 %s", d.ID, key)
 		}
 		seenWS[key] = true
 	}
@@ -207,19 +174,19 @@ type Requirements struct {
 // Validate 判要求是否自洽。
 func (r Requirements) Validate() error {
 	if !r.MinIsolation.Valid() {
-		return errors.Wrapf(ErrIsolationOutOfRange, "下限 %d", uint8(r.MinIsolation))
+		return fmt.Errorf("runner: 隔离下限 %d 越界", uint8(r.MinIsolation))
 	}
 	if err := r.Resources.Validate(); err != nil {
 		return errors.Wrap(err, "runner: 执行要求")
 	}
 	for _, c := range r.Capabilities {
 		if strings.TrimSpace(string(c)) == "" {
-			return errors.Wrap(ErrEmptyCapability, "要求里出现空能力")
+			return errors.New("runner: 要求了空能力")
 		}
 	}
 	for _, cmd := range r.Commands {
 		if !controlplane.IsCommandType(cmd) {
-			return errors.Wrapf(ErrUnknownCommand, "指令 %q", cmd)
+			return fmt.Errorf("runner: 要求的控制指令 %q 不在词表内", cmd)
 		}
 	}
 	for _, ws := range r.Workspaces {

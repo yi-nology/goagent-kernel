@@ -224,13 +224,16 @@ modules:
 
   - id: sidetest
     roots: [sidetest]
-    requires: [sideeffect, "ext:github.com/oekit/concurrency", "ext:github.com/oekit/pkg"]
+    requires: [sideeffect, checkpoint, "ext:github.com/oekit/concurrency", "ext:github.com/oekit/pkg"]
     owner: harness
     managed: true
     notes: |
       sideeffect.Store 的共享契约测试套件：宿主写完存储实现后跑一遍，
       违反哪条契约就红在哪一条——免得「各写一遍必然各判一套，漂移到没人发现为止」。
       依赖 sideeffect 是因为要 import 它的契约类型（套件判的是它的实现）。
+      checkpoint 边同理：RunCAS（issue #685）判 StoreCAS 实现，import 它的
+      契约类型；oekit/concurrency 边供套件内并发场景的 GoSafeLabeled（生产
+      文件禁裸 goroutine）。
 
   - id: retryplan
     roots: [retryplan]
