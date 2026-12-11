@@ -2,6 +2,16 @@
 
 > 本文件由 `matrix-tools/scripts/gen_changelogs.py` 从 git 历史生成，按 tag 切段、取每段内的 conventional commit 渲染。
 
+## [v0.96.0] — 2026-12-11
+
+### 声明面与判定面三处收口：租户声明漂移订正 + 包注释补齐 + contended 哨兵化（#690 / #696 / #699）
+
+- **`tenant` 租户字段声明漂移订正**（#690，PR #704）：tenant 包注释此前宣称「Event 没有租户字段」，与 eventbus #275 的现状对账后判定为**漂移声明** ⇒ 按现状订正（声明面，零 API 变更）；
+- **`raceprobe` 补 Package 包注释**（#696，PR #703）：本仓唯一缺包注释的包补齐（门禁面，零 API 变更）；
+- **`sideeffect.Runner.Run` 的 contended 错误哨兵化**（#699，PR #705）：新增 `ErrContended` 哨兵，走本仓 errors 单源（`errors.Is` 可辨），调用方不再解析中文文案（additive 导出，零既有签名变更）。
+
+三条均为 additive / 声明面：**零既有导出符号消失、零 API 签名变更、依赖地板零变化**。
+
 ## [v0.95.0] — 2026-12-10
 
 ### 单源(状态/裁决)：失败跳过入转移表 + Outcome 分类面——两包结论对齐（#678 / #656-K）
