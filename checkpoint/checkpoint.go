@@ -62,6 +62,16 @@ type Snapshot struct {
 	// 取 0 表示「尚无快照」。
 	Seq uint64
 
+	// SchemaVersion 快照的 schema 版本（issue #687）。
+	//
+	// **零值 = 初版语义**：未携带版本号的历史快照按初版读，零值兼容是硬
+	// 承诺（不迁移、不报错、不改写）。内核演进快照形状时抬高版本号并注册
+	// 迁移（见 schema.go 的「迁移缝怎么用」）。
+	//
+	// 领域数据（Fields 开放键）的版本管理归宿主——本字段只管**内核自身
+	// 的形状演进**。
+	SchemaVersion uint32
+
 	// Status 编排语义状态，取值见 contract 包的状态常量集。
 	// 内核据此判「这次运行是否已终结」，不解释具体语义。
 	Status string
@@ -113,6 +123,10 @@ func (s Snapshot) Clone() Snapshot {
 // 实现须保证：
 //   - Save 对同一 (RunID, Seq) 重复调用**幂等**，不得产生第二份记录；
 //   - Load 无记录时返回 ErrNotFound，不得返回 (零值, nil)；
+//   - **持久化 SchemaVersion**（issue #687）：快照行要有这一列，读回时
+//     原样带回——否则读回恒 0，新内核会把新版本快照当旧版本读（静默误读）。
+//     迁移链由内核侧负责（见 schema.go），宿主读回后调 checkpoint.Migrate
+//     或 checkpoint.LoadMigrated 即可，不必自写 try-chain；
 //   - 并发安全（编排可能从多个环节同时落库）；
 //   - **不持未拷贝的引用**：同步消费（序列化即弃）无需拷贝；保留 s 及其
 //     切片/map 别名的实现必须先 Clone（分界与三改写面见 Clone 的文档，

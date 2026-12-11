@@ -65,6 +65,7 @@
 | `ErrStoreMissing` | 未装配存储就要提交快照 | 修声明：装配存储（显式失败，不静默成功） |
 | `ErrStaleFence` | 栅栏条件提交（`SaveIfNewerFenced` / `CommitFenced`）发现出示的会话代次已被更新（任务已易主） | 停手：本执行者已失去持有资格，进度不得再写；按重新认领后的新会话提交，或放弃本次执行 |
 | `ErrFenceUnsupported` | 存储不实现栅栏条件提交，调用方仍要求带代次提交（不支持时不降级、显式失败） | 换实现栅栏条件提交的存储；或改走普通 `SaveIfNewer` 并自行接受「无栅栏则旧持有者迟到写可落库」的弱口径（显式选择，不得静默） |
+| `ErrUnknownSchemaVersion` | 快照 schema 版本没有可用的迁移路径（版本未注册出边 / 快照版本高于当前内核，不支持降级解读） | 修声明：查发版与迁移登记（`checkpoint.RegisterMigration` 的链是否完整、快照是否由更新的内核写下）；**不是**数据内容坏了，别去查快照字段 |
 
 ### commitgate
 
@@ -251,7 +252,7 @@
 |---|---|---|
 | `ErrNotFound` | 取一条不存在的账目（会话/调用 ID 对不上） | 修声明：核对会话与调用 ID；不要当成「已完成」放行（读不懂的账目不是空账目） |
 | `ErrIdentityConflict` | 同一 (会话, 调用) 的工具名或参数摘要与首次登记不一致 | 修声明：那是**另一个动作**（同款口径见 sideeffect.ErrActionConflict）；不要改参数硬塞，按新调用落账 |
-| `ErrIllegalTransition` | 状态转移不合法（跳态 / 从终态再动 / 目标状态不在词表内） | 修声明：按账本状态机推进（planned → executing → applied → result_recorded）；终态不可再动 |
+| `ErrIllegalTransition` | 状态转移不合法（跳态 / 从终态再动；**两个状态都在词表内**） | 修声明：按账本状态机推进（planned → executing → applied → result_recorded）；终态不可再动 |
 
 ### sideeffect
 
