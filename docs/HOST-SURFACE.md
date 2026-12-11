@@ -49,7 +49,7 @@ updated: 2026-12-08
 
 **地面真相（如实登记，2026-12-08 复勘）**：按 **README / USAGE 代码块里的 kernel
 import 去重**（`make hostsurfacecheck` 报告行的「N 条文档 import」即此口径，当前 **46**；
-运行时的 19 个为跨仓人工统计（口径：goagent-runtime 生产代码里 import `goagent-kernel/*` 的去重条数，2026-12-08 对 goagent-runtime origin/main c5f6ce8 复勘；**跨仓数字，本仓门禁判不到，须随该仓变动重核**），USAGE 教 46 个包的 import，goagent-runtime 参考实现
+运行时的 19 个为跨仓人工统计（口径：goagent-runtime 生产代码里 import `goagent-kernel/*` 的去重条数，2026-12-08 对 goagent-runtime origin/main c5f6ce8 复勘；**跨仓数字，本仓门禁判不到，须随该仓变动重核**），USAGE 教 44 个包的 import，goagent-runtime 参考实现
 真用 19 个，**交集 19/19（全覆盖）**；
 `backend` / `controlplane` / `invocation` / `tenant` / `worker` / `coord` 六包曾有
 「宿主真在用但 USAGE 没有接入节」的教学欠账，已于 2026-12-06 补齐（USAGE
@@ -87,8 +87,6 @@ import 去重**（`make hostsurfacecheck` 报告行的「N 条文档 import」�
 | trajectory | 可选 | 轨迹记录与投影（可复读的执行史） |
 | ptc | 可选 | 程序化工具编排：子进程 / goja VM 执行器与沙箱档位 |
 | egress | 可选 | 出站强制件（代理与网络策略的执行面） |
-| gatecheck | 可选 | 门禁判据装配（准入裁决的组合面） |
-| preset | 可选 | 预设装配（档位 / 策略包的打包面） |
 | hookengine | 可选 | 钩子裁决引擎（宿主回调的编排序次） |
 | delegate | 可选 | 委托契约：能力判定 / 三值回执 / 执行结果三轴 / 终态接纳面 Sink（身份与围栏同源，未知态只走对账） |
 | delegate/delegatetest | 可选 | delegate 的共享契约套件：`Run`（Executor）+ `RunSink`（终态接纳）+ 两类 Fake + 15 场景矩阵（硬失败不跳过） |

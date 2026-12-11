@@ -243,31 +243,6 @@ modules:
       走幂等键重放）。与 guardset 同族：**组合逻辑归内核，判定归各自机制**。
       零内部依赖（不 import sideeffect：两者是契约上的衔接，不是代码耦合）。
 
-  - id: preset
-    roots: [preset]
-    requires: [gatecheck, "ext:github.com/oagentkit/guardx", "ext:github.com/oagentkit/toolgate", "ext:github.com/oekit/pkg"]
-    owner: harness
-    managed: true
-    notes: |
-      命名权限预设：把「隔离档位 × 审批模式 × 出口策略」三件散参数收成一份**具名、
-      不可变、可自检**的整份配置。
-
-      补的是「零件齐了但组装件没有」。三面的零件本仓都有（sandbox.Level /
-      policy.Mode / egress.Spec），但每次执行由宿主自己拼，而拼错不会报错：
-      档位传成零值 ⇒ 沙箱层不构成约束而调用点看起来「声明了档位」；出口漏传 ⇒
-      零值即「不要求」而这次执行自由出网；两个参数配成互不相容的组合 ⇒ 没有任何
-      一处会对此说一句话。
-
-      自检项里最关键的一条是「**三面全松必须显式承认**」：档位 none × 模式 full ×
-      出口不限时必须写 Unsafe 与理由。目的不是拦住这个决定，而是让它留下签字——
-      否则它就变成「反正先跑起来」留下的、没人认领的松口。
-
-      另一条是「语义相同的两个名字要报错」：两个名字一份组合在配置里看起来是
-      「两个选择」，真正的伤害在留痕——报告里出现两个名字，读者会以为执行过两种权限。
-
-      Resolve 遇到未登记名字**报错而不降级**：降级到缺省的方向不可预测（可能更松），
-      而「打错一个字就用上另一档权限」没有任何信号。
-
   - id: egress
     roots: [egress]
     requires: ["ext:github.com/oagentkit/guardx"]
@@ -292,18 +267,6 @@ modules:
 
       **禁网档拒绝伪造**：ModeDenied 的 Env/Verify 直接报错而不是「尽力而为」。
       假装禁网比明确拒绝更危险——报告会显示「已兑现」，而网络其实通着。
-
-  - id: gatecheck
-    roots: [gatecheck]
-    requires: ["ext:github.com/oagentkit/guardx", "ext:github.com/oagentkit/toolgate", "ext:github.com/oekit/pkg"]
-    owner: harness
-    managed: true
-    notes: |
-      审批层与沙箱层的**联合判据**：Codex 的两层安全模型是「沙箱强制 +
-      审批策略，两层都同意才放行」。上游 guardx/sandbox（档位×预算）与
-      toolgate/policy（审批裁决）各自完整但**互不知情**，「两层是否都同意」
-      这个判定没有单点——落在各宿主手里必然漂移。本包只做**合成**，
-      不重新实现任何一层（那会造成与上游并存的第二份真相）。
 
   - id: taskboard
     roots: [taskboard, taskboard/boardtest]
@@ -2003,23 +1966,6 @@ sandbox_providers:
   # （cmd/apilifecheck 为 issue #113/#104 的生命周期门禁，2026-11-12 登记同批）。
   ignore_dirs: [cmd/archcheck, cmd/docsync, cmd/pkgcov, cmd/apilifecheck, cmd/seamcheck, cmd/storagecheck, docs]
   providers:
-    - id: gatecheck-managed
-      level: LevelProcess
-      package: gatecheck
-      # 预算支持面：受管后端是**包装层**——它委派给内层后端执行，
-      # 故预算支持面**就是内层后端的**。这里声明基本三闸（与 ptc-goja 同款），
-      # 真实能力以内层后端自己的登记为准。
-      supports: [wall_clock, max_calls, max_bytes]
-      notes: |
-        联合判据的受管后端：把审批层与沙箱层合成一条判定，判定不通过就**不委派**
-        （副作用不会发生）——判据与执行不可分，否则「判过的后端 ≠ 实际跑的后端」
-        就又有了信号落差。
-
-        它对外声明的档位是**保证的隔离强度下限**（LevelProcess），不是内层后端的
-        实际档位：档位登记门禁要求 ID()/Level() 是**可静态识别的常量**
-        （「档位声明要有人签字」——运行期才知道的值无从签字），
-        而实际跑哪个档位的内层后端由 Check 在运行期用登记簿判。
-
     - id: ptc-goja
       level: LevelProcess
       package: ptc
@@ -2636,7 +2582,7 @@ thresholds:
   # 耦合提醒（删包时必须同做）：modules 段与 scan_roots 段必须**同步**——
   # 只摘一边，policy 自校验当天即红（「登记在 modules 段却不在 thresholds.scan_roots
   # 段」/「thresholds.scan_roots 项 %q 不存在或无法读取」）。
-  scan_roots: [protocol, statemachine, eventbus, ptc, watchdog, delta, drain, reconcile, contract, checkpoint, sop, artifact, artifact/artifacttest, commitgate, tooldisclose, guardset, sideeffect, sidetest, retryplan, egress, preset, taskboard, taskboard/boardtest, invocation, invocation/invocationtest, hookengine, delegate, runner, runner/runnertest, worktree, gatecheck, trajectory, archcheck, internal/ledgerstatus, internal/acceptancepath, internal/routeledger, internal/invariantledger, internal/hostsurface, internal/racejudge, cmd, backend, handoff, ownership, ownership/ownershiptest, eval, coord, worker, scheduling, cost, tenant, controlplane, metrics, finalize, steer, dispatch, deadline, raceprobe]
+  scan_roots: [protocol, statemachine, eventbus, ptc, watchdog, delta, drain, reconcile, contract, checkpoint, sop, artifact, artifact/artifacttest, commitgate, tooldisclose, guardset, sideeffect, sidetest, retryplan, egress, taskboard, taskboard/boardtest, invocation, invocation/invocationtest, hookengine, delegate, runner, runner/runnertest, worktree, trajectory, archcheck, internal/ledgerstatus, internal/acceptancepath, internal/routeledger, internal/invariantledger, internal/hostsurface, internal/racejudge, cmd, backend, handoff, ownership, ownership/ownershiptest, eval, coord, worker, scheduling, cost, tenant, controlplane, metrics, finalize, steer, dispatch, deadline, raceprobe]
   enforce: true
   # enforce=true 时超阈值即非零退出。切换条件（两条均已满足，2026-10-18 切换）：
   #   1) 现存超限项清零或显式登记为债；

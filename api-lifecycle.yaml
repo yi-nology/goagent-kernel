@@ -134,15 +134,7 @@ packages:
   - pkg: egress
     level: Experimental
     since: v0.33.0
-    reason: 核心出口策略声明面与兑现判据已于 guardx v0.31.0（guardx#233/#234）下沉至 github.com/oagentkit/guardx/sandbox（EgressSpec/EgressStrength/EgressVerifier）；本包已收敛为纯类型/常量别名 Deprecated 兼容门面（受 harness-facade-stays-facade 约束不回胖），仓内消费方 gatecheck/preset/ptc 已直连上游，计划下一 minor 拆除（见 docs/MATURITY.md 待废弃）。
-  - pkg: gatecheck
-    level: Experimental
-    since: v0.33.0
-    reason: 审批层×沙箱层的联合判据，语义跟随上游 guardx/toolgate 两层各自演进，联合口径还会动。
-  - pkg: preset
-    level: Experimental
-    since: v0.33.0
-    reason: 预设集随「档位×审批×出口」三件判据演进，三件其一未冻结则预设组合还会变。
+    reason: 核心出口策略声明面与兑现判据已于 guardx v0.31.0（guardx#233/#234）下沉至 github.com/oagentkit/guardx/sandbox（EgressSpec/EgressStrength/EgressVerifier）；本包已收敛为纯类型/常量别名 Deprecated 兼容门面（受 harness-facade-stays-facade 约束不回胖），仓内消费方 ptc 已直连上游，计划下一 minor 拆除（见 docs/MATURITY.md 待废弃）。
   - pkg: hookengine
     level: Experimental
     since: v0.33.0
