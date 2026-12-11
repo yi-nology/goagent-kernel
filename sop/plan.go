@@ -93,7 +93,11 @@ func BuildPlan(v *Version, state RunState, opts PlanOptions) (Plan, error) {
 //   - 没有任何依赖（或仍有非跳过依赖）的步骤照常执行；
 //   - 上游**全部**跳过的步骤自动跳过（分支未选中的传递）；
 //   - 条件步骤缺少判定 ⇒ ErrConditionUnresolved（不得默认选中）；
-//   - 给没有 When 的步骤提供判定 ⇒ ErrUnexpectedCondition。
+//   - 给没有 When 的步骤提供判定 ⇒ ErrUnexpectedCondition；
+//   - 判定键**不在版本内**（拼错的 StepID）⇒ ErrUnknownStep（不得静默丢弃——
+//     否则错误归因会被带偏到「没给判定」，实际是「给了但给错键」）；
+//   - 判定键在版本内但**不在本次 p.Run**（如已被跳过的步骤）⇒ 幂等忽略
+//     （该步骤本次不运行，判定没有效果）。
 //
 // 返回的新计划里 Run/Skip/Waves 已按上述规则重算；调用方按 Skip 把对应
 // 步骤写入运行状态（RunState.MarkSkipped）。
@@ -125,6 +129,20 @@ func ApplyConditions(v *Version, state RunState, p Plan, decisions map[StepID]bo
 	for _, id := range state.Skipped {
 		if _, ok := v.Step(id); ok {
 			autoSkip[id] = true
+		}
+	}
+	// 判定键归属核对（#695）：decisions 的键必须落在版本内。
+	//
+	// 此前键全集从不被核对——给「版本外 ID」（拼错的 StepID）的判定被**静默
+	// 丢弃**，而条件步骤若恰好也漏判，会以 ErrConditionUnresolved 报「没给
+	// 判定」⇒ 错误归因指向「没给」，实际是「给了但给错键」，排障方向被带偏。
+	//
+	// 版本内但**不在 p.Run** 的判定键按**幂等忽略**处理（该步骤本次不运行，
+	// 判定没有效果，报错会打断「判定表覆盖全版本」的宿主用法）；只有版本外
+	// （键拼错）才显形报错。
+	for id := range decisions {
+		if _, ok := v.Step(id); !ok {
+			return Plan{}, errors.Wrapf(ErrUnknownStep, "判定键 %s 不在版本内", id)
 		}
 	}
 	for _, id := range p.Run {
