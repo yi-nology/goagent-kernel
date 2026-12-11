@@ -14,7 +14,7 @@ module github.com/yi-nology/goagent-kernel
 // 为什么写在 go 指令而不是 toolchain 指令：**依赖模块的 toolchain 指令会被忽略**，
 // 只有 go 指令会把下游的主模块工具链顶上去（GOTOOLCHAIN=auto 自动取新版）。
 // 写成 toolchain 只会让本仓自己升，下游照样用旧版编出带洞的二进制。
-go 1.27.4
+go 1.27.5
 
 // goagent-kernel：多智能体编排的通用运行时内核。
 //
