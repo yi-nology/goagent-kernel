@@ -225,7 +225,7 @@ title: 能力详解
 
 **什么时候用**：工具面大、历史长、或产出含大对象（图片、日志、报告全文）。
 
-## 5 · 程序化编排：`ptc` + `sandbox` + `egress` + `preset`
+## 5 · 程序化编排：`ptc` + `sandbox` + `egress`
 
 **解决**：N 轮 ReAct 往返的上下文成本与原始数据过模型面的问题。
 
@@ -275,7 +275,7 @@ title: 能力详解
 - `sandbox`：档位声明与兑现（`sandbox.Capable`）——子进程后端用 cgroup v2 `memory.max`
   兑现 `MaxMemory`，**建不出即拒绝执行**；
 - `cmdpolicy`（**上游 `oagentkit/tools/cmdpolicy`**）：命令级判据（前缀 token 规则 + 三态裁决，规则自带样例、加载期自检）；
-- `preset`：把「档位 × 审批 × 出口」收成一份具名组合。
+- `preset`（**上游 `oagentkit/toolgate/preset`**，v0.96.0 上抛）：把「档位 × 审批 × 出口」收成一份具名组合。
 
 **什么时候用**：一次任务要聚合多次工具调用（多表查询、批量巡检、逐机采样）。
 
@@ -391,11 +391,12 @@ title: 能力详解
 
 `taskboard`（多 agent 认领与依赖）·
 `hookengine`（钩子装配）· `memorypipe`（记忆管道）· `trajectory`（轨迹）·
-`toolname`（工具名净化）· `gatecheck`（审批 × 档位联合判据）·
+`toolname`（工具名净化）·
 `sessionref` / `worktree` / `delegate`（会话引用 / 工作树 / 委派）。
 跨宿主必须一致的判定语义**只在上游有一份**：失败分类 `guardx/toolfail`、
 隔离档位 `guardx/sandbox`、审批门 `toolgate/policy`、出站守卫 `guardx/netguard`、
 一次性票据 `guardx/ticket`、命令级裁决 `tools/cmdpolicy`、
+审批×档位联合判据 `toolgate/gatecheck` 与具名权限预设 `toolgate/preset`（v0.96.0 上抛）、
 派发可达性 `oagentkit/agent/dispatch`——本仓不保留转发门面（`facades` 段为空）。
 本仓的 `dispatch` 是**派发失败面**（transient / fatal / other 三档 + 兜底改派环），
 不是可达性门面。

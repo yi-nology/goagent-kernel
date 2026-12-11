@@ -56,9 +56,7 @@ updated: 2026-12-09
 |---|---|---|---|---|---|
 | trajectory | 维持演进 | — | — | — | 轮次模型明文未冻结、投影字段随上游事件流扩充（11-24 仍在改） |
 | ptc | 维持演进 | 两轮 BREAKING 落本包（v0.31/v0.33 缺省即拒绝、内存上限） | — | SIGKILL/OOM 注入、预算耗尽回收（非 TestFault 名但为真注入） | 71 条提交高频仍在动，VM 编排面未定型 |
-| egress | 待废弃 | — | — | — | 声明面与兑现判据已下沉上游 `oagentkit/guardx/sandbox` v0.31.0（guardx#233/#234，`EgressSpec`/`EgressStrength`/`EgressVerifier`），本包已转为纯类型/常量别名 Deprecated 兼容门面（受 `facades` 门禁约束），仓内消费方 `gatecheck`/`preset`/`ptc` 已直连上游，零下游生产引用，计划下一 minor 拆除 |
-| gatecheck | 维持演进 | — | — | — | 审批×沙箱联合口径随上游两层各自演进，未定型 |
-| preset | 维持演进 | — | — | — | 档位×审批×出口三件其一未冻结，组合面随动 |
+| egress | 待废弃 | — | — | — | 声明面与兑现判据已下沉上游 `oagentkit/guardx/sandbox` v0.31.0（guardx#233/#234，`EgressSpec`/`EgressStrength`/`EgressVerifier`），本包已转为纯类型/常量别名 Deprecated 兼容门面（受 `facades` 门禁约束），仓内消费方 `ptc` 已直连上游，零下游生产引用，计划下一 minor 拆除 |
 | hookengine | 维持演进 | — | — | — | 传输形态上游分叉未收敛，匹配语义可能随调 |
 | delegate | 维持演进 | — | — | — | ACP 线格式与能力语义仍在动，契约随上游；2026-12-06 加法补执行身份/结果三轴（ADR-0012），三值回执语义不变 |
 | delegate/delegatetest | 维持演进 | — | — | — | 套件（ADR-0012 / #575）：15 场景矩阵已全部落地（Executor 7 + Sink 终态接纳），6 条 Sink 变异实现（sink_mutation_test.go）+ 4 类 Executor 坏实现做反向验证；runtime#79 的真实消费验证与故障证据仍待补——未落地前不记为故障测试证据；接入指针统一落点 docs/contract-adoption.yaml（#635，本套件当前零宿主指针） |
@@ -156,8 +154,6 @@ updated: 2026-12-09
 | trajectory | 明文留 | 轮次模型明文未冻结、投影字段随上游事件流扩充（11-24 仍在改） | 1.0 | apilifecheck | open |
 | ptc | 明文留 | 71 条提交高频仍在动，VM 编排面未定型 | 1.0 | apilifecheck | open |
 | egress | 待废弃 | 声明面与兑现判据已下沉上游 guardx/sandbox v0.31.0，本包已转纯别名 Deprecated 门面（盘点表同分类）；计划下一 minor 拆除 | v0.92.0 | apilifecheck | open |
-| gatecheck | 明文留 | 审批×沙箱联合口径随上游两层各自演进，未定型 | 1.0 | apilifecheck | open |
-| preset | 明文留 | 档位×审批×出口三件其一未冻结，组合面随动 | 1.0 | apilifecheck | open |
 | hookengine | 明文留 | 传输形态上游分叉未收敛，匹配语义可能随调 | 1.0 | apilifecheck | open |
 | delegate | 明文留 | ACP 线格式与能力语义随上游；执行身份/结果三轴刚补（ADR-0012） | 1.0 | apilifecheck | open |
 | delegate/delegatetest | 明文留 | 15 场景矩阵已落地但零宿主指针（runtime#79 真实消费待接） | 1.0 | apilifecheck | open |
