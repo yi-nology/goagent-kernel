@@ -32,13 +32,13 @@ go 1.27.5
 
 require (
 	github.com/dop251/goja v0.0.0-20261110204830-f493a2b600d6
-	github.com/oagentkit/guardx v0.31.0
+	github.com/oagentkit/guardx v0.32.0
 	github.com/oagentkit/runtime v0.14.1
-	github.com/oagentkit/toolgate v0.17.6
+	github.com/oagentkit/toolgate v0.18.0
 	github.com/oagentkit/toolname v0.2.1
-	github.com/oekit/concurrency v0.44.1
+	github.com/oekit/concurrency v0.45.0
 	github.com/oekit/logx v0.15.0
-	github.com/oekit/pkg v0.75.0
+	github.com/oekit/pkg v0.76.0
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	golang.org/x/tools v0.52.1-0.20261106145633-d407941a339a
 	gopkg.in/yaml.v3 v3.0.1
