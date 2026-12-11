@@ -117,7 +117,7 @@ retryplan 重试处置决策          幂等键的具体存储（内核只给路
 |---|---|---|---|
 | `protocol` | 2341 | oekit/pkg、jsonschema | Report 契约 + 五级容错解析 + 白名单校验 + Markdown 渲染 |
 | `scheduling` | 824 | oekit/pkg | Agent 调度的**判据面**（优先级 / 加权公平 / 资源配额 / 背压，issue #108）：归属结论见 ADR-0009——上游 `oagentkit/agent/dispatch` 的全部判定面是 allow 矩阵 + 深度 + 自派发三条（证据见 ADR 的「证据」节），四样判据上游确实没有，落本仓**纯函数面**：优先级排序**平局有名字层裁决且不依赖输入次序**（一次无关的配置重排不得换掉执行次序）、加权公平按 `served_i/w_i` 欠账最小者先服务（同状态重建选择序列逐字相同）、配额账本**整单占用不做部分占用 + 超释放显式拒**（钳位会把重复释放吞成静默）、背压裁决**拒绝必须带机器可判的原因**且在途满优先于队列满（容量问题的处置是扩容/收敛，拥塞问题的处置是退避，先报哪条决定宿主去找谁）。**不做队列不做执行**（宿主的活）、**不判可达性**（上游 `oagentkit/agent/dispatch` 的活）——不与上游并存第二份实现；上游若收编某样，对应判据交回上游（ADR-0009 写明后续动作）。**多副本全局配额原语 `QuotaStore`**（issue #189）：Reserve/Release 在存储侧原子扣减、凭租约全额归账（重复释放显式拒，余额不虚增）；`MemQuotaStore` 是进程内参考实现，跨进程落库归宿主 |
-| `eventbus` | 1570 | oekit/concurrency、oekit/logx、oekit/pkg | 进程内有损广播（缓冲 chan）；可选 durable 发布面 `DurablePublisher` 收口「落库取游标→广播、失败不广播」（#160，Store 由宿主实现，包零存储依赖）；可选 event-tail 补灌面 `Tailer` 收口「初始化 MaxID → 轮询 id>游标 → 回灌 Hub → 推进」（#166，读侧对偶，TailStore 契约含「ID 序 == 提交可见序」的**无空洞推进硬要求**（#183，DB 序列下迟到提交的小 ID 不得被跳过）、读失败游标不动幂等补读、可选 `CursorStore` 游标持久化接缝（重启从上次停点续随，停机窗口内事件仍被补灌）与 `WithTailOnGap` 空洞哨兵（跳号从静默丢帧变响亮告警）；**scope:replica 每副本一条，不套 leader 门**——套了非 leader 副本就收不到他副本事件；重复帧不归它去重，归订阅侧游标）。跨实例面在 `Relay` 接缝之后（#145）：缺省无 Relay = 进程内限定，装配后 Publish 本地先/Relay 后/解锁后调用，别处事件经 `Inject` 回注（不回流防环） |
+| `eventbus` | 1574 | oekit/concurrency、oekit/logx、oekit/pkg | 进程内有损广播（缓冲 chan）；可选 durable 发布面 `DurablePublisher` 收口「落库取游标→广播、失败不广播」（#160，Store 由宿主实现，包零存储依赖）；可选 event-tail 补灌面 `Tailer` 收口「初始化 MaxID → 轮询 id>游标 → 回灌 Hub → 推进」（#166，读侧对偶，TailStore 契约含「ID 序 == 提交可见序」的**无空洞推进硬要求**（#183，DB 序列下迟到提交的小 ID 不得被跳过）、读失败游标不动幂等补读、可选 `CursorStore` 游标持久化接缝（重启从上次停点续随，停机窗口内事件仍被补灌）与 `WithTailOnGap` 空洞哨兵（跳号从静默丢帧变响亮告警）；**scope:replica 每副本一条，不套 leader 门**——套了非 leader 副本就收不到他副本事件；重复帧不归它去重，归订阅侧游标）。跨实例面在 `Relay` 接缝之后（#145）：缺省无 Relay = 进程内限定，装配后 Publish 本地先/Relay 后/解锁后调用，别处事件经 `Inject` 回注（不回流防环） |
 | `dispatch` | 380 | oagentkit/guardx、oagentkit/toolgate | 改派失败面（issue #169）：三档分类词表（transient 可跨域兜底 / fatal 换谁白跑直接终态 / other 仅同域重试）+ **两级判定**（第一级消费上游 `toolgate/policy.Disposition` 单源——toolfail 链 → MCP 协议层，零文本匹配；链与协议层都 Unknown 才落文本兜底，状态码判定带 `\b` 词边界：「省略中段 4032 字节」不得被裸 `Contains("403")` 命中）+ 改派环骨架（同域 N 次 → 瞬态跨域兜底一次 → fatal 直接终态；候选枚举 `FailoverCandidates(slug, tried, sameDomain)` 与执行步 `Attempt` 经回调注入，与宿主注册表/能力画像无关）+ 四级数据化策略解析（条目 > 表级 > conf > 代码缺省，指针区分「未声明」与「显式 0/false」）。**判定面只读首次失败的原始错误**——改派说明 `%w（已同域改派 X 仍失败）` 只进事件与最终消息。回答的是第四问「失败后还能不能再派、派给谁」：不碰可达性（上游 allow 矩阵/深度/自派发）、不做队列（`scheduling`）、不答「要不要原样重发」（`toolfail`） |
 | `statemachine` | 330 | oekit/pkg | 环节状态机：条件迁移的纯函数件（错误三态：非法迁移 / 状态不在词表；`StepType.Valid` + 词表外审批保守侧）；环节状态与类别各有**枚举出口**（`AllStepStatuses()` / `AllStepTypes()`），出口与 `Valid()` 读同一张词表 |
 | `contract` | 362 | oekit/pkg | 编排运行契约：编排引擎 ↔ 宿主状态的**唯一边界**（纯接口面，零实现）；状态词表**单源**：`AllStatuses()` 枚举、`IsKnownStatus()` 判成员、`ClassifyStatus()` 给三态（过程 / 终态 / 读不懂），会话轴与环节轴共用一份判据 |
@@ -432,7 +432,7 @@ Job 声明的完整校验不写进本示例，但**不是缺判据**：上游 `s
 
 | 指标 | 实测 |
 |---|---|
-| 生产代码 | 74921 行 / 399 文件（不含 `_test.go`）|
+| 生产代码 | 74925 行 / 399 文件（不含 `_test.go`）|
 | 测试 | 479 个测试文件 |
 | 覆盖率 | 门槛：全局 60% + **逐包下限 70%**（两条判据判两件事，见下）。**实测值不抄在这里**，以 `make cover-gate` 的输出为准 |
 | 结构阈值 | `max_file_lines: 400`，`max_methods_per_type: 25`（按**实质方法数**判，见下），`enforce: true` |
