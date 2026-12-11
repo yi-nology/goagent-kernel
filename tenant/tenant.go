@@ -30,6 +30,9 @@
 //     （`coord/t/<escaped-tenant>/task/<id>`），List/Claim/Release/
 //     Complete/Renew 全部按租户过滤；缺租户一律 ErrNoContext
 //     （fail-closed，与本包 Require 同口径）；
+//   - `eventbus.Event.Tenant`：事件已带租户字段（issue #275）——持久化
+//     实现把它当**事件流的分区维度**（每租户一条独立 ID 空间与水位线），
+//     订阅侧按流取用即按租户过滤（不靠载荷自筛）；
 //   - 共享契约套件 `boardtest.RunTenant`：跨租户不可见/不可领（含并发）、
 //     同 id 互不覆盖、缺租户 fail-closed 的可跑断言。
 //
@@ -37,8 +40,9 @@
 //
 //   - **副作用幂等键**（sideeffect 的 Key 由宿主组装）：多租户宿主必须把
 //     租户纳入身份，否则 A 租户的副作用会让 B 租户被判「已施加」；
-//   - **事件面**（eventbus）：Event 没有租户字段、Hub 不按租户过滤——
-//     共享 Hub 时由宿主在载荷/订阅侧自筛，或每租户一个 Hub；
+//   - **事件面的进程内分发**（eventbus.Hub）：Hub 按 session_id 键控，
+//     **不按租户过滤**——共享 Hub 时仍由宿主在载荷/订阅侧自筛，或每租户
+//     一个 Hub（事件字段侧的租户维度见上「数据面落点」的 Event.Tenant）；
 //   - **运行留痕/审计/轨迹**（trajectory、controlplane 的 AuditEntry）：
 //     租户归属由宿主记录，内核只透传 ctx；
 //   - **数据库行级隔离**（RLS / 唯一约束 / 连接级租户变量）：存储后端的
