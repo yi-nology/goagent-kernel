@@ -19,6 +19,7 @@
 //  5. slow_write_rejected      慢写回退核心形态：高序号落地后，迟到的低序号必须被拒
 //  6. monotonic_progression    升序提交全部成功，Load 恒得最大序号
 //  7. concurrent_max_wins      并发交错下，最终持久化状态是最大序号（谁都不能盖掉它）
+//  8. version_roundtrip        版本字段逐字保真（Save/Load 往返不丢 SchemaVersion）
 //
 // 其中 4/5 是本套件存在的根因：幂等挡不住**陈旧覆盖**（两次写键不同、都
 // 「合法」），慢写把新恢复点盖回旧状态后不报错，只在下次崩溃时让已完成
@@ -52,7 +53,7 @@ const (
 // 实现（子测试之间不得共享状态）；实现的后台资源由 factory 经 t.Cleanup 清理。
 type CASFactory func(t *testing.T) checkpoint.StoreCAS
 
-// RunCAS 跑 StoreCAS 完整契约场景（7 个子测试，任何一个失败即实现违反契约）。
+// RunCAS 跑 StoreCAS 完整契约场景（8 个子测试，任何一个失败即实现违反契约）。
 //
 // 接入方式与 Run 同型：宿主在自己的 _test.go 里构造实现并调用本套件，
 // 参考实现样例见 cas_test.go 的 memCAS（「宿主怎么接」的活样例）。
@@ -66,6 +67,7 @@ func RunCAS(t *testing.T, factory CASFactory) {
 	t.Run("slow_write_rejected", func(t *testing.T) { casSlowWriteRejected(t, factory) })
 	t.Run("monotonic_progression", func(t *testing.T) { casMonotonicProgression(t, factory) })
 	t.Run("concurrent_max_wins", func(t *testing.T) { casConcurrentMaxWins(t, factory) })
+	t.Run("version_roundtrip", func(t *testing.T) { casVersionRoundtrip(t, factory) })
 }
 
 // casLoadUnknown 无记录 Load 必须返回 ErrNotFound——返回 (零值, nil) 会让
@@ -250,6 +252,30 @@ func casConcurrentMaxWins(t *testing.T, factory CASFactory) {
 }
 
 // assertSnapshotEqual 逐字段断言；Done 按多重集（契约不钉顺序），Fields 全键。
+// casVersionRoundtrip 版本字段必须逐字保真（issue #687）：存储实现把
+// SchemaVersion 丢掉 ⇒ 版本锚失效，旧快照被当新语义读（静默的恢复点错判）。
+func casVersionRoundtrip(t *testing.T, factory CASFactory) {
+	t.Helper()
+	st := factory(t)
+
+	want := checkpoint.Snapshot{
+		RunID:         "run-version",
+		Seq:           2,
+		Status:        casStatusRunning,
+		SchemaVersion: 7,
+	}
+	if err := st.SaveIfNewer(context.Background(), want); err != nil {
+		t.Fatalf("写入带版本号的快照应成功，实得 %v", err)
+	}
+	got, err := st.Load(context.Background(), want.RunID)
+	if err != nil {
+		t.Fatalf("写入后 Load 不应失败，实得 %v", err)
+	}
+	if got.SchemaVersion != want.SchemaVersion {
+		t.Fatalf("SchemaVersion 必须逐字保真: = %d, want %d", got.SchemaVersion, want.SchemaVersion)
+	}
+}
+
 func assertSnapshotEqual(t *testing.T, want, got checkpoint.Snapshot) {
 	t.Helper()
 
