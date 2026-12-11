@@ -274,3 +274,18 @@ func TestRunningToSkipped_FailedSkipEdge(t *testing.T) {
 		t.Fatal("计划级 skipped 原边不得回退")
 	}
 }
+
+// TestCreatedToFailed_ExecuteTimeFailure issue #678：created→failed 出边——
+// 节点未起跑即失败（输入解析/装配期），同属「到达 failed 终态」的合法路径；
+// 与 running→failed（执行期失败）并存。
+func TestCreatedToFailed_ExecuteTimeFailure(t *testing.T) {
+	if !CanTransition(StatusCreated, StatusFailed) {
+		t.Fatal("created→failed（执行前失败）应合法")
+	}
+	if err := MustTransition(StatusCreated, StatusFailed); err != nil {
+		t.Fatalf("MustTransition: %v", err)
+	}
+	if !IsTerminal(StepStatus(StatusFailed)) {
+		t.Fatal("failed 仍是终态")
+	}
+}
