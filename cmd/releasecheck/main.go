@@ -47,6 +47,15 @@ const changelogPath = "CHANGELOG.md"
 // 判据不变：新提交一旦混装就红。这张表存在只因为「已发布的历史不可重写」——
 // 不登记它们，本门禁在 v0.41.0 上会永远红，而红理由是既成事实、修不了。
 var legacyMixed = map[string]string{
+	"2f1f788": "v0.99.1：checkpoint.SeqGate 改指上游 oekit/pkg/seqgate 的主提交（PR #729）的 " +
+		"go.mod/go.sum（oekit/pkg 地板 v0.78.0→v0.80.0）与门面代码（checkpoint/checkpoint.go " +
+		"删本地实现 + checkpoint/seqgate.go 新增薄封装）混装。按门禁指引本应拆成两个提交，但：" +
+		"① 其窗口已随 v0.99.1 tag 与 GitHub Release 发布（2026-12-12），tag 不可删改、" +
+		"同一号不可重发（重发会使已缓存消费方集体中毒）；② main 被并发会话持续推进，" +
+		"在共享 main 上强推重排历史会令全部在途分支失效，代价大于收益。依赖部分是" +
+		"门面上提 pkg/seqgate 子包的唯一入口，与门面改指互为因果（不改指就编译不过）；" +
+		"行为变更已在 CHANGELOG v0.99.1 段写明（导出符号零变更、判定语义逐字不变、" +
+		"下游须 go mod tidy），未藏进依赖段",
 	"a14d78c": "v0.98.1：drain 门面主提交（PR #710）的 go.mod/go.sum（concurrency " +
 		"v0.45→0.47 / logx / pkg 三地板同抬）与门面代码/登记面混装。原按门禁指引" +
 		"拆分重排，但：① 其窗口已随 v0.98.0 tag 进入 sumdb 与三家公共代理（该号" +
