@@ -52,7 +52,7 @@
 //  12. resolve_not_applied_allows_retry 裁决「未生效」后该 Key 重新可执行
 //  13. resolve_applied_records_result  裁决「已生效」后该 Key 重放既有结果
 //  14. resolve_first_wins              同一 Key 的多次裁决先到者为准
-//  14b. timeout_classify_uncertain_resolve 超时→Classify(uncertain)→Mark/Resolve 闭环（#686）
+//     14b. timeout_classify_uncertain_resolve 超时→Classify(uncertain)→Mark/Resolve 闭环（#686）
 //  15. stale_fence_cannot_mark         过期持有者不得标记未知态
 //
 // 「执行意图」一族六场景在 **intent.go**（v0.33.0 新增，判「进程死在施加
