@@ -141,7 +141,7 @@ modules:
 
   - id: tooldisclose
     roots: [tooldisclose]
-    requires: ["ext:github.com/oagentkit/guardx", "ext:github.com/oagentkit/toolname", "ext:github.com/oekit/pkg"] # 函数名规整规则唯一的真相在 oagentkit/toolname（v0.70.0 归位），与 ptc 共用同一套
+    requires: ["ext:github.com/oagentkit/guardx", "ext:github.com/oagentkit/toolgate"] # 门面转发；toolname/pkg 的直接 import 随包上抛归上游
     owner: harness
     managed: true
     notes: |
@@ -1744,6 +1744,12 @@ facades:
     upstream:
       - github.com/oagentkit/runtime/delta
     allowed_imports: []
+  - package: tooldisclose
+    desc: tooldisclose 已上抛至 github.com/oagentkit/toolgate/tooldisclose（v0.19.0，toolgate#189/#190 / kernel#660），本包仅保留纯类型/常量别名门面与单条转发，不得回胖
+    severity: error
+    upstream:
+      - github.com/oagentkit/toolgate/tooldisclose
+    allowed_imports: [github.com/oagentkit/guardx/invoke]
   - package: egress
     desc: egress 已下沉至 oagentkit/guardx/sandbox（v0.31.0），本包仅保留纯类型/常量别名门面，不得回胖
     severity: error

@@ -94,8 +94,8 @@ github.com/oagentkit/mcpkit v0.16.1 h1:9hG8st6KraeZDUjA5Zz0HCVW0aL5cl4+Xp+pOG01d
 github.com/oagentkit/mcpkit v0.16.1/go.mod h1:3lQSWqPWvOAA4k21rljV6IGAhRi7Xe3Kc91LaXcuPtg=
 github.com/oagentkit/runtime v0.15.0 h1:unA5zIom2Nj+1JduUve1lsraD9dJQXPT5oqzwcuglWw=
 github.com/oagentkit/runtime v0.15.0/go.mod h1:H3RwIqeW8/MN8p5lRgg+o+SnsIseM/rsu6QblAO9m+c=
-github.com/oagentkit/toolgate v0.18.1 h1:0DucmoN8WxSmYkIhN0xCJkF/9MdYnuiQgWBV1jZ25sI=
-github.com/oagentkit/toolgate v0.18.1/go.mod h1:ApHEclP6q9cx+gqPAhMhLJeYbFHKO4j8hTjw/ETGrwg=
+github.com/oagentkit/toolgate v0.19.0 h1:sEpQlBQ11zVm0InAsr+ZfKREzHa83GFKyesPYBomkEg=
+github.com/oagentkit/toolgate v0.19.0/go.mod h1:7DSvz5syjbaEOWzeey7WKw9BMWEjN/6bnAksWSZiAD8=
 github.com/oagentkit/toolname v0.2.1 h1:NN7kCLLOpPgZEoaNXRwUSD9xf/6Huxg6D/c7yqxxZ+c=
 github.com/oagentkit/toolname v0.2.1/go.mod h1:3/bguO314dsrjqWVQwpiARwkVCUqurSk/Q7HLpYW0jY=
 github.com/oekit/concurrency v0.50.0 h1:dAqTqCFR21Z1UuhpI2ZAcZERPDuRY439Y02MKdol2so=
