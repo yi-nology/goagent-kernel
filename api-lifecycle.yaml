@@ -53,7 +53,7 @@ packages:
   - pkg: checkpoint
     level: Stable
     since: v0.33.0
-    reason: 编排续跑契约（进度快照 + 跨进程 CAS）。「续跑而非重放」三条不变量已定型；零值 = 旧口径逐字不变是明文承诺。
+    reason: 编排续跑契约（进度快照 + 跨进程 CAS）。「续跑而非重放」三条不变量已定型；零值 = 旧口径逐字不变是明文承诺。序号单调闸的**机制**已单源上提到 `oekit/pkg/seqgate`（上游 Experimental 包）：本仓只留编排层薄封装，对外签名与错误哨兵逐字不变，判定语义随上游同口径演进。
   - pkg: sop
     level: Experimental
     since: v0.83.0
