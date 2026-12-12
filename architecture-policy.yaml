@@ -360,7 +360,7 @@ modules:
     requires: ["ext:github.com/oekit/concurrency"]
     owner: harness
     managed: true
-    notes: 优雅排水兼容门面（核心已于 oekit/concurrency v0.46.0 上抛，concurrency#476 / kernel#662）——纯别名/单条转发，受 facades 门禁约束不得回胖，下一 minor 拆除
+    notes: 优雅排水兼容门面（核心已于 oekit/concurrency v0.47.0 上抛，concurrency#476 / kernel#662）——纯别名/单条转发，受 facades 门禁约束不得回胖，下一 minor 拆除
 
   # 2026-11-15 新增：drain 两处明写「留给启动对账」的那半边（issue #165）。
   #
@@ -1726,7 +1726,7 @@ rules:
 # 计划下一 minor 拆除后本清单再次置空。
 facades:
   - package: drain
-    desc: drain 已上抛至 github.com/oekit/concurrency/drain（v0.46.0，concurrency#476 / kernel#662），本包仅保留纯别名/单条转发门面，不得回胖
+    desc: drain 已上抛至 github.com/oekit/concurrency/drain（v0.47.0，concurrency#476 / kernel#662），本包仅保留纯别名/单条转发门面，不得回胖
     severity: error
     upstream:
       - github.com/oekit/concurrency/drain

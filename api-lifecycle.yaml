@@ -121,7 +121,7 @@ packages:
   - pkg: drain
     level: Stable
     since: v0.33.0
-    reason: 优雅排水（轮取消脱钩/在途收敛/预算强制收刀）已于 oekit/concurrency v0.46.0（concurrency#476/#477，kernel#662）整体上抛上游 github.com/oekit/concurrency/drain；本包已收敛为纯别名/单条转发 Deprecated 兼容门面（受 harness-facade-stays-facade 约束不回胖），替代路径 github.com/oekit/concurrency/drain（Drain/DrainSession/DetachCtx/Budget/ShutdownBudget/DrainBudget/Turns/SessionTurns/DefaultTimeout/ErrDeadline），计划下一 minor 拆除（见 docs/MATURITY.md 待废弃）。
+    reason: 优雅排水（轮取消脱钩/在途收敛/预算强制收刀）已于 oekit/concurrency v0.47.0（concurrency#476/#477，kernel#662）整体上抛上游 github.com/oekit/concurrency/drain；本包已收敛为纯别名/单条转发 Deprecated 兼容门面（受 harness-facade-stays-facade 约束不回胖），替代路径 github.com/oekit/concurrency/drain（Drain/DrainSession/DetachCtx/Budget/ShutdownBudget/DrainBudget/Turns/SessionTurns/DefaultTimeout/ErrDeadline），计划下一 minor 拆除（见 docs/MATURITY.md 待废弃）。
   # ── 仍在演进的包（Experimental：理由必填，升级风险自负）──
   - pkg: trajectory
     level: Experimental
