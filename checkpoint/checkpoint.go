@@ -133,4 +133,3 @@ type Store interface {
 	Save(ctx context.Context, s Snapshot) error
 	Load(ctx context.Context, runID string) (Snapshot, error)
 }
-
