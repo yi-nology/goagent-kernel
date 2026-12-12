@@ -111,7 +111,11 @@ func (m *MemQuotaStore) ReserveLease(_ context.Context, req QuotaRequest) (Quota
 	defer m.mu.Unlock()
 	limit := m.limits[req.Resource] // 未登记 = 0（fail-closed）
 	used := m.used[req.Resource]
-	if used+req.Amount > limit {
+	// 余额判定用**不溢出的等价形式**：Amount > limit-used，而不是 used+Amount > limit。
+	// 大额单笔占用会让后者回绕成负数 ⇒ 判假 ⇒ 整单放行，账面被写成巨大负数，
+	// 此后配额上限完全失守（issue #725）。不变量 used ∈ [0, limit] ⇒ 这条减法
+	// 不溢出；used 越界时（limit-used 为负）条件恒真 ⇒ fail-closed 拒绝。
+	if req.Amount > limit-used {
 		return QuotaLease{}, errors.Wrap(ErrQuotaExhausted,
 			"scheduling: 资源 "+req.Resource+" 需要 "+strconv.FormatInt(req.Amount, 10)+
 				"，剩余 "+strconv.FormatInt(max(0, limit-used), 10)+
