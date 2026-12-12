@@ -6,14 +6,15 @@
 
 > **版本号说明**：v0.98.0 的 git tag 因发版门禁作废（区间内混装提交 a14d78c——依赖文件与非依赖文件同提交）未发 GitHub Release，且该 tag 内容已进入 sumdb 与三家公共代理（**原号不可复用**）——混装按「已发布历史不可重写」登记 `releasecheck.legacyMixed`（拆分重排在被并发持续推进的 main 上不安全，理由见该登记条目），本版为实际首发。**勿钉 v0.98.0**（tag 已删除，代理缓存可能仍可解析到旧历史）。
 
-### 转移表决策终态边 + drain 兼容门面 + Must 口径成文 + commitgate 字段收敛（#689 / #662 / #694 / #698）
+### 转移表决策终态边 + drain 兼容门面 + Must 口径成文 + commitgate 字段收敛 + 凭据铸造单源（#689 / #662 / #694 / #698 / #693）
 
 - **`statemachine` 决策节点三条终态边**（#689，PR #716）：① `approved → succeeded`——闸节点批准后**无剩余执行**（决策即完成）；经 approved 中转保留治理语义，`waiting_approval → succeeded` **单跳仍非法**（接管方跳过审批的探针原样保留，多步旁路由调用方令牌校验挡）。② `waiting_approval → failed`——**决策处理失败**（输入解析 / 摘要不一致 / OnDecision 回调报错），不是「被拒」。③ `waiting_approval → skipped`——**拒绝且策略 FailSkip**（sop.FailSkip 的状态面结论，与 running→skipped 同族）。与 #678 两条边同一族裁决；正用例遍历全表自动入判、负用例取派生补集自动排除、终态派生自动跟随，零测试改动。下游证据：goagent-runtime 探针实测 26 次非法迁移（runtime#228 回帖）。
 - **`drain` 转纯别名/单条转发 Deprecated 兼容门面**（#662，PR #710，附登记面版本订正 PR #715）：核心已上抛 `oekit/concurrency v0.47.0`，本包降为转发门面并标注 Deprecated——消费方 import 路径不变，新代码直接用 concurrency 侧原语。
 - **`MustTransition` 口径成文**（#694，PR #714）：包注释写明 Must 取「必须成立的迁移检查」义、**不 panic**、调用方**必须接返回值**（不接 = 静默吞掉非法迁移）——Go 惯例歧义的澄清（文档面，零 API 变更）。
 - **`commitgate.AlreadyCommittedError.Prev` 改可读快照**（#698，PR #719）：导出字段的类型此前未导出（包外 `As` 到该错误后读不到任何字段，成死重），收敛为可读快照并保留 Status/Branch/PrevSeq 单源。
+- **随机凭据铸造单源 `stringx.RandomToken` + 失败形态收敛**（#693，PR #720）：sideeffect/ownership/handoff 三份逐字同形的 `rand.Read`+hex 拷贝删除、四包统一走与 `taskboard.MintLeaseToken` 同一实现路径；失败形态统一 error——ownership（`ErrMintCredential`）/ handoff（`ErrMintToken`）/ coord 上抛哨兵，`sideeffect.MintHolder` 因 Stable 改签名属 BREAKING 保留 panic、additive 补 `TryMintHolder` + `ErrMintHolder` 供 error 接线；error-semantics 四段同步（含 panic 裁决理由）。
 
-四条均 additive / 文档面：**零既有导出符号消失、零 API 签名变更、依赖地板零变化**。
+五条均 additive / 文档面：**零既有导出符号消失、零 API 签名变更、依赖地板零变化**。
 
 ## [v0.97.0] — 2026-12-12
 
