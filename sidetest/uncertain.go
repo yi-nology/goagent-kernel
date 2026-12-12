@@ -250,3 +250,74 @@ func runStaleFenceCannotMarkUncertain(t *testing.T, factory Factory) {
 		t.Fatalf("违反「过期持有者不得标记未知」契约: %v", err)
 	}
 }
+
+// checkTimeoutProjectsUncertainThenResolve 钉住「timeout → uncertain → resolve」闭环（#686）。
+//
+// 施加阶段超时的真实语义是「施加与否不可知」：请求可能根本没送到，
+// 也可能远端已执行、只是响应在回程丢了。⇒ 分类面必须把它投影成
+// uncertain 类结论（ClassUncertain），而不是按 outcome 的字面含义放行——
+// 否则宿主会按「没施加」重试，变成重复施加。
+//
+// 本场景把三段接在一起：存储侧标记未知 → 分类面投影 uncertain → 裁决后重新可执行。
+// 缺任何一段都不算闭环：只标未知不投影，宿主照样会重试；只投影不裁决，Key 永远卡住。
+func checkTimeoutProjectsUncertainThenResolve(st sideeffect.Store) error {
+	ctx := context.Background()
+	a := act("k-timeout", "res-timeout")
+
+	outcome, lease, _, err := st.Acquire(ctx, a, time.Minute)
+	if err != nil {
+		return fmt.Errorf("首次 Acquire 失败: %w", err)
+	}
+	if outcome != sideeffect.OutcomeApplied {
+		return fmt.Errorf("首次 Acquire 应为 applied，实得 %v", outcome)
+	}
+	// 施加阶段超时：动作可能已施加也可能没有 ⇒ 存储侧转入未知态。
+	timeoutErr := context.DeadlineExceeded
+	if err := st.MarkUncertain(ctx, a, lease, "施加超时: "+timeoutErr.Error()); err != nil {
+		return fmt.Errorf("MarkUncertain 失败: %w", err)
+	}
+	if err := st.Release(ctx, a, lease); err != nil {
+		return fmt.Errorf("释放持有失败: %w", err)
+	}
+
+	// 下一次 Acquire：存储侧给出 unknown 结论；宿主带着超时错误来分类。
+	outcome, _, _, err = st.Acquire(ctx, a, time.Minute)
+	if err != nil {
+		return fmt.Errorf("未知态下的 Acquire 失败: %w", err)
+	}
+	if outcome != sideeffect.OutcomeUncertain {
+		return fmt.Errorf("结果未知的 Key 不得再被授予执行权（否则就是重复施加），实得 %v", outcome)
+	}
+	cls, ok := sideeffect.ClassifyWith(outcome, timeoutErr, sideeffect.IsTimeout)
+	if !ok || cls != sideeffect.ClassUncertain {
+		return fmt.Errorf("超时必须归入 uncertain 类结论（施加与否不可知），实得 (%v, %v)", cls, ok)
+	}
+
+	// 裁决「未生效」⇒ 该 Key 重新可执行（闭环闭合）。
+	out, _, err := st.ResolveUncertain(ctx, a, sideeffect.Resolution{
+		Applied: false,
+		Reason:  "对账：查下游确认未施加",
+	})
+	if err != nil {
+		return fmt.Errorf("裁决「未生效」失败: %w", err)
+	}
+	if out != sideeffect.OutcomeApplied {
+		return fmt.Errorf("裁决「未生效」应返回 OutcomeApplied（门已打开），实得 %v", out)
+	}
+	outcome, _, _, err = st.Acquire(ctx, a, time.Minute)
+	if err != nil {
+		return fmt.Errorf("裁决后的 Acquire 失败: %w", err)
+	}
+	if outcome != sideeffect.OutcomeApplied {
+		return fmt.Errorf("裁决「未生效」后该 Key 应重新可执行，实得 %v", outcome)
+	}
+	return nil
+}
+
+func runTimeoutProjectsUncertainThenResolve(t *testing.T, factory Factory) {
+	t.Helper()
+	st, _ := newStore(t, factory)
+	if err := checkTimeoutProjectsUncertainThenResolve(st); err != nil {
+		t.Fatalf("违反「超时→uncertain→resolve 闭环」契约: %v", err)
+	}
+}

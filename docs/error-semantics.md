@@ -363,6 +363,33 @@
 |---|---|---|
 | `ErrTimeout` | 判据收口时限内被测实现没收口（存储实现可能挂死） | 判据给不出结论：查被测存储实现的健康度后重跑；**不得**把超时当「输家」——它不是争用结论 |
 
+## 分类面（sideeffect.Classify / ClassifyWith）
+
+分类面把（判定结论, 错误）归成**分类**，消费方据此决定「执行 / 取回 / 重试 / 对账」。
+
+| 输入形态 | 分类 | 调用方处置 |
+|---|---|---|
+| `OutcomeApplied` | `ClassApplied` | 获得执行权，动作**已/应**执行 |
+| `OutcomeReplayed` | `ClassReplayed` | 动作已完成，取回既有结果，**不要**再执行 |
+| `OutcomeContended` + `err == nil` | `ClassContendedClean` | 正常竞争（资源被他人活持有）：退避后可重试，**不是失败** |
+| `OutcomeContended` + 有错 | `ClassFailed` | 闸出了状况：动作确定**未施加**，按错误处置 |
+| 结论不在词表内 | `ok=false` | 落失败处置；**不得盲调 `err.Error()`**（未定义结论可能伴随 nil error） |
+
+**超时投影（`ClassifyWith`，#686）**——超时的真实语义是「施加与否不可知」
+（请求可能根本没送到，也可能远端已执行、只是响应在回程丢了）：
+
+| 输入形态 | 分类 | 调用方处置 |
+|---|---|---|
+| `err` 被判为超时（默认口径 `IsTimeout`：`context.DeadlineExceeded` / `os.ErrDeadlineExceeded` / `net.Error.Timeout()`） | `ClassUncertain` | **先对账**：动作可能已施加也可能没有 ⇒ 走 `ErrOutcomeUnknown` 的裁决路径（`ResolveUncertain`），**禁止盲目重试** |
+
+⚠️ **默认入口 `Classify` 不带超时投影**：`sideeffect` 是 Stable 包，
+改它的可观测语义属 api-compat.md 定义的「改语义」（breaking）
+⇒ 须在 **minor 版本边界**带 CHANGELOG BREAKING 段发布，不能在补丁版本里静默改掉。
+⇒ 宿主迁移路径：把 `Classify(outcome, err)` 换成 `ClassifyWith(outcome, err, sideeffect.IsTimeout)`
+（或注入自己的超时判定）；两者在非超时输入上口径逐字相同。
+分类面归入 uncertain 后，存储面的 `uncertain` / `ResolveUncertain` 判据自动接管——
+该闭环由共享契约套件的场景 `timeout_projects_uncertain_then_resolve` 钉住（sidetest）。
+
 ## 结构化错误类型（errors.As 判定）
 
 > 哨兵判「是什么错」，下面的类型判「错的现场长什么样」——调用方要读

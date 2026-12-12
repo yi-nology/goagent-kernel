@@ -41,6 +41,13 @@ func (b *brokenUncertainStore) MarkUncertain(_ context.Context, act sideeffect.A
 	return nil
 }
 
+// Release 放行闸（无操作）。brokenUncertainStore 只在 Acquire 维度写坏，
+// 其余方法保持可用——负对照要证明的是「场景真的会看 Acquire 的结论」，
+// 不是「场景会因为别的空实现崩掉」。
+func (b *brokenUncertainStore) Release(_ context.Context, _ sideeffect.Action, _ sideeffect.Lease) error {
+	return nil
+}
+
 // TestUncertainScenarioRejectsBrokenStore 负对照：摘掉未知标记判据的实现，
 // 必须被「结果未知」一族场景判红。
 func TestUncertainScenarioRejectsBrokenStore(t *testing.T) {
@@ -49,6 +56,19 @@ func TestUncertainScenarioRejectsBrokenStore(t *testing.T) {
 		t.Fatal("坏实现（Acquire 无视未知标记）应被场景判红，套件却判它合规")
 	}
 	if !broken.marked["k-uncertain"] {
+		t.Fatal("场景没有走到 MarkUncertain，说明负对照根本没触发判据")
+	}
+}
+
+// TestTimeoutScenarioRejectsBrokenStore 负对照（#686）：
+// 摘掉未知标记判据的实现，必须被「timeout→uncertain→resolve」场景判红——
+// 否则场景只验了「Acquire 没报错」，那等于没判。
+func TestTimeoutScenarioRejectsBrokenStore(t *testing.T) {
+	broken := &brokenUncertainStore{marked: map[sideeffect.Key]bool{}}
+	if err := checkTimeoutProjectsUncertainThenResolve(broken); err == nil {
+		t.Fatal("坏实现（Acquire 无视未知标记）应被场景判红，套件却判它合规")
+	}
+	if !broken.marked["k-timeout"] {
 		t.Fatal("场景没有走到 MarkUncertain，说明负对照根本没触发判据")
 	}
 }

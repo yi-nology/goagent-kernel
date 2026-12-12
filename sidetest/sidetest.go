@@ -53,6 +53,7 @@
 //  13. resolve_applied_records_result  裁决「已生效」后该 Key 重放既有结果
 //  14. resolve_first_wins              同一 Key 的多次裁决先到者为准
 //  15. stale_fence_cannot_mark         过期持有者不得标记未知态
+//     15b. timeout_projects_uncertain_then_resolve  超时 ⇒ 分类面归入 uncertain ⇒ 裁决后重新可执行
 //
 // 「执行意图」一族六场景在 **intent.go**（v0.33.0 新增，判「进程死在施加
 // 成功之后、记账之前」那条窗口是否真被封住）：
@@ -210,6 +211,7 @@ func Run(t *testing.T, factory Factory) {
 	t.Run("resolve_applied_records_result", func(t *testing.T) { runResolveAppliedRecordsResult(t, factory) })
 	t.Run("resolve_first_wins", func(t *testing.T) { runResolveFirstWins(t, factory) })
 	t.Run("stale_fence_cannot_mark", func(t *testing.T) { runStaleFenceCannotMarkUncertain(t, factory) })
+	t.Run("timeout_projects_uncertain_then_resolve", func(t *testing.T) { runTimeoutProjectsUncertainThenResolve(t, factory) })
 	t.Run("intent_blocks_reacquire", func(t *testing.T) { runIntentBlocksReacquire(t, factory) })
 	t.Run("expired_intent_requires_reconcile", func(t *testing.T) { runExpiredIntentRequiresReconcile(t, factory) })
 	t.Run("expired_intent_safe_may_retry", func(t *testing.T) { runExpiredIntentSafeMayRetry(t, factory) })
