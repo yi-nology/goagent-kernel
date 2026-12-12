@@ -49,18 +49,33 @@ func TestSecondTerminalRejected(t *testing.T) {
 // 没有「第二次本该被谁挡下」。错误里少了这条，排查就只能靠猜。
 func TestRejectCarriesIncumbent(t *testing.T) {
 	gd := g()
-	_, _ = gd.Acquire(context.Background(), Commit{Ref: ref("s1"), Status: "succeeded", Branch: "branch-A", Seq: 7})
+	lease, err := gd.Acquire(context.Background(), Commit{Ref: ref("s1"), Status: "succeeded", Branch: "branch-A", Seq: 7})
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	_, err := gd.Acquire(context.Background(), Commit{Ref: ref("s1"), Status: "failed", Branch: "branch-B", Seq: 9})
+	_, err = gd.Acquire(context.Background(), Commit{Ref: ref("s1"), Status: "failed", Branch: "branch-B", Seq: 9})
 	var ae *AlreadyCommittedError
 	if !errors.As(err, &ae) {
 		t.Fatalf("应能取出结构化错误，实得 %T", err)
 	}
-	if ae.Prev.branch != "branch-A" {
-		t.Fatalf("应带出先前提交者 branch-A，实得 %q", ae.Prev.branch)
+	// #698：Prev 必须是**可读**的 Record 快照——未导出字段的死重已收敛。
+	if ae.Prev.Branch != "branch-A" {
+		t.Fatalf("应带出先前提交者 branch-A，实得 %q", ae.Prev.Branch)
 	}
-	if ae.Prev.status != "succeeded" {
-		t.Fatalf("应带出先前状态 succeeded，实得 %q", ae.Prev.status)
+	if ae.Prev.Status != "succeeded" {
+		t.Fatalf("应带出先前状态 succeeded，实得 %q", ae.Prev.Status)
+	}
+	if ae.Prev.Seq != 7 {
+		t.Fatalf("Prev.Seq 应为 7，实得 %d", ae.Prev.Seq)
+	}
+	if ae.Prev.Token != lease.Token || lease.Token == 0 {
+		t.Fatalf("Prev.Token 应与占用凭证同源且非零，实得 %d / lease %d", ae.Prev.Token, lease.Token)
+	}
+	// Status/Branch/PrevSeq 与 Prev.* 同源（字段面单源）。
+	if ae.Status != ae.Prev.Status || ae.Branch != ae.Prev.Branch || ae.PrevSeq != ae.Prev.Seq {
+		t.Fatalf("导出字段应与 Prev.* 同源: status=%q/%q branch=%q/%q seq=%d/%d",
+			ae.Status, ae.Prev.Status, ae.Branch, ae.Prev.Branch, ae.PrevSeq, ae.Prev.Seq)
 	}
 	if ae.PrevSeq != 7 {
 		t.Fatalf("先前序号应为 7（不是本次的 9），实得 %d", ae.PrevSeq)
@@ -184,8 +199,8 @@ func TestSeedSurvivesRestart(t *testing.T) {
 		t.Fatal("重启后 Seed 的终态必须仍然生效")
 	}
 	var ae *AlreadyCommittedError
-	if errors.As(err, &ae) && ae.Prev.branch != "before-restart" {
-		t.Fatalf("应带出重启前的提交者，实得 %q", ae.Prev.branch)
+	if errors.As(err, &ae) && ae.Prev.Branch != "before-restart" {
+		t.Fatalf("应带出重启前的提交者，实得 %q", ae.Prev.Branch)
 	}
 }
 
