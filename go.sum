@@ -92,8 +92,8 @@ github.com/oagentkit/guardx v0.33.1 h1:b0DFBN7dqXsVbl8/gBh+09JkAa2/Byq5eoS3q3HXa
 github.com/oagentkit/guardx v0.33.1/go.mod h1:cKsXoolG1GN33p5XN2Yhi+rrFZ6SwyxeHtjpHd07PgM=
 github.com/oagentkit/mcpkit v0.16.1 h1:9hG8st6KraeZDUjA5Zz0HCVW0aL5cl4+Xp+pOG01doo=
 github.com/oagentkit/mcpkit v0.16.1/go.mod h1:3lQSWqPWvOAA4k21rljV6IGAhRi7Xe3Kc91LaXcuPtg=
-github.com/oagentkit/runtime v0.14.3 h1:cABpXWh8J5q5Fg8q5QtI5EDlpWiVEt6tlsDCGYHwlX8=
-github.com/oagentkit/runtime v0.14.3/go.mod h1:jnryrs2Pxho2K9AV1IO8m2vNVCWTWdL1d4AOtJzavAY=
+github.com/oagentkit/runtime v0.15.0 h1:unA5zIom2Nj+1JduUve1lsraD9dJQXPT5oqzwcuglWw=
+github.com/oagentkit/runtime v0.15.0/go.mod h1:H3RwIqeW8/MN8p5lRgg+o+SnsIseM/rsu6QblAO9m+c=
 github.com/oagentkit/toolgate v0.18.1 h1:0DucmoN8WxSmYkIhN0xCJkF/9MdYnuiQgWBV1jZ25sI=
 github.com/oagentkit/toolgate v0.18.1/go.mod h1:ApHEclP6q9cx+gqPAhMhLJeYbFHKO4j8hTjw/ETGrwg=
 github.com/oagentkit/toolname v0.2.1 h1:NN7kCLLOpPgZEoaNXRwUSD9xf/6Huxg6D/c7yqxxZ+c=
