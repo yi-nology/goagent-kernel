@@ -101,7 +101,11 @@ func (g *SeqGate) Accept(s Snapshot) error {
 	return nil
 }
 
-// Last 返回该 RunID 已接受的最大序号；无记录返回 0。
+// Last 返回该 RunID 当前的**地板**（= 已落库地板与剩余在途值的较大者；
+// 无记录返回 0）。
+//
+// 「地板」是判定依据（Accept 要求序号**严格大于**它）：已落库地板由 Seed / Commit
+// 建立且**永不因回滚而消失**（issue #724 的 ①）；在途值是尚未宣布成败的序号。
 func (g *SeqGate) Last(runID string) uint64 {
 	return g.g.Last(runID)
 }
