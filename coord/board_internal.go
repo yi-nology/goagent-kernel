@@ -5,12 +5,11 @@ package coord
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"strings"
 
 	"github.com/oekit/pkg/errors"
+	"github.com/oekit/pkg/stringx"
 
 	"github.com/yi-nology/goagent-kernel/taskboard"
 	"github.com/yi-nology/goagent-kernel/tenant"
@@ -167,13 +166,16 @@ func requireClaimed(e Entry, scope string, id taskboard.TaskID, token string) (t
 	return cur, nil
 }
 
-// mintToken 铸一枚认领令牌（crypto/rand，128 位，授予之间不重合）。
+// mintToken 铸一枚认领令牌（128 位，授予之间不重合）。
+//
+// 铸造单源 oekit/pkg/stringx.RandomToken（#693）。失败形态 error（与
+// taskboard.ErrMintToken 同向）：可预测令牌让「凭令牌认人」名存实亡。
 func mintToken() (string, error) {
-	var b [16]byte
-	if _, err := rand.Read(b[:]); err != nil {
+	tok, err := stringx.RandomToken(16, stringx.TokenHex)
+	if err != nil {
 		return "", errors.Wrap(err, "coord: 铸造认领令牌失败")
 	}
-	return hex.EncodeToString(b[:]), nil
+	return tok, nil
 }
 
 // checkSeedScope Seed 的作用域装配检查：摆入的任务必须与适配器的作用域
