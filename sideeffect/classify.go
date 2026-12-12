@@ -1,5 +1,11 @@
 package sideeffect
 
+import (
+	"context"
+
+	"github.com/oekit/pkg/errors"
+)
+
 // classify.go —— 判定结果的**分类面**（#656-K 单源件）。
 //
 // 下游消费 Outcome 时要分两类知识：一类是宿主语义（怎么措辞、回喂什么
@@ -35,11 +41,24 @@ const (
 // ClassFailed，err 原样传递留待宿主措辞）。
 //
 // 语义知识（本函数承担的判据）：
+//   - **超时/截止优先**（#686）：err 是超时形态时，动作可能已施加也可能
+//     没有——归 ClassUncertain（施加与否不可知），**不看 outcome**。
+//     理由：超时是「响应没回来」的典型形态，与 ErrOutcomeUnknown 的成文
+//     语义同源（远端可能执行了只是回程丢了）；且 OutcomeApplied 零值 = 0，
+//     调用方在超时路径上往往只拿到零值 outcome + 超时 err，若先按
+//     outcome 映射会误判成「已施加」。判定器见 TimeoutDetector（可注入）。
 //   - OutcomeContended 必须分两形态：err == nil ⇒ ClassContendedClean
 //     （正常竞争，副作用确定未施加）；err != nil ⇒ ClassFailed（闸出了
 //     状况，同样未施加，原因在 err）；
 //   - 未定义结论恒 ok=false（err 原样回传），消费方落失败处置。
+//
+// 超时 → uncertain 的闭环：ClassUncertain 只是分类面出口，真正解除阻塞
+// 要走存储面 MarkUncertain → ResolveUncertain（sidetest 的
+// 「timeout→uncertain→resolve」用例族）。
 func Classify(outcome Outcome, err error) (OutcomeClass, bool) {
+	if err != nil && TimeoutDetector(err) {
+		return ClassUncertain, true
+	}
 	switch outcome {
 	case OutcomeApplied:
 		return ClassApplied, true
@@ -55,4 +74,16 @@ func Classify(outcome Outcome, err error) (OutcomeClass, bool) {
 	default:
 		return 0, false
 	}
+}
+
+// TimeoutDetector 判定 err 是否是超时/截止形态（施加与否不可知，默认判
+// context.DeadlineExceeded）。
+//
+// 宿主可注入自定义判定：网关 504、客户端读超时的包装链、自研 deadline
+// 哨兵等——只要「响应没回来、可能已施加」就应归这一形态。注入点是包级
+// 变量（装配期一次），运行期不要改写（并发下改写 Detector 本身没有
+// 单一真相源）。自定义判定应 **或上** 默认的 DeadlineExceeded，不要整个
+// 替换掉——stdlib 截止是最常见的形态。
+var TimeoutDetector = func(err error) bool {
+	return errors.Is(err, context.DeadlineExceeded)
 }
