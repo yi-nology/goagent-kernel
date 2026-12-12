@@ -36,11 +36,21 @@ func NewQuota(limit int64) (*Quota, error) {
 // 立刻多一种写法；整单原子拒绝把失败收缩到「什么都没占」。
 // n <= 0 视为调用方错误（占用零个或负数个额度无从解释），按
 // ErrInvalidConfig 拒绝。
+// n 大到会让账本回绕的单笔占用同样被拒——按 ErrQuotaExhausted（余额不足），
+// **不改账**：回绕形态会让上限判定静默失效（issue #725）。
 func (q *Quota) Acquire(n int64) error {
 	if n <= 0 {
 		return errors.Wrap(ErrInvalidConfig, "scheduling: 占用量必须为正（实得 "+strconv.FormatInt(n, 10)+"）")
 	}
-	if q.used+n > q.limit {
+	// 余额判定用**不溢出的等价形式**：n > limit-used，而不是 used+n > limit。
+	//
+	// 后者在大额单笔占用下会回绕成负数 ⇒ 比较判假 ⇒ 整单放行，随后
+	// q.used += n 回绕成巨大负数 ⇒ Remaining() 变成天文数字，此后**任意**占用
+	// 都「看起来有余量」——配额上限被完全击穿（issue #725）。
+	//
+	// 不变量 used ∈ [0, limit] ⇒ limit-used ∈ [0, limit] ⇒ 这条减法永不溢出；
+	// used 若已越界（limit-used 为负）⇒ 条件恒真 ⇒ fail-closed 拒绝。
+	if n > q.limit-q.used {
 		return errors.Wrap(ErrQuotaExhausted,
 			"scheduling: 需要 "+strconv.FormatInt(n, 10)+"，剩余 "+strconv.FormatInt(q.Remaining(), 10)+
 				"，上限 "+strconv.FormatInt(q.limit, 10))
