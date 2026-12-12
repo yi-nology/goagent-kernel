@@ -1,5 +1,5 @@
 // Package drain 是优雅排水（在途集合收敛 + 预算强收刀 + ctx 取消脱钩）的**兼容门面**
-// （核心已于 oekit/concurrency v0.46.0 上抛至 github.com/oekit/concurrency/drain，
+// （核心已于 oekit/concurrency v0.47.0 上抛至 github.com/oekit/concurrency/drain，
 // 参见 oekit/concurrency#476 / kernel#662）。
 //
 // 生命周期: Stable（v0.33.0 定级；已转纯别名/单条转发门面，计划在下一 minor
