@@ -270,7 +270,20 @@ func (c Config) anchorAt(now time.Time) Anchor {
 // 构造实例。实现**并发安全**（收尾与恢复路径可能同时读）。
 type Store interface {
 	// LoadAnchor 读锚点；**未写必须返回 (nil, nil)**。
-	// 返回零值锚点会被判成「已写但过期」，续跑轮会当场 timed_out。
+	//
+	// 零值锚点（&Anchor{}）与 nil **同语义**（unwritten）：Anchor.State 把
+	// 零值 DeadlineAt 判成 StateUnwritten（零值时刻是「没写过」的存层形态，
+	// 不是「1970 年就过期了」），Config.Begin 按未写落到底部**新开一段
+	// Timeout**，Persist 的短路条件（existing != nil && !existing.DeadlineAt.
+	// IsZero()）对零值锚点不成立 ⇒ 走写入分支，把锚点重写成 now+Timeout。
+	//
+	// ⚠️ 所以「返回非 nil 零值锚点」的真实危险**不是**「当场 timed_out」
+	// （那是 fail-closed），而是**总时限被静默重置**（fail-open）：续跑轮被
+	// 当成首轮，重新开一段 Timeout。实现方若把读出的坏数据归一成零值锚点
+	// 交差，会把会话的总时限续命，且没有任何信号。
+	//
+	// （是否把「返回零值锚点」改成 fail-closed 是**行为变更**——State /
+	// Begin / Persist 三处与测试口径都要反转，不在本接口注释的职责内。）
 	LoadAnchor(ctx context.Context) (*Anchor, error)
 	// SaveAnchor 写锚点。只在该写时被 Persist 调用一次（首轮认领成功后）。
 	SaveAnchor(ctx context.Context, a Anchor) error
