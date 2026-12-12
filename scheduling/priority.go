@@ -1,15 +1,15 @@
-// priority.go —— 优先级排序的确定性判据。
+// priority.go —— 优先级排序：编排层薄封装。
 //
-// 优先级本身只是一维数字；判据的本体是**排序的确定性**：
-// 同优先级内必须有名字层平局裁决，且不依赖输入的排列顺序。
-// 输入顺序通常来自配置文件书写次序或事件到达次序——一次无关的重排
-// 就换掉执行次序，宿主无从解释「为什么它先跑」。
+// # 判定本体在上游（ADR-0009 后续动作条款，issue #664）
+//
+// 排序判据的**机制**（(优先级降序, key 升序) + 稳定排序 + 输入重排不影响结果）
+// 已收编到 github.com/oekit/pkg/slicex（pkg v0.82.0 的 Order/TopK，pkg#784）
+// ——排序是纯机械判据，编排侧转薄封装而不并存第二份实现。
+// 本文件保留编排层的类型安全：具名类型 Priority（数值越大越优先、零值最低档）
+// 在边界上转换成上游的 int 口径——编排层读得出语义，机制面只认数字。
 package scheduling
 
-import (
-	"cmp"
-	"slices"
-)
+import "github.com/oekit/pkg/slicex"
 
 // Priority 优先级：数值越大越优先。
 //
@@ -27,34 +27,10 @@ type Priority int
 //
 // prioFunc 为 nil 视为全部 Priority(0)——只有一组时次序由 key 决定。
 func Order[T any](items []T, keyFunc func(T) string, prioFunc func(T) Priority) []T {
-	if len(items) == 0 {
-		return nil
+	if prioFunc == nil {
+		return slicex.Order(items, keyFunc, nil)
 	}
-	type ranked struct {
-		item T
-		key  string
-		prio Priority
-	}
-	rankedItems := make([]ranked, 0, len(items))
-	for _, it := range items {
-		var p Priority
-		if prioFunc != nil {
-			p = prioFunc(it)
-		}
-		rankedItems = append(rankedItems, ranked{item: it, key: keyFunc(it), prio: p})
-	}
-	// 稳定排序：同 (prio, key) 的条目保持输入相对次序（那是宿主的标识错误，不替它纠偏）。
-	slices.SortStableFunc(rankedItems, func(a, b ranked) int {
-		if c := cmp.Compare(b.prio, a.prio); c != 0 { // 优先级降序
-			return c
-		}
-		return cmp.Compare(a.key, b.key) // 名字升序平局裁决
-	})
-	out := make([]T, 0, len(rankedItems))
-	for _, r := range rankedItems {
-		out = append(out, r.item)
-	}
-	return out
+	return slicex.Order(items, keyFunc, func(it T) int { return int(prioFunc(it)) })
 }
 
 // TopK 从 items 里按 Order 的同一口径取前 n 个（确定性）。

@@ -742,7 +742,7 @@ modules:
 
   - id: scheduling
     roots: [scheduling]
-    requires: ["ext:github.com/oekit/pkg"]
+    requires: ["ext:github.com/oekit/pkg", "ext:github.com/oekit/concurrency"]
     owner: harness
     managed: true
     notes: |
@@ -754,6 +754,10 @@ modules:
       + 悬挂预占回收协议（ReserveLease/Reclaim/SweepExpired；归属 TaskID/Owner、
       有效期 Until、任务租约判定面 TaskLeaseOracle；issue #267）是接口 +
       MemQuotaStore 进程内参考实现，跨进程落库归宿主。
+      2026-12-13（issue #664 / ADR-0009 后续动作条款）：公平份额与确定性排序的
+      **判定本体已收编上游**——fairness（oekit/concurrency v0.50.0，concurrency#496）
+      与 slicex.Order/TopK（oekit/pkg v0.82.0，pkg#784）；本包留编排层薄封装
+      （具名类型 Priority、哨兵 ErrInvalidConfig、公平性编排语义零回归）。
 
   # ── 2026-11-15 新增（issue #169 #170，下沉提案落地）─────────────────
   #
