@@ -1320,6 +1320,11 @@ snap, err := checkpoint.Migrate(loaded, myDomainVersion)
 
 **③ 序号单调闸**——`SeqGate` 保证快照序号不倒退。
 
+> 闸的**机制**（按键单调序号 + 在途精确回滚）已单源上提到 `github.com/oekit/pkg/seqgate`
+> （pkg v0.80.0，收编自 #664）；`checkpoint.SeqGate` 现在是**编排层薄封装**
+> （`RunID`→键、`Snapshot`→(键, 序号)），**对外签名与错误哨兵逐字不变**——
+> 宿主照旧判 `errors.Is(err, checkpoint.ErrStaleSeq)`（上游哨兵只作分类映射的来源）。
+
 ```go
 package myapp
 
@@ -1390,8 +1395,8 @@ func resume(ctx context.Context, runID string, graph []checkpoint.StepDef) error
 - **裸用 `SeqGate` 时 `Accept → Save` 且 Save 失败必须 `Release`**，
   否则该 run 卡死（重试被拒为陈旧、跳过则留永久空洞）。用 `Committer.Commit` 可免抄这一步。
 - **`Commit` 成功时绝不能回滚**，否则闸退到存储前面，一次陈旧慢写就畅通无阻。
-- **`Release` 回滚到前一个值，不是清零**。内部靠 `prev` 一格保留上一个已成功落库的序号；
-  走 delete 会把「地板」一起抹掉。
+- **`Release` 回滚到前一个值，不是清零**。内部靠**每键在途序号的升序切片**（多格，
+  任意回滚顺序都成立）保留最后一个已成功落库的序号；走 delete 会把「地板」一起抹掉。
 - **`Snapshot` 落库前必须 `Clone`**：持引用的话，调用方落库后继续改动快照，
   恢复判定的依据不再可信。
 - **`Seq == 0` 恒视为不参与单调判定**——不是一次真实提交。
