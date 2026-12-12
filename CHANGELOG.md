@@ -2,6 +2,35 @@
 
 > 本文件由 `matrix-tools/scripts/gen_changelogs.py` 从 git 历史生成，按 tag 切段、取每段内的 conventional commit 渲染。
 
+## [v0.99.1] — 2026-12-12
+
+### 编排续跑的单调序号闸：机制单源上提到 oekit/pkg/seqgate（#664 第一件，**零行为变化**）
+
+**动机**：`checkpoint.SeqGate`（按键单调序号闸 + 在途精确回滚）是**概念域为通用原语**的自洽件——它只消费「键 + 序号」，不认识编排的任何类型（依赖仅 sync + oekit/errors）。按三层判据它应当下沉 oekit，让机制只有一份实现（#664 C 组第一件）。本版把机制上提到 `github.com/oekit/pkg/seqgate`（pkg v0.80.0），本仓只留**编排层薄封装**。
+
+**旧新对照**：
+
+| 面 | 旧 | 新 |
+|---|---|---|
+| 实现位置 | `checkpoint/checkpoint.go` 内 144 行本地实现 | `checkpoint/seqgate.go` 薄封装（`g *seqgate.Gate`），机制在 `oekit/pkg/seqgate` |
+| 判定语义 | — | **逐字不变**（上游包随迁了本仓既有用例 15 条） |
+| 导出符号 | `SeqGate` / `NewSeqGate` / `Seed` / `Accept` / `Last` / `Release` | **零增零删零改签名** |
+| 错误哨兵 | `checkpoint.ErrStaleSeq` | **保持本包自己的值**（Stable 承诺 + 既有错误文案逐字不变）；上游 `seqgate.ErrStaleSeq` 只作分类映射的来源 ⇒ `errors.Is(err, checkpoint.ErrStaleSeq)` 仍为真 |
+| 依赖地板 | `oekit/pkg v0.78.0` | `oekit/pkg v0.80.0`（新增 seqgate 子包） |
+
+**迁移路径（下游要做什么）**：
+
+- **宿主代码零改动**：无 import 变更、无 API 变更、无行为变更 ⇒ 只用 `checkpoint` 包的宿主**不需要改任何一行**；
+- **唯一要做的一件事**：依赖地板抬到 `oekit/pkg v0.80.0` ⇒ 下游 `go mod tidy` 必须跑（不跑会红，而报错只说 `updates to go.mod needed`，不提原因）；
+- ⚠️ **两个哨兵不是同一个值**：`errors.Is(err, seqgate.ErrStaleSeq)` 为**假**（宿主请只判 `checkpoint.ErrStaleSeq`）——这一条已写进包注释与 `docs/USAGE.md`；
+- 本仓编排层用例（`seqgate_inflight_test.go` / `seqgate_regression_test.go` / `seed_test.go`）**原样保留、零改动、全部通过** ⇒ 编排语义零回归。
+
+**兼容面**：零导出符号删除、零签名变更、零可观测语义变更；`checkpoint` 保持 Stable（since v0.33.0）。**不涉及 BREAKING**。
+
+**后续（本版不含）**：上游已把同形态缺陷按 P0 修正（`pkg#770` → pkg v0.80.1：已落库地板与在途集拆两格 + 新增 `Commit` 出口），收编方侧的同源修法由 **#724** 跟进（语义修正 ⇒ 落 minor 版本边界 + BREAKING 标注），与本版**不混装**。
+
+关联问题单：#664（第一件）、#724（后续语义修正，未含在本版）。
+
 ## [v0.99.0] — 2026-12-12
 
 ### 分类面补超时形态：超时 → uncertain（#686，**BREAKING**）
