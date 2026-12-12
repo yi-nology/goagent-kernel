@@ -137,7 +137,7 @@ RECORD 375 条 0 条含 test）。版本差为补丁级，以下均为**行为**
 | `ptc` | 本仓 | 跨进程协议用上游 `guardx/wire` | 程序化工具编排沙箱（goja VM，三重预算）。**两种执行形态**：进程内（`Run`，兜不住内存）与**子进程**（`NewSubprocessProvider`，内核地址空间上限兑现 `MaxMemory`；程序被内核杀掉时父侧从管道 EOF 认出「执行域异常终止」）|
 | `guardset` | 本仓 | 接上游 `guardx/invoke` | 守卫装配契约（多守卫合成一条拒绝） |
 | `watchdog` | 本仓 | — | 被动配对不变量监视（只告警不裁决） |
-| `drain` | 本仓 | — | 优雅排水（经 `Turns` 接口） |
+| `drain` | **已下沉上游（Deprecated 门面）** | `oekit/concurrency/drain`（v0.46.0，concurrency#476/#477 / kernel#662） | 在途集合收敛 + 预算强杀 + ctx 脱钩三合一——与 loop/async.DetachedContext/budget/core-lifecycle.Manager 划界互不覆盖（见 concurrency#476 提案表）；本仓仅保留别名/单条转发门面，下一 minor 拆除 |
 | `archcheck` | 本仓 | — | 架构门禁执行体（可被宿主复用） |
 
 > **门面门禁现状（2026-12-08）**：原 5 个门面包已于 v0.35.0 整包删除，policy 的 `facades` 清单已置空（`facades: []`）；`harness-facade-stays-facade` 规则与执行体保留并处于休眠态，本仓若将来再设门面包，按 policy 注释登记即可自动恢复校验（详见 #602 / #605）。现役全量包清单见 [README 包清单](../README.md#包清单)（由 `make docsync` 机器对账）。

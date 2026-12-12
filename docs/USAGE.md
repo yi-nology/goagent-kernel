@@ -24,7 +24,7 @@ import 去重；`make hostsurfacecheck` 的报告行同口径），分 10 组彼
 ④ 续跑契约      checkpoint + commitgate    ← 崩了怎么接着跑（强烈建议）
 ⑤ 上下文三件套  budget + spill + offload   ← 上下文怎么不被撑爆（建议）
 ⑥ 实时事件      eventbus + watchdog        ← 进度怎么给前端（可选）
-⑦ 流式与退出    delta + drain    ← 流式输出与优雅停机（可选；pending 已上抛 promptx）
+⑦ 流式与退出    delta + drain    ← 流式输出与优雅停机（可选；pending 已上抛 promptx；drain 已上抛 concurrency，门面待拆除）
 ⑧ 安全面        上游 netguard + pii        ← 出站与个人信息（按需，**两包已上移上游**）
 ⑨ 程序化编排    ptc                        ← 多工具聚合场景（进阶）
 ⑩ 判定与改派    dispatch + roundguard + 上游 toolfail / policy / sandbox / injectband ← 失败与循环怎么判（上游四件的核心在 oagentkit，宿主直连上游）
@@ -1639,7 +1639,12 @@ func finish(p *delta.Pacer, publish func(delta.Pub)) {
 - **`Text` 是分片非累积快照**：消费方按序追加，避免长文本 O(n²) 重发。
 - **超帽静默停发**：`CapBytes`（64KB）单轮单类增量总量帽。权威快照会补全被帽截断的内容。
 
-#### 3.8.2 `drain`：优雅排水
+#### 3.8.2 `drain`：优雅排水（**核心已上抛上游**，v0.96.0 门面化）
+
+> 核心已于 `oekit/concurrency v0.47.0` 上抛至 `github.com/oekit/concurrency/drain`
+> （concurrency#476 / kernel#662）：在途集合收敛 + 预算强杀 + ctx 脱钩三合一，API 逐字未变。
+> 本仓 `drain` 转纯别名/单条转发 **Deprecated 兼容门面**（受 `harness-facade-stays-facade`
+> 门禁约束，下一 minor 拆除）——下文用法逐字有效，import 既可原样也可直连上游。
 
 把「被杀」变成「自然收敛」。双件配合：轮 ctx 与根 ctx **取消脱钩**（值保留、
 取消传播切断），`Drain` 是唯一收刀点。

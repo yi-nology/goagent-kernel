@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "declarations": 101,
-  "callsites": 607,
+  "declarations": 99,
+  "callsites": 605,
   "fully_written": 8,
   "seams": [
     {
@@ -227,16 +227,6 @@
       "id": "dispatch.CandidatesFunc",
       "kind": "func",
       "callsites": 2
-    },
-    {
-      "id": "drain.SessionTurns",
-      "kind": "interface",
-      "callsites": 2
-    },
-    {
-      "id": "drain.Turns",
-      "kind": "interface",
-      "callsites": 0
     },
     {
       "id": "eventbus.CursorStore",

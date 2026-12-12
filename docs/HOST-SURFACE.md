@@ -83,7 +83,7 @@ import 去重**（`make hostsurfacecheck` 报告行的「N 条文档 import」�
 | watchdog | 可选 | 超时与无进展的看守判据 |
 | retryplan | 可选 | 重试路径裁决（无幂等键不许猜着重试的三档语义） |
 | delta | 可选 | 流式增量渲染面 |
-| drain | 可选 | 优雅停机排水（预算内收敛，不静默硬切） |
+| drain | 可选 | 优雅停机排水的 Deprecated 兼容门面（核心已上抛 `oekit/concurrency/drain` v0.46.0；别名/单条转发，待拆除） |
 | trajectory | 可选 | 轨迹记录与投影（可复读的执行史） |
 | ptc | 可选 | 程序化工具编排：子进程 / goja VM 执行器与沙箱档位 |
 | egress | 可选 | 出站强制件（代理与网络策略的执行面） |
