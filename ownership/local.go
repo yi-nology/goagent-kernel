@@ -62,7 +62,11 @@ func newLocal(region Region, domains map[Domain]struct{}) (*Local, error) {
 	}
 	l := &Local{region: region, domains: domains, grants: map[Domain]Grant{}}
 	for d := range domains {
-		l.grants[d] = Grant{Domain: d, Region: region, Epoch: 1, Token: mintToken()}
+		tok, terr := mintToken()
+		if terr != nil {
+			return nil, terr
+		}
+		l.grants[d] = Grant{Domain: d, Region: region, Epoch: 1, Token: tok}
 	}
 	return l, nil
 }
@@ -79,7 +83,11 @@ func (l *Local) Owner(_ context.Context, domain Domain) (Grant, error) {
 	if g, ok := l.grants[domain]; ok {
 		return g, nil
 	}
-	g := Grant{Domain: domain, Region: l.region, Epoch: 1, Token: mintToken()}
+	tok, terr := mintToken()
+	if terr != nil {
+		return Grant{}, terr
+	}
+	g := Grant{Domain: domain, Region: l.region, Epoch: 1, Token: tok}
 	l.grants[domain] = g
 	return g, nil
 }

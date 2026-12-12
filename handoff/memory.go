@@ -4,14 +4,12 @@ package handoff
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
-	"fmt"
 	"sort"
 	"sync"
 	"time"
 
 	"github.com/oekit/pkg/errors"
+	"github.com/oekit/pkg/stringx"
 )
 
 // MemoryLedger Ledger 的进程内参考实现。
@@ -173,7 +171,10 @@ func (m *MemoryLedger) Save(_ context.Context, rec Record) (Record, error) {
 
 	rec.Ticket.Generation = uint64(rec.Epoch)
 	rec.Revision = m.revs[key] + 1
-	rec = normalizeRecord(rec)
+	rec, nerr := normalizeRecord(rec)
+	if nerr != nil {
+		return Record{}, nerr
+	}
 	m.records[key] = cloneRecord(rec)
 	m.epochs[key] = rec.Epoch
 	m.revs[key] = rec.Revision
@@ -256,11 +257,15 @@ func (m *MemoryLedger) indexReceiptLocked(r AddressedReceipt) {
 //
 // 注意：closed 的 Holder 刻意保留（现有 LocalDesk 的语义：回执收口后仍能读出
 // 「谁做的」；Check 对它的判断见 judge.go，不在本函数里改写状态）。
-func normalizeRecord(rec Record) Record {
+func normalizeRecord(rec Record) (Record, error) {
 	switch rec.Ticket.State {
 	case StateAccepted:
 		if rec.Token == "" {
-			rec.Token = mintToken()
+			tok, err := mintToken()
+			if err != nil {
+				return rec, err
+			}
+			rec.Token = tok
 		}
 	case StateOffered:
 		rec.Ticket.Holder = ""
@@ -272,18 +277,22 @@ func normalizeRecord(rec Record) Record {
 	if rec.Ticket.State != StateClosed {
 		rec.Receipt = nil
 	}
-	return rec
+	return rec, nil
 }
 
 // mintToken 铸造领取令牌（128 位随机；跨进程不复用不重合）。
-func mintToken() string {
-	var b [16]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		// 凭据铸造失败时宁可 panic 也不发一份可预测的令牌（与 sideeffect.MintHolder
-		// 同一条纪律：凭据由判据面铸造，铸造失败不能被降级成「用了个弱凭据」）。
-		panic(fmt.Sprintf("handoff: 铸造领取令牌失败: %v", err))
+//
+// 铸造单源 oekit/pkg/stringx.RandomToken（#693）。失败形态 **error**（与
+// taskboard.ErrMintToken 同向）：可预测令牌让「凭令牌认人」名存实亡，绝不
+// 降级；本包是 Experimental，调用链上已有 error 返回位，走上抛而非 panic。
+var ErrMintToken = errors.New("handoff: 铸造领取令牌失败")
+
+func mintToken() (string, error) {
+	tok, err := stringx.RandomToken(16, stringx.TokenHex)
+	if err != nil {
+		return "", errors.Wrap(ErrMintToken, err.Error())
 	}
-	return "take-" + hex.EncodeToString(b[:])
+	return "take-" + tok, nil
 }
 
 // cloneRecord 深拷贝一条记录（Payload / 回执产出物不共享底层数组）。

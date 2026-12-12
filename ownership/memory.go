@@ -53,11 +53,15 @@ func NewMemoryAuthority(mapping RegionMap) (*MemoryAuthority, error) {
 	}
 	a := &MemoryAuthority{records: make(map[Domain]*authorityRecord, len(mapping))}
 	for domain, region := range mapping {
+		tok, terr := mintToken()
+		if terr != nil {
+			return nil, terr
+		}
 		a.records[domain] = &authorityRecord{grant: Grant{
 			Domain: domain,
 			Region: region,
 			Epoch:  1,
-			Token:  mintToken(),
+			Token:  tok,
 		}}
 	}
 	return a, nil
@@ -108,13 +112,21 @@ func (a *MemoryAuthority) BeginTransfer(_ context.Context, req TransferRequest) 
 			"domain", string(req.Domain), "to", string(req.To))
 	}
 
+	tid, terr := mintTransferID()
+	if terr != nil {
+		return Transfer{}, terr
+	}
+	rtok, rerr := mintReceiptToken()
+	if rerr != nil {
+		return Transfer{}, rerr
+	}
 	tr := Transfer{
-		ID:        mintTransferID(),
+		ID:        tid,
 		Domain:    req.Domain,
 		From:      req.From,
 		To:        req.To,
 		Candidate: rec.grant.Epoch + 1,
-		Token:     mintReceiptToken(),
+		Token:     rtok,
 	}
 	rec.pending = &tr
 	return tr, nil
@@ -147,11 +159,15 @@ func (a *MemoryAuthority) ConfirmTransfer(_ context.Context, req ConfirmRequest)
 			return Grant{}, errors.Wrap(ErrNoTransfer, "提案的候选代次与当前代次不接续",
 				"domain", string(rec.grant.Domain), "candidate", rec.pending.Candidate, "current", rec.grant.Epoch)
 		}
+		tok, terr := mintToken()
+		if terr != nil {
+			return Grant{}, terr
+		}
 		grant := Grant{
 			Domain: rec.grant.Domain,
 			Region: rec.pending.To,
 			Epoch:  rec.pending.Candidate,
-			Token:  mintToken(),
+			Token:  tok,
 		}
 		rec.last = &confirmedTransfer{id: req.ID, token: req.Token, epoch: grant.Epoch}
 		rec.grant = grant
