@@ -250,3 +250,92 @@ func runStaleFenceCannotMarkUncertain(t *testing.T, factory Factory) {
 		t.Fatalf("违反「过期持有者不得标记未知」契约: %v", err)
 	}
 }
+
+// checkTimeoutClassifyUncertainResolve 钉住（#686）：超时形态经 Classify
+// 投影为 uncertain 后，走存储面 MarkUncertain → Resolve 的闭环——分类面
+// 出口与存储面阻塞/解除必须对得上，否则宿主接线时会在两套语义之间猜。
+//
+// 闭环三步：
+//  1. 超时 err 经 sideeffect.Classify 归 ClassUncertain（施加与否不可知）；
+//  2. 宿主按分类面结论 MarkUncertain → 同一 Key 的 Acquire 必须
+//     OutcomeUncertain（不得再执行）；
+//  3. ResolveUncertain(applied=false) → 重新可执行；再超时一次 →
+//     ResolveUncertain(applied=true) → OutcomeReplayed 带回既有结果。
+func checkTimeoutClassifyUncertainResolve(st sideeffect.Store) error {
+	ctx := context.Background()
+	a := act("k-timeout-loop", "res-timeout-loop")
+
+	outcome, lease, _, err := st.Acquire(ctx, a, time.Minute)
+	if err != nil {
+		return fmt.Errorf("首次 Acquire 失败: %w", err)
+	}
+	if outcome != sideeffect.OutcomeApplied {
+		return fmt.Errorf("首次 Acquire 应为 applied，实得 %v", outcome)
+	}
+
+	// ① 分类面：超时 → uncertain（不看 outcome——零值 outcome = Applied）
+	cls, ok := sideeffect.Classify(outcome, context.DeadlineExceeded)
+	if !ok || cls != sideeffect.ClassUncertain {
+		return fmt.Errorf("超时应归 ClassUncertain（施加与否不可知），实得 (%v, ok=%v)", cls, ok)
+	}
+
+	// ② 存储面：按分类面结论标记未知
+	if err := st.MarkUncertain(ctx, a, lease, "timeout: deadline exceeded"); err != nil {
+		return fmt.Errorf("MarkUncertain 失败: %w", err)
+	}
+	outcome, _, _, err = st.Acquire(ctx, a, time.Minute)
+	if err != nil {
+		return fmt.Errorf("未知态下 Acquire 失败: %w", err)
+	}
+	if outcome != sideeffect.OutcomeUncertain {
+		return fmt.Errorf("超时→uncertain 后同一 Key 不得再被执行，实得 %v", outcome)
+	}
+
+	// ③ 裁决「未生效」→ 重新可执行
+	if err := st.Release(ctx, a, lease); err != nil {
+		return fmt.Errorf("释放持有失败: %w", err)
+	}
+	if _, _, err := st.ResolveUncertain(ctx, a, sideeffect.Resolution{Applied: false}); err != nil {
+		return fmt.Errorf("Resolve(applied=false) 失败: %w", err)
+	}
+	outcome, lease2, _, err := st.Acquire(ctx, a, time.Minute)
+	if err != nil {
+		return fmt.Errorf("裁决未生效后 Acquire 失败: %w", err)
+	}
+	if outcome != sideeffect.OutcomeApplied {
+		return fmt.Errorf("裁决未生效后应重新可执行，实得 %v", outcome)
+	}
+
+	// 再超时一次 → 裁决「已生效」→ 重放既有结果（闭环第二臂）
+	if err := st.MarkUncertain(ctx, a, lease2, "timeout: second deadline"); err != nil {
+		return fmt.Errorf("第二次 MarkUncertain 失败: %w", err)
+	}
+	if err := st.Release(ctx, a, lease2); err != nil {
+		return fmt.Errorf("第二次释放持有失败: %w", err)
+	}
+	if _, _, err := st.ResolveUncertain(ctx, a, sideeffect.Resolution{
+		Applied: true,
+		Result:  sideeffect.Result{Payload: []byte("done-before-timeout")},
+	}); err != nil {
+		return fmt.Errorf("Resolve(applied=true) 失败: %w", err)
+	}
+	outcome, _, prior, err := st.Acquire(ctx, a, time.Minute)
+	if err != nil {
+		return fmt.Errorf("裁决已生效后 Acquire 失败: %w", err)
+	}
+	if outcome != sideeffect.OutcomeReplayed {
+		return fmt.Errorf("裁决已生效后应重放，实得 %v", outcome)
+	}
+	if string(prior.Payload) != "done-before-timeout" {
+		return fmt.Errorf("重放结果不对: %q", prior.Payload)
+	}
+	return nil
+}
+
+func runTimeoutClassifyUncertainResolve(t *testing.T, factory Factory) {
+	t.Helper()
+	st, _ := newStore(t, factory)
+	if err := checkTimeoutClassifyUncertainResolve(st); err != nil {
+		t.Fatalf("违反「timeout→uncertain→resolve」闭环契约: %v", err)
+	}
+}

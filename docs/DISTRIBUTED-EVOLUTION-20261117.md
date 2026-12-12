@@ -270,8 +270,8 @@
 | #526 | 【演进·P2】交付语义分级与 exactly-once 失真声明门禁（评审 3.3-问题三） | L4 | `docs/DELIVERY-SEMANTICS.md` 四档词表 + 15 行能力面表（Stable 15/15）+ `make semanticscheck`（失真扫描：白名单 or 拒绝语境窗口，反向植入正向承诺实测红） | ✅ 已合入 (#541) |
 | #527 | 【演进·P2】控制面/执行面/恢复面三平面概念划分与跨面依赖判据（评审 3.3-问题四） | L4 | `docs/PLANES.md` 50 包映射 + 跨面规则 5 条 + `make planecheck`（观测方向必须登记、禁止方向命中即红，反向注入 worker→controlplane 实测红） | ✅ 已合入 (#542) |
 | #528 | 【演进·P2】Kernel ≠ Agent Framework：宿主五项边界逐项成文与判据（评审 3.3-问题五） | L4 | ADR-0011 五项对照零空白 + prompt 模板 / 模型 client 两条门禁（13→15 条规则，注入即红双实测）+ README/文档站定位声明 | ✅ 已合入 (#543) |
-| #529 | 【演进·总纲】执行正确性与成熟度阶段路线（本单即路线总览，评审 3.3/3.4 落地） | 全程 | 路线成员逐条在台账里已合入（`make routecheck` 机判，见 `docs/ROUTE-LEDGER.yaml` L4 段） | 🔴 仍开着（总纲单按设计保持 open；与 #279 同口径——它是持续增补的路线载体，不是待办项） |
-| #547 | 【演进·总纲】深度优化阶段：分配回退治理 + 教学面清欠（2026-11-28 基准对账开波） | 全程 | 路线成员逐条在台账里已合入（`make routecheck` 机判，见 `docs/ROUTE-LEDGER.yaml` L5 段） | 🔴 仍开着（总纲单按设计保持 open；与 #279/#529 同口径） |
+| #529 | 【演进·总纲】执行正确性与成熟度阶段路线（本单即路线总览，评审 3.3/3.4 落地） | 全程 | 路线成员逐条在台账里已合入（`make routecheck` 机判，见 `docs/ROUTE-LEDGER.yaml` L4 段） | 🔴 仍开着（总纲单按设计保持 open；与 #279 同口径——它是持续增补的路线载体，不是待办项。L4 六成员已全关、routecheck 绿） |
+| #547 | 【演进·总纲】深度优化阶段：分配回退治理 + 教学面清欠（2026-11-28 基准对账开波） | 全程 | 路线成员逐条在台账里已合入（`make routecheck` 机判，见 `docs/ROUTE-LEDGER.yaml` L5 段） | 🔴 仍开着（总纲单按设计保持 open；与 #279/#529 同口径。L5+L6 五成员已全关、routecheck 绿） |
 | #548 | 【深度优化·P1】taskboard.Check 分配回退治理：索引驻留 + 邻接表 CSR 化 + 基线更新 | L5 | TaskBoard 两形态 allocs 显著下降（886→17，较回退前基线亦降 40×）+ 语义零变化（判重归一/首现/环下游/5 截断四组等价性断言）+ BENCH-BASELINE 数字随录并记档回退根因（租户二元身份键改造未随录） | ✅ 已合入 (#551) |
 | #549 | 【深度优化·P2】USAGE 教学面清欠 7 包（steer/cost/handoff/eval/reconcile/finalize/metrics） | L5 | 7 包 USAGE 各补接入节（HOST-SURFACE 六步口径）+ MATURITY「教学面欠账」清单归零 | ✅ 已合入 (#550) |
 | #553 | 【深度优化·P1】ptc 编译句柄：同程序重跑免重复编译——Program 面 + 基线补行 | L6 | Compile/RunCompiled 句柄入口（129 allocs/8.6KB 省在 parse/compile）+ 语法错误 Compile 即报带定位 + 源码路径 allocs 零回退 + VM 隔离不变（池化不做） | ✅ 已合入 (#557) |
