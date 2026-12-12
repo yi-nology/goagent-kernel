@@ -2,6 +2,32 @@
 
 > 本文件由 `matrix-tools/scripts/gen_changelogs.py` 从 git 历史生成，按 tag 切段、取每段内的 conventional commit 渲染。
 
+## [v0.99.0] — 2026-12-12
+
+### 分类面补超时形态：超时 → uncertain（#686，**BREAKING**）
+
+**动机**：副作用执行后的第四种不确定态是**超时**——调用返回 deadline exceeded 时，动作**可能已施加也可能没有**（请求根本没送到，或远端已执行、只是响应在回程丢了）。这正是 `sidetest` 的 uncertain 存储面设计要接的形态，但分类面 `sideeffect.Classify` 的入参面（`Outcome, err`）此前不会把超时 err 归入任何可判定结论 ⇒ 宿主现状各自裁决（仓内 `pipeline/retry.go` 手写「超时→按未施加重试」的保守假设，注释自认靠业务幂等键兜底），**「按未施加」与「按已施加」两种口径并存**。
+
+更要命的是 `sideeffect.Outcome` 的**零值就是 `OutcomeApplied`**：超时路径上调用方往往只拿到零值 outcome + 超时 err ⇒ 旧实现不是「没有对应出口」，而是**出口指向了错误结论**（超时被判成「动作已/应执行」）。
+
+**旧新对照**：
+
+| 输入 | 旧 `Classify(outcome, err)` | 新 `Classify(outcome, err)` |
+|---|---|---|
+| `err` = 超时（`context.DeadlineExceeded` 形态），`outcome` = 零值（`OutcomeApplied`） | `(ClassApplied, true)`——误判「已施加」 | `(ClassUncertain, true)`——施加与否不可知 |
+| `err` = 超时，`outcome` = `OutcomeContended` | `(ClassFailed, true)` | `(ClassUncertain, true)` |
+| `err` = 非超时（任意 outcome） | 不变 | 不变（逐字相同） |
+
+**迁移路径**：
+
+- **宿主若依赖「超时 = 未施加 → 直接重试」**：这正是本版要纠正的误判，须改走 uncertain 语义——落未知态 → 对账裁决（确认未生效才可重试 / 确认已生效则记结果）。`sidetest` 的「timeout→uncertain→resolve」闭环用例即该路径的可执行样例（分类面出口必须与存储面 `MarkUncertain` / `ResolveUncertain` 对得上）。
+- **宿主若要保留旧口径**：`Classify` 默认已切，不能再靠它；须在调用前自行判超时并绕开分类面，或显式复核返回的 `ClassUncertain` 后按旧口径处置。
+- **超时判定可注入**：`sideeffect.TimeoutDetector` 默认判 `context.DeadlineExceeded`；宿主的自有超时形态（网关 504 等包装错误）注入自有判定器即可，不必改本包。
+- **兼容面**：零导出符号删除、零函数签名变更——变的是 `Classify` 在**超时输入**上的判定结论（`docs/api-compat.md` 四类 breaking 之第 2 类「改语义」）。`sideeffect` 是 Stable 包（since v0.33.0），故本变更按破坏性变更流程落在 **minor 版本边界**（v0.99.0）并在此显式标注 BREAKING（声明面保持 Stable + 本段起草 BREAKING + 实现与 `sidetest` 同批落库 + 本段动机/对照/迁移三件齐 + minor 边界）。
+
+- **实现**（PR #721）：`sideeffect/classify.go` 增超时形态与可注入判定器；`sidetest` 增「timeout→uncertain→resolve」闭环用例；`sideeffect/classify_test.go` 冻结超时判定口径。
+
+
 ## [v0.98.1] — 2026-12-12
 
 > **版本号说明**：v0.98.0 的 git tag 因发版门禁作废（区间内混装提交 a14d78c——依赖文件与非依赖文件同提交）未发 GitHub Release，且该 tag 内容已进入 sumdb 与三家公共代理（**原号不可复用**）——混装按「已发布历史不可重写」登记 `releasecheck.legacyMixed`（拆分重排在被并发持续推进的 main 上不安全，理由见该登记条目），本版为实际首发。**勿钉 v0.98.0**（tag 已删除，代理缓存可能仍可解析到旧历史）。
