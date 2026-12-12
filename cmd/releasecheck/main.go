@@ -47,6 +47,14 @@ const changelogPath = "CHANGELOG.md"
 // 判据不变：新提交一旦混装就红。这张表存在只因为「已发布的历史不可重写」——
 // 不登记它们，本门禁在 v0.41.0 上会永远红，而红理由是既成事实、修不了。
 var legacyMixed = map[string]string{
+	"a14d78c": "v0.98.1：drain 门面主提交（PR #710）的 go.mod/go.sum（concurrency " +
+		"v0.45→0.47 / logx / pkg 三地板同抬）与门面代码/登记面混装。原按门禁指引" +
+		"拆分重排，但：① 其窗口已随 v0.98.0 tag 进入 sumdb 与三家公共代理（该号" +
+		"已烧、改发本版）；② 此后 main 被并发会话持续推进（#715/#718/#719 叠加），" +
+		"强推共享 main 实测被 force-with-lease 拦下——改写会让全部在途分支" +
+		"（#711/#717）失效，代价大于收益。依赖部分是门面上抛 concurrency v0.47.0 " +
+		"的地板要求，与门面转发代码互为因果（不抬版本编译不过）；行为变更已在 " +
+		"CHANGELOG v0.98.1 段写明（drain 转 Deprecated 门面），未藏进依赖段",
 	"265befc": "v0.80.0：org 归属回迁主提交（PR #521）的 go.mod module 声明改名与" +
 		"全仓自身路径重写混装；已随 v0.80.0 发布不可重写。其依赖部分是 module " +
 		"路径 github.com/oagentkit/goagent-kernel → github.com/yi-nology/goagent-kernel，" +
