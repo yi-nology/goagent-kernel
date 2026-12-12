@@ -31,16 +31,16 @@ go 1.27.5
 // 背驱动。判据本体（sidetest/boardtest 契约套件）留在本仓，参考实现照样跑它。
 
 require (
-	github.com/dop251/goja v0.0.0-20261110204830-f493a2b600d6
-	github.com/oagentkit/guardx v0.32.0
-	github.com/oagentkit/runtime v0.14.1
-	github.com/oagentkit/toolgate v0.18.0
+	github.com/dop251/goja v0.0.0-20261212152308-d06156346660
+	github.com/oagentkit/guardx v0.33.1
+	github.com/oagentkit/runtime v0.14.3
+	github.com/oagentkit/toolgate v0.18.1
 	github.com/oagentkit/toolname v0.2.1
-	github.com/oekit/concurrency v0.47.0
+	github.com/oekit/concurrency v0.49.0
 	github.com/oekit/logx v0.15.1
 	github.com/oekit/pkg v0.80.1
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
-	golang.org/x/tools v0.52.1-0.20261106145633-d407941a339a
+	golang.org/x/tools v0.54.0
 	gopkg.in/yaml.v3 v3.0.1
 )
 
@@ -70,7 +70,7 @@ require (
 	github.com/modern-go/concurrent v0.0.0-20180306012644-bacd9c7ef1dd // indirect
 	github.com/modern-go/reflect2 v1.0.2 // indirect
 	github.com/nikolalohinski/gonja v1.5.3 // indirect
-	github.com/oagentkit/mcpkit v0.15.1 // indirect
+	github.com/oagentkit/mcpkit v0.16.1 // indirect
 	github.com/pelletier/go-toml/v2 v2.4.3 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
 	github.com/rogpeppe/go-internal v1.15.0 // indirect
@@ -82,8 +82,8 @@ require (
 	golang.org/x/arch v0.33.0 // indirect
 	golang.org/x/crypto v0.58.0 // indirect
 	golang.org/x/exp v0.0.0-20261109185158-a52e3aef5920 // indirect
-	golang.org/x/mod v0.42.0 // indirect
+	golang.org/x/mod v0.44.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
-	golang.org/x/sys v0.50.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 )
