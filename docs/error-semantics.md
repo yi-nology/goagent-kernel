@@ -195,6 +195,7 @@
 | `ErrNoStoreClock` | 构造分布式交接台时 Ledger 未实现 `ClockedLedger`（无存储时钟） | 修装配：实现存储时钟或改用单机 `NewDesk`；跨副本不得回退进程本地时钟（issue #270） |
 | `ErrConflict` | 持久化记录的 Revision 已被并发写者推进（条件写失败，`Ledger.Save`） | 对账：重新 `Load` 并按最新状态重新判定；不得盲目重放同一次写入（并发领取的输家要在最新状态下读到 accepted，才能返回 `ErrTaken`） |
 | `ErrStaleEpoch` | 出示的所有权代次不是当前代（旧代 `Save` / `TakeAt` / Delete 重建后用旧代） | 放弃本次动作，按最新代次重新挂出/领取；重试同一次旧代写入无意义（防 ABA 的判据） |
+| `ErrMintToken` | 底层随机源不可用，铸造领取令牌失败（#693） | 修环境：fail-fast，不降级为可预测令牌（与 `taskboard.ErrMintToken` 同向）。本包是 Experimental，走上抛而非 panic |
 
 ### ownership
 
@@ -210,6 +211,7 @@
 | `ErrBadTransfer` | 转移请求不合法（空目标 / 目标等于当前权威区域） | 修声明：改正目标区域后再发起 |
 | `ErrSingleRegion` | 单区域本地权威不支持跨区域转移 | 修装配：多区域部署接共享权威；单区域无需转移 |
 | `ErrBadMapping` | 区域权威映射不合法（空映射 / 空任务域 / 空区域） | 修声明：装配期修正映射；不得以空映射启动（否则配置错误与业务错误分不开） |
+| `ErrMintCredential` | 底层随机源不可用，铸造授权令牌/回执/转移标识失败（#693） | 修环境：fail-fast，不降级为可预测凭据（与 `taskboard.ErrMintToken` 同向）。本包是 Experimental 且调用链上已有 error 返回位，故走上抛而非 panic |
 
 ### protocol
 
@@ -274,6 +276,7 @@
 | `ErrActionConflict` | 同一 Key 的动作身份（Resource/Payload/RetrySafety）与首次登记不一致——判定优先于「已完成 → 重放」 | 不可重试：要么用与登记一致的身份，要么承认 Key 撞号（两条逻辑动作共用一个 Key），换 Key |
 | `ErrReconcileLost` | 出示的对账占用凭据不是当前有效的一份（已过期 / 已被接管 / 从未认领） | 迟到的对账者：放弃本次裁决；要提交就重新 BeginReconcile 认领后再查（旧查询窗口跨越了状态变化，不可信） |
 | `ErrInvalidTTL` | BeginReconcile 的 ttl ≤ 0（出生即过期的认领 = 没有占用） | 修正入参：给正时长的认领窗口（对账查询的预估耗时 + 余量） |
+| `ErrMintHolder` | 底层随机源不可用，铸造持有者身份失败（#693） | 修环境：fail-fast，不降级为可预测凭据。**`MintHolder`（Stable）对此 panic**——不可恢复裁决三条理由见该函数 godoc：① crypto/rand 失败 = 熵源坏了无进程内恢复路径；② 弱凭据 = 「凭令牌认人」名存实亡，比拒绝授予更糟；③ 调用点全在存储授予动作里，无现场降级回退。要 error 形态走 `TryMintHolder`（additive，本哨兵的包装） |
 
 ### sidetest
 
@@ -322,7 +325,7 @@
 | `ErrLeaseLost` | 令牌不匹配（租约已易主或被释放过），或**租约已过期**（`Complete` 侧，issue #497：资格在到期时刻终止） | 对账：本次操作作废，重新 `Claim`（过期 ⇒ 任务已可被接管，先看它归了谁） |
 | `ErrInvalidBatch` | 批量领取数量非正（`ClaimReady` 的 n <= 0） | 修声明：给正整数；零/负数不是「暂时没有活」，不得静默当空结果 |
 | `ErrUnknownState` | 任务状态不在词表内（open/claimed/done/failed），写路径拒绝认领 | 修数据：查状态来源（写库 bug / 跨版本 schema / 截断写）；与体检面 `CodeUnknownState` 同向，不得当成可领任务 |
-| `ErrMintToken` | 底层随机源不可用，`MintLeaseToken` 铸造失败 | 修环境：随机源故障是 fail-fast（不降级为可预测令牌——令牌跨进程不复用不重合是 ABA 封死的前提），恢复后重试 |
+| `ErrMintToken` | 底层随机源不可用，`MintLeaseToken` 铸造失败 | 修环境：随机源故障是 fail-fast（不降级为可预测令牌——令牌跨进程不复用不重合是 ABA 封死的前提），恢复后重试。铸造单源 `stringx.RandomToken`（#693——四包同一条实现路径，失败形态 error 同向；`sideeffect.MintHolder` 的 panic 裁决见该包段） |
 
 ### tenant
 
