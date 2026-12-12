@@ -110,21 +110,6 @@ var (
 	ErrEmptyRef = errors.New("环节引用不完整")
 )
 
-// 已提交记录：谁提交的、提交成了什么。
-type record struct {
-	status string
-	branch string
-	seq    uint64
-	// token 本次占用的唯一令牌，由 Store 铸造（跨进程唯一，见 store.go 契约）。
-	// ReleaseLease 凭它精确释放。
-	//
-	// 为什么需要它：(status, branch, seq) 三元组**不是唯一的占用身份**——
-	// 并行分支常常同名（Branch 的注释自己写明是「分支名 / agent 名」），
-	// 重试同一份快照时三元组逐字相同。于是「本次 Release 是不是在放自己占的那一次」
-	// 用三元组判定**判不准**，迟到/重复的 Release 会把别人的闸放掉。
-	token uint64
-}
-
 // Lease 一次终态独占的凭证。
 //
 // 只有持有它的那次占用能被精确释放——这是「迟到的 Release 不得放掉后来者的闸」
@@ -205,13 +190,12 @@ func (g *Guard) Acquire(ctx context.Context, c Commit) (Lease, error) {
 		return Lease{}, errors.Wrap(err, "占用终态失败", "run_id", c.Ref.RunID, "step", c.Ref.Step)
 	}
 	if !claimed {
-		prev := record{status: out.Status, branch: out.Branch, seq: out.Seq, token: out.Token}
 		return Lease{}, &AlreadyCommittedError{
 			Ref:       c.Ref,
-			Prev:      prev,
-			PrevSeq:   prev.seq,
-			Status:    prev.status,
-			Branch:    prev.branch,
+			Prev:      out,
+			PrevSeq:   out.Seq,
+			Status:    out.Status,
+			Branch:    out.Branch,
 			NewStatus: c.Status,
 			NewBranch: c.Branch,
 		}
@@ -222,9 +206,14 @@ func (g *Guard) Acquire(ctx context.Context, c Commit) (Lease, error) {
 }
 
 // AlreadyCommittedError 终态重复提交。带先前提交者与先前状态。
+//
+// 字段面单源（runtime 下沉扫描 #698）：读「先前是谁」用 Status/Branch/PrevSeq
+// （或 Prev 整份 Record 快照——含 Token，供对账谁的占用还在闸上）；
+// NewStatus/NewBranch 是本次被拒的提交。不要从 Error() 文案反解析。
 type AlreadyCommittedError struct {
-	Ref       Ref
-	Prev      record
+	Ref Ref
+	// Prev 先前提交者的完整记录快照（Record 含 Token，字段全部可读）。
+	Prev      Record
 	PrevSeq   uint64
 	Status    string
 	Branch    string
@@ -232,10 +221,10 @@ type AlreadyCommittedError struct {
 	NewBranch string
 }
 
-// Error 实现 error。
+// Error 实现 error。文案用 Status/Branch（与 Prev 同源，不再回读未导出字段）。
 func (e *AlreadyCommittedError) Error() string {
 	return "环节 " + e.Ref.Step + "（run " + e.Ref.RunID + "）终态已被 " +
-		e.Prev.branch + " 以 " + e.Prev.status + " 提交；" + e.NewBranch +
+		e.Branch + " 以 " + e.Status + " 提交；" + e.NewBranch +
 		" 的 " + e.NewStatus + " 不再受理"
 }
 
