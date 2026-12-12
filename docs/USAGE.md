@@ -1600,9 +1600,12 @@ func runWatchdog(ctx context.Context, bus *eventbus.Bus) {
 - **需要「事件必达」**——总线**有损**（每订阅者 64 缓冲，满即丢），
   补达责任在宿主的 DB 回放游标，不在本包。
 
-### 3.8 流式与退出：`delta` + `drain`（`pending` 已上抛上游）
+### 3.8 流式与退出：`delta` + `drain`（均已上抛上游，本包为兼容门面）
 
 #### 3.8.1 `delta`：增量节流
+
+> **2026-12-13 起核心已上抛 `github.com/oagentkit/runtime/delta`**（runtime#170/#171，kernel#660）；
+> 本包为 Deprecated 兼容门面（别名/单条转发），新宿主请直连上游 import，本节示例的符号与语义不变。
 
 ⚠️ **生命周期必须是「单个环节」，不是「整个进程」。**
 

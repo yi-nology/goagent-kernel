@@ -47,7 +47,7 @@ updated: 2026-12-08
 | `retryplan` | E | 重试路径裁决（无幂等键不许猜着重试） |
 | `tooldisclose` | E | 工具披露：模型可见面从 schema 派生 |
 | `eventbus` | X | 进程内广播 + durable 发布/尾随补灌——全体发布/订阅的横切事件面 |
-| `delta` | E | 流式增量渲染面 |
+| `delta` | R | 流式增量渲染面（已上抛 `oagentkit/runtime/delta`，本包为兼容门面） |
 | `drain` | R | 优雅停机排水（预算内收敛） |
 | `trajectory` | X | 轨迹记录与投影（可复读的执行史） |
 | `ptc` | E | 程序化工具编排：子进程/goja 执行器与沙箱档位 |

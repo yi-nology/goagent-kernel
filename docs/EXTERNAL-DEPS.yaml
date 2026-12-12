@@ -809,14 +809,6 @@ deps:
       seam: param:injected
       exempt: ""
       reason: 把外部量写进记录；结论不在本层产生（判定在读到该记录的那一层）
-    - package: delta
-      function: New
-      deps:
-        - clock
-      role: stamp
-      seam: Pacer.now
-      exempt: ""
-      reason: 把外部量写进记录；结论不在本层产生（判定在读到该记录的那一层）
     - package: eventbus
       function: Bus.Publish
       deps:

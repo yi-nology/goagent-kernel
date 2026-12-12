@@ -33,7 +33,7 @@ go 1.27.5
 require (
 	github.com/dop251/goja v0.0.0-20261212152308-d06156346660
 	github.com/oagentkit/guardx v0.33.1
-	github.com/oagentkit/runtime v0.14.3
+	github.com/oagentkit/runtime v0.15.0
 	github.com/oagentkit/toolgate v0.18.1
 	github.com/oagentkit/toolname v0.2.1
 	github.com/oekit/concurrency v0.50.0

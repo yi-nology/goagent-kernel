@@ -117,7 +117,7 @@ packages:
   - pkg: delta
     level: Stable
     since: v0.33.0
-    reason: 增量节流（分片合并/权威整段/确定性收口）已冻结。
+    reason: 增量节流（分片合并/权威整段/确定性收口）已于 oagentkit/runtime v0.15.0（runtime#170/#171，kernel#660）整体上抛上游 github.com/oagentkit/runtime/delta；本包已收敛为纯别名/单条转发兼容门面（受 harness-facade-stays-facade 约束不回胖），替代路径 github.com/oagentkit/runtime/delta（Pacer/Splitter/Pub/New/NewSplitter/NewSplitterTags/FlushInterval/FlushBytes/CapBytes/ThinkOpenTag/ThinkCloseTag），计划下一 minor 拆除（见 docs/MATURITY.md 待废弃）。
   - pkg: drain
     level: Stable
     since: v0.33.0
