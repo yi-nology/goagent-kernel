@@ -109,7 +109,7 @@ packages:
   - pkg: tooldisclose
     level: Stable
     since: v0.33.0
-    reason: 严格二分（未加载可重试 / 不在目录禁止绕过）已定型；检索打分是内部实现，不构成对外契约。
+    reason: 严格二分（未加载可重试 / 不在目录禁止绕过）已定型；已于 oagentkit/toolgate v0.19.0（toolgate#189/#190，kernel#660）整体上抛上游 github.com/oagentkit/toolgate/tooldisclose，本包收敛为纯别名/单条转发兼容门面（受 harness-facade-stays-facade 约束不回胖），替代路径见包注释，计划下一 minor 拆除。
   - pkg: eventbus
     level: Stable
     since: v0.33.0

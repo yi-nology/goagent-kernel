@@ -644,6 +644,10 @@ func toReport(raw string) (*protocol.Report, error) {
 
 #### 3.3.2 渐进式披露：`tooldisclose`
 
+> **2026-12-13 起核心已上抛 `github.com/oagentkit/toolgate/tooldisclose`**（toolgate#189/#190，
+> kernel#660）；本包为 Deprecated 兼容门面（别名/单条转发），新宿主请直连上游 import，
+> 本节示例的符号与语义不变（上游包初值 Experimental，判据面按 kernel 侧 Stable 冻结）。
+
 首轮只给「名字 + 描述」的**退化占位**，模型用关键词检索换完整 schema。
 披露门与检索同包——因为渐进披露制造了「模型凭占位猜出一个调用」这一新失败形态，
 必须在同一处判。

@@ -128,7 +128,7 @@ RECORD 375 条 0 条含 test）。版本差为补丁级，以下均为**行为**
 | `budget` / `offload` / `pending` / `spill` / `sessionref` / `memorypipe` / `roundguard` | **已上移上游** | 对话域七包（v0.77.0，`c163b47`） | 2026-11-26 整批上抛上游，本仓不再提供 |
 | `toolname` | **已上移上游** | `oagentkit/toolname`（v0.70.0 归位） | 工具名 → JS 标识符的单一真相（v0.69.0 曾误移 `oekit/pkg`，v0.70.0 纠偏归位 `oagentkit/toolname`；被 `tooldisclose` + `ptc` 共用） |
 | `gatecheck` / `preset` | **已上移上游** | `oagentkit/toolgate/{gatecheck,preset}`（v0.18.0，toolgate#175/#176） | 审批×沙箱联合判据 + 具名权限预设（2026-12-11，kernel#659）：执行安全语义跨宿主必须单源；落点论证与 `policy/failclass` 同型——tier0 的 guardx 不能反向依赖 `policy.Gate` 真类型，本仓是两边的原语会合处；API 逐字未变，宿主只换 import 路径 |
-| `tooldisclose` | 本仓 | — | 渐进披露 + 两类失败二分（模型面；上游 `mcpkit.Catalog` 是 server 面） |
+| `tooldisclose` | 上游（2026-12-13 起） | `oagentkit/toolgate/tooldisclose`（v0.19.0，toolgate#189/#190） | 渐进披露 + 两类失败二分（模型面；上游 `mcpkit.Catalog` 仍是 server 面）——整包上抛归位 toolgate，kernel 侧转 Deprecated 别名门面（下一 minor 拆除）；历史「不下沉」裁决（§240 行）被 kernel#660 的三层判据复核推翻：概念域是「披露完整性门」，归工具治理域 |
 | `checkpoint` | 本仓 | — | 续跑而非重放 + 跨进程 CAS 存取契约 |
 | `commitgate` | 本仓 | — | 环节终态独占提交闸（凭令牌释放） |
 | `contract` | 本仓 | — | 编排引擎 ↔ 宿主状态的唯一边界 |
