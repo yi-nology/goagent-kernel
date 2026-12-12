@@ -102,8 +102,8 @@ github.com/oekit/concurrency v0.47.0 h1:mEw5IdadnsrOOpxXusmNvFoH+zm/9rijwB58PcdV
 github.com/oekit/concurrency v0.47.0/go.mod h1:3dVEtfT1bYJ9giepLdXj9c4GIYHWodQ5WAuSoCG3/lQ=
 github.com/oekit/logx v0.15.1 h1:Z/VySW7bvXfi4QEHnIaiUUcChzcq2t2F8RIaHJPLu2U=
 github.com/oekit/logx v0.15.1/go.mod h1:aIxiaegg9jzyvXhGXNcjq7ljAdVC2ERUCHqGN+thui0=
-github.com/oekit/pkg v0.80.0 h1:d68oeN20i8jTww41AmhNyVUMJ903NuEEmckfJgxkJmc=
-github.com/oekit/pkg v0.80.0/go.mod h1:Cr6sJpBX2a0gAIgLa32+NY69h/UZtuN6L1ZdXtP9upo=
+github.com/oekit/pkg v0.80.1 h1:ytOheBMX/Pzx3qAKWGaPRqFZ3shYP5KcsDx/oZV0wg0=
+github.com/oekit/pkg v0.80.1/go.mod h1:Cr6sJpBX2a0gAIgLa32+NY69h/UZtuN6L1ZdXtP9upo=
 github.com/onsi/ginkgo v1.6.0/go.mod h1:lLunBs/Ym6LB5Z9jYTR76FiuTmxDTDusOGeTQH+WWjE=
 github.com/onsi/ginkgo v1.8.0/go.mod h1:lLunBs/Ym6LB5Z9jYTR76FiuTmxDTDusOGeTQH+WWjE=
 github.com/onsi/gomega v1.5.0/go.mod h1:ex+gbHU/CVuBBDIJjb2X0qEXbFg53c61hWP/1CpauHY=

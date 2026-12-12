@@ -101,8 +101,13 @@ func (c *Committer) CommitFenced(ctx context.Context, s Snapshot, fence uint64) 
 	}
 
 	err := fs.SaveIfNewerFenced(ctx, s, fence)
-	if err != nil && c.gate != nil {
-		c.gate.Release(s.RunID, s.Seq)
+	if c.gate != nil {
+		if err != nil {
+			c.gate.Release(s.RunID, s.Seq)
+		} else {
+			// 已落库 ⇒ 从在途集摘除并抬成已落库地板（issue #724 的 ②）。
+			c.gate.Commit(s.RunID, s.Seq)
+		}
 	}
 	return err
 }
