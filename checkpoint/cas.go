@@ -88,7 +88,9 @@ func NewCommitter(gate *SeqGate, store StoreCAS) *Committer {
 //  1. 进程内闸 Accept —— 挡掉本进程已知的陈旧写，不惊动存储；
 //  2. 存储侧 SaveIfNewer —— 跨进程的最终判据；
 //  3. **仅在失败时**回滚进程内闸 —— 这一步不能省，省了该 run 卡死：
-//     重试 s.Seq 被判陈旧而永远写不进去，跳过它又留下一条补不回来的空洞。
+//     重试 s.Seq 被判陈旧而永远写不进去，跳过它又留下一条补不回来的空洞；
+//  4. **成功时提交进程内闸**（Commit）—— 已落库的序号必须从在途集摘除，
+//     否则在途集在长 run 下无界增长（issue #724 的 ②）。
 //
 // 反过来，成功时**绝不能**回滚：闸的当前值就是「本进程已见过的最大序号」，
 // 落库成功后把它退回去，一次陈旧的 seq=3 慢写就会畅通无阻——正是本机制
@@ -108,8 +110,15 @@ func (c *Committer) Commit(ctx context.Context, s Snapshot) error {
 	}
 
 	err := c.store.SaveIfNewer(ctx, s)
-	if err != nil && c.gate != nil {
-		c.gate.Release(s.RunID, s.Seq)
+	if c.gate != nil {
+		if err != nil {
+			c.gate.Release(s.RunID, s.Seq)
+		} else {
+			// 已落库 ⇒ 从在途集摘除并抬成已落库地板。
+			// 不调 Commit ⇒ 已落库的序号永远留在在途集里（长 run 下无界增长），
+			// 且「在途」这一语义失真（issue #724 的 ②）。
+			c.gate.Commit(s.RunID, s.Seq)
+		}
 	}
 	return err
 }

@@ -74,16 +74,21 @@ func (g *SeqGate) Seed(runID string, seq uint64) {
 // # 调用顺序（重要）
 //
 // Accept 只保证「不倒退」，它**不保证「已落库」**——落库成败由 Store 决定。
-// 因此正确顺序是 Accept → Store.Save，**且 Save 失败时必须调 Release 回滚**：
+// 因此正确顺序是 Accept → Store.Save，**成功则 Commit、失败则 Release 回滚**：
 //
 //	gate.Accept(s)   // 挡住并发的陈旧写
 //	if err := store.Save(ctx, s); err != nil {
 //	    gate.Release(s.RunID, s.Seq) // 不回滚的话闸会跑到实际存储前面，
 //	    return err                    // 同序号重试将被判为陈旧而永远写不进去
 //	}
+//	gate.Commit(s.RunID, s.Seq)      // 已落库 ⇒ 从在途集摘除（否则在途集无界增长）
 //
 // 不回滚的真实后果不是「多花一个序号」，而是**这个 run 从此卡死**：闸认为
 // seq=N 已落库，实际没有；重试 N 被拒、跳过 N 又留下一条永远补不回来的空洞。
+//
+// ⚠️ **漏调 Commit 的后果**（issue #724 的 ②）：已落库的序号永远留在在途集里
+// ⇒ 长 run 下在途集无界增长（确定性内存增长），且「在途」这一语义本身失真
+// （在途集里混着早已落库的序号）。
 func (g *SeqGate) Accept(s Snapshot) error {
 	if err := g.g.Accept(s.RunID, s.Seq); err != nil {
 		// 上游哨兵只作**分类映射的来源**：本包对外仍回本包哨兵
@@ -120,10 +125,33 @@ func (g *SeqGate) Last(runID string) uint64 {
 //
 // # 回滚到已落库地板，不是清零
 //
-// 这里退回到剩余的**最大在途值**（即最后一次 Accept 而调用方尚未宣布失败的
-// 序号），而不是把记录删掉：删记录会把上一个已成功落库的序号一起抹掉，闸的
-// 地板从 5 跌到「无」，于是 seq=3 的陈旧慢写畅通无阻——恢复点静默回退，
-// 正是本闸要防的那件事。只有在没有剩余在途值时（本来就没有地板）才删记录。
+// 这里退回到剩余的**最大在途值**与**已落库地板**的较大者，而不是把记录删掉：
+// 删记录会把上一个已成功落库的序号一起抹掉，闸的地板从 5 跌到「无」，于是
+// seq=3 的陈旧慢写畅通无阻——恢复点静默回退，正是本闸要防的那件事。
+//
+// **已落库地板永不因回滚而消失**（issue #724 的 ①）：Seed 建立的基线曾在
+// 「在途集归空」时被一并删掉 ⇒ 重启回灌后的第一次落库抖动就打开了窗口。
 func (g *SeqGate) Release(runID string, seq uint64) bool {
 	return g.g.Release(runID, seq)
+}
+
+// Commit 宣布该序号**已成功落库**：把它从在途集摘除，并把它抬成该 RunID 的
+// 已落库地板。
+//
+// 返回 true 表示 seq 确实在途、已被认领；返回 false 表示 seq 不在途
+// （从未 Accept / 已被 Release / 已被重复 Commit）。
+//
+// # 为什么必须有这个出口（issue #724 的 ②）
+//
+// 没有它，已落库的序号**永远留在在途集里**——在途集在长 run 下无界增长
+// （确定性内存增长），且「在途」这一语义本身失真（在途集里混着早已落库的序号）。
+//
+// # 语义
+//
+//   - 已落库地板**只升不降**：Commit 不会让任何更早的已落库地板失效；
+//   - 摘除后地板**不跌**：地板回落到剩余在途值与已落库地板的较大者
+//     ⇒ 地板永远不跌破已落库地板；
+//   - Commit 与 Release 互斥：Commit 之后该序号不再在途，Release 它是 no-op。
+func (g *SeqGate) Commit(runID string, seq uint64) bool {
+	return g.g.Commit(runID, seq)
 }
