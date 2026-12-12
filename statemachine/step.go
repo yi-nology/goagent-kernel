@@ -114,9 +114,19 @@ var transitions = map[StepStatus][]StepStatus{
 	// 按策略放弃（sop.FailSkip 的状态面结论）。skipped 从「仅计划级」扩为
 	// 「计划级或失败级」；它本就是终态，IsTerminal 派生自动跟随，与
 	// contract.IsTerminalStatus 的结论一致。
-	StatusRunning:         {StatusSucceeded, StatusFailed, StatusSkipped, StatusInterrupted, StatusWaitingApproval},
-	StatusWaitingApproval: {StatusApproved, StatusRejected, StatusExpired, StatusCancelled},
-	StatusApproved:        {StatusRunning},
+	StatusRunning: {StatusSucceeded, StatusFailed, StatusSkipped, StatusInterrupted, StatusWaitingApproval},
+	// 决策节点的三条终态边（issue #689，与 running→failed / running→skipped
+	// 同族裁决）：
+	//   - approved → succeeded：**闸节点批准后无剩余执行**（决策即完成）。
+	//     经 approved 中转保留治理语义——waiting_approval → succeeded 单跳
+	//     仍非法（接管方跳过审批的探针依赖它，见 faultmatrix chainmodel）。
+	//   - waiting_approval → failed：**决策处理失败**（输入解析 / 摘要不一致 /
+	//     OnDecision 回调报错）——不是「被拒」，是批准机器本身坏了。
+	//   - waiting_approval → skipped：**拒绝且策略 FailSkip**（sop.FailSkip
+	//     的状态面结论）。
+	StatusWaitingApproval: {StatusApproved, StatusRejected, StatusExpired, StatusCancelled,
+		StatusFailed, StatusSkipped},
+	StatusApproved: {StatusRunning, StatusSucceeded},
 	// rejected/expired/succeeded/failed/interrupted/skipped/rolled_back/cancelled 无自行出边（终态）
 }
 
