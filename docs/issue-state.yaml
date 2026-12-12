@@ -2,6 +2,11 @@
 # 门禁（make ledgercheck）只读本文件、不联网；刷新需要 gh 与网络。
 updated: 2026-12-12
 issues:
+  727: open
+  726: open
+  725: open
+  724: open
+  723: open
   700: closed
   699: closed
   698: closed
