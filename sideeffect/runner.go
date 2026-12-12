@@ -249,8 +249,9 @@ func (r *Runner) ExecuteWith(ctx context.Context, act Action, eff Effect) (Outco
 			// 准备失败：动作没开始，**明确放弃**这次尝试（撤销执行意图 +
 			// 释放闸）。不记账——没做过的不能记成做过；而意图必须撤掉，
 			// 否则这个 Key 会一直卡在「有一次未裁决的尝试」上。
-			_ = r.store.Abandon(cleanupCtx, act, lease, "准备阶段失败：未施加任何副作用")
-			return OutcomeContended, Result{}, err
+			// 清理失败**必须变红**（issue #727）：见 runner_cleanup.go 的收尾纪律。
+			return OutcomeContended, Result{}, abandonIntent(r.store, cleanupCtx, act, lease,
+				"准备阶段失败：未施加任何副作用", err)
 		}
 	}
 
@@ -262,9 +263,19 @@ func (r *Runner) ExecuteWith(ctx context.Context, act Action, eff Effect) (Outco
 		// 放弃 = 撤销本次尝试的执行意图 + 释放闸。资源闸多半已经不是自己的了
 		// （故释放可能被拒，那是正确的：不能放掉新持有者的闸）；
 		// 而执行意图仍归本次尝试所有，撤销它是对的——本次确实什么都没做。
-		_ = r.store.Abandon(cleanupCtx, act, lease, "施加前持有资格检查失败：未施加任何副作用")
+		// 清理失败并进错误链（issue #727）：意图撤不掉 ⇒ Key 卡死 / 误转
+		// 未知态，调用方却看不见任何信号（收尾纪律见 runner_cleanup.go）。
+		cleanupErr := abandonIntent(r.store, cleanupCtx, act, lease,
+			"施加前持有资格检查失败：未施加任何副作用", nil)
 		if errors.Is(err, ErrFenceStale) {
-			return OutcomeContended, Result{}, errors.Wrap(ErrLeaseLost, "施加前检查发现闸已易主，本次动作放弃", "resource", act.Resource)
+			leaseErr := errors.Wrap(ErrLeaseLost, "施加前检查发现闸已易主，本次动作放弃", "resource", act.Resource)
+			if cleanupErr != nil {
+				leaseErr = errors.Append(leaseErr, cleanupErr)
+			}
+			return OutcomeContended, Result{}, leaseErr
+		}
+		if cleanupErr != nil {
+			err = errors.Append(err, cleanupErr)
 		}
 		return OutcomeContended, Result{}, err
 	}
@@ -276,8 +287,10 @@ func (r *Runner) ExecuteWith(ctx context.Context, act Action, eff Effect) (Outco
 		if act.RetrySafety == RetrySafetySafe {
 			// 下游按幂等键去重 ⇒ 重试不会重复施加。撤销执行意图 + 释放闸，
 			// 允许重试。
-			_ = r.store.Abandon(cleanupCtx, act, lease, "施加失败但下游按幂等键去重，可安全重试")
-			return OutcomeContended, Result{}, execErr
+			// 清理失败并进错误链（issue #727）：撤不掉意图 ⇒ 这个 Key 被卡住
+			// 或被误转未知态，而「可安全重试」的前提正是意图已撤销。
+			return OutcomeContended, Result{}, abandonIntent(r.store, cleanupCtx, act, lease,
+				"施加失败但下游按幂等键去重，可安全重试", execErr)
 		}
 		// 结果未知：闸转入「未知」态，此 Key 在被裁决之前不得再被执行。
 		markErr := r.store.MarkUncertain(cleanupCtx, act, lease, execErr.Error())
@@ -331,39 +344,6 @@ func (r *Runner) ExecuteWith(ctx context.Context, act Action, eff Effect) (Outco
 			"key", string(act.Key), "resource", act.Resource)
 	}
 	return OutcomeApplied, recorded, nil
-}
-
-// Reconcile 对账裁决「结果未知」的 Key。
-//
-// 流程：宿主先查下游事实（这次动作到底做没做、结果是什么），
-// 再把结论交回来：
-//
-//   - res.Applied == true → 该 Key 记为已完成并留存结果；
-//     之后同一 Key 的 Execute 返回 OutcomeReplayed + 该结果。
-//   - res.Applied == false → 清除未知标记，该 Key 重新可被执行。
-//     **例外**：动作声明 RetrySafetyUnsafe 时，「未生效」不解除阻塞
-//     （ErrUnsafeNotRetryable）——不可重试的动作要重新开门，必须
-//     res.ForceRetryable == true 的显式决策。
-//
-// 裁决**不校验栅栏**：它的依据是下游事实，不是持有权——原持有者可能已经
-// 死亡、租约早已过期，而对账恰恰要在这种情况下进行。
-//
-// # 长对账先认领（Store.BeginReconcile，v0.33.0 起）
-//
-// 查下游可能要几分钟。不认领就对账，两个对账者会同时查同一个 Key、同时
-// 提交裁决——「先到者为准」只是把冲突结果掩盖掉。长对账应先 BeginReconcile
-// 占住对账权（同一 Key 同一时刻至多一个对账者，占用过期可重新认领），
-// 查完再裁决。短对账（进程内一次查询）可以直接裁决。
-//
-// 同一 Key 的多次裁决**先到者为准**（幂等）：后到的裁决不会覆盖先到的结论。
-func (r *Runner) Reconcile(ctx context.Context, act Action, res Resolution) (Outcome, Result, error) {
-	if r == nil || r.store == nil {
-		return OutcomeContended, Result{}, ErrNoStore
-	}
-	if act.Key == "" || act.Resource == "" {
-		return OutcomeContended, Result{}, errors.Wrap(ErrInvalidAction, "副作用动作缺键或缺资源", "key", string(act.Key), "resource", act.Resource)
-	}
-	return r.store.ResolveUncertain(ctx, act, res)
 }
 
 // Run 是 Execute 的便捷封装：只取结果，忽略判据。
