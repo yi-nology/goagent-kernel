@@ -58,8 +58,16 @@ var (
 	// ErrIdentityConflict 同一 (会话, 调用) 的身份与首次登记不一致——
 	// 那不是重试，是**另一个动作**（同款口径见 sideeffect.ErrActionConflict）。
 	ErrIdentityConflict = errors.New("invocation: 同一调用的身份与首次登记不一致")
-	// ErrIllegalTransition 状态转移不合法（跳态 / 从终态再动 / 词表外取值）。
+	// ErrIllegalTransition 状态转移不合法（跳态 / 从终态再动）。
 	ErrIllegalTransition = errors.New("invocation: 非法的状态转移")
+	// ErrUnknownState 账目当前态或目标态**不在词表内**（读不懂的状态）。
+	//
+	// 与「迁移写错」是两回事：前者是**数据来源口径错**（库里出现了词表外的值），
+	// 后者是**推进顺序错**。旧实现把两者压成同一条 ErrIllegalTransition ⇒ 宿主
+	// 照错误方向去查 Advance 代码而非数据来源——正是 issue #325 要消灭的误诊
+	// 路径（statemachine 的 ErrUnknownStatus、controlplane / checkpoint 同批已
+	// 按三态口径拆开，本包是最后一个漏项）。
+	ErrUnknownState = errors.New("invocation: 未知状态（词表外取值）")
 )
 
 // Digest 参数摘要（sha256 hex）——身份的一部分。

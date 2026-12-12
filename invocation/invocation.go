@@ -79,7 +79,8 @@ import "slices"
 // State 账目状态（判定词表，本包自有命名）。
 //
 // 取值域封闭：读不懂的状态不是「还没初始化」，是**未知状态**——内核拒绝判读
-// 它（宿主实现若遇到词表外取值，须显式报错而不是当默认值放行）。
+// 它（宿主实现若遇到词表外取值，须显式报 ErrUnknownState 而不是当默认值放行；
+// 「迁移写错」是另一条 ErrIllegalTransition，两者不可混判，见 #691）。
 type State string
 
 const (
@@ -287,6 +288,12 @@ func Recovery(e Entry) RecoveryAction {
 		return ActionNone
 	}
 	// 词表外 ⇒ 显式对账（不猜）：读不懂的状态不许当「已完成」放行。
+	//
+	// 这条结论是「词表外取值」在恢复面的**投影**，不是独立的处置类别：宿主实现
+	// 读到词表外状态时须报 ErrUnknownState（#691，与 statemachine 的
+	// ErrUnknownStatus 同一三态口径），本包不为此另造处置词——处置面扩词表会
+	// 让宿主的穷举 switch 漏分支（Stable 包的处置词表只增不改，且新增词必须
+	// 有宿主消费证据）。
 	return ActionReconcile
 }
 

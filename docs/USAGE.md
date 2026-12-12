@@ -371,6 +371,10 @@ func advance(from, to statemachine.StepStatus) error {
 - **`MustTransition` 区分「状态不在词表」与「迁移非法」**：词表外 `from`/`to`
   包装 `ErrUnknownStatus`（文案不含「非法状态转移」），词表内但不允许的迁移
   包装 `ErrIllegalTransition`。宿主要按 `errors.Is` 分流排障方向。
+- **`MustTransition` 不 panic——必须接返回值**（issue #694）：本包的 `Must` 取
+  「**必须成立的迁移检查**」义，不是 Go 惯例的「失败即 panic」（如 `regexp.MustCompile`）。
+  非法迁移一律**返回 error** ⇒ 按 Go 惯例写 `MustTransition(a, b)`（不接返回值）
+  会**静默吞掉**非法迁移；调用方必须接返回值（宿主仓的 lint errcheck 会报未处理错误）。
 - `statemachine` 只依赖 `oekit/pkg/errors`（错误哨兵与判定），无编排/存储依赖。
 
 ---
@@ -1295,6 +1299,25 @@ graph := []checkpoint.StepDef{
 也不给「看起来能跑」的半截计划。**这是唯一一种阻断异常**，其余异常都按最保守解释
 给出可执行计划。
 
+**④ 快照版本位与迁移缝（跨版本恢复）**——`Snapshot.SchemaVersion` 是快照的**形状版本**
+（内核自身形状 + 宿主领域数据共用一个字段：快照只有一份，版本号也只有一份）。
+**零值 = 初版语义**（`SchemaVersionInitial`）：历史快照逐字兼容，不需要一次性数据迁移。
+版本间迁移由宿主注册单步函数、内核按链执行：
+
+```go
+checkpoint.RegisterMigration(1, 2, func(s checkpoint.Snapshot) (checkpoint.Snapshot, error) {
+    s.Status = "v2-status"   // 只换形状/领域语义；RunID/Seq 是恢复判定的事实，不动
+    return s, nil
+})
+
+// 宿主在自己的 Load 里迁：链上缺一步 ⇒ ErrUnknownSchemaVersion（附 from/to）
+snap, err := checkpoint.Migrate(loaded, myDomainVersion)
+```
+
+链上任何一步**未注册**都显式报错，**绝不猜着迁**——猜着迁会把旧语义当新语义读
+（恢复点错判 ⇒ 已完成的步骤重跑 / 未完成的被当完成），那是静默的正确性事故。
+用版本位的宿主必须让存储实现**逐字保真** `SchemaVersion`（字段被丢掉 ⇒ 版本锚失效）。
+
 **③ 序号单调闸**——`SeqGate` 保证快照序号不倒退。
 
 ```go
@@ -1467,6 +1490,25 @@ func commitStep(ctx context.Context, g *commitgate.Guard, ref commitgate.Ref,
   （副作用只做一次 vs 终态只提交一次），别指望互相替代。
 
 ### 3.7 实时事件：`eventbus` + `watchdog`
+
+**事件存储的读面是可选接缝**（`eventbus.Reader`，issue #688）——写面契约
+（`eventbus.Store`：落库拿权威游标 → 广播）早已立，但「按会话/租户取一段历史」
+这类读判据此前全在宿主实现里各写一套。实现了 `Reader` 就多一条读法，
+**没实现也不影响既有写面一字不变**（`Store` 是 Stable 契约面，给它加方法等于逼
+所有宿主改代码）：
+
+```go
+// 按会话取一段（接管重放的对账读法）+ 该维度的水位线
+evs, watermark, err := store.Read(ctx, eventbus.ReadQuery{
+    Tenant: "t1", SessionID: "s1", After: lastCursor, Limit: 200,
+})
+```
+
+判据三条最要紧：返回段**按 ID 升序且互异**（游标推进的前提）；**租户隔离
+fail-closed**（`Tenant` 非空时绝不返回别租户的事件）；**水位线不受 `After`/`Limit`
+影响**——它答的是「这一维度现在到哪儿了」，不是「这次取到了哪儿」（两者混同会让
+接管方以为自己追平了，实际还差一段）。读失败**不得返回半截结果**。
+宿主接共享契约套件：`sidetest.RunEventStore`（写面 + 读面六场景）。
 
 ```go
 package myapp
@@ -2732,7 +2774,7 @@ lease, err := store.ReserveLease(ctx, scheduling.QuotaRequest{
 	Resource: "model:opus",
 	Amount:   1,
 	TaskID:   taskID,           // 关联任务 ⇒ 回收前可问租约存活
-	TTL:      2 * time.Minute, // 不限期（TTL=0）⇒ 不得回收
+	TTL:      2 * time.Minute, // 有效期；TTL=0 ⇒ 不限期且**永不可回收**（见下「零 TTL 判据对照表」）
 })
 
 err = store.Release(ctx, lease)   // 正常完成：凭 Token 立即归还
@@ -2755,6 +2797,25 @@ n, err := store.SweepExpired(ctx) // Worker 失联：Reconciler 定期扫
 - **拿 `Resource` / `Amount` 当归还凭据**。归还只认 Token 查到的存储记录；租约里的
   `Resource` / `Amount` 是**预占时的快照**，带错字段也只会归还那一笔原始预占。
 - **`MemQuotaStore` 上生产**。多副本部署下每个副本各记一份账 ⇒ 超卖 N 倍。
+
+#### 零 TTL 判据对照表（跨包，issue #700）
+
+同一个「零 TTL」配置形状，在四族租约机制里是**三种不同方向**加一条**契约禁止**。
+宿主在机制之间复用同一份配置值之前，先查这张表——照错方向的处置文案会让一个
+本该立即失败的配置错误变成「永远等下去」。
+
+| 包 / 机制 | 零值（TTL ≤ 0）的语义 | 判据位置 | 宿主该怎么做 |
+|---|---|---|---|
+| `sideeffect` 动作租约（`NewRunner` 的 ttl） | **拒绝**：≤ 0 ⇒ `ErrInvalidAction`「租约有效期必须为正」 | `sideeffect/runner.go` | 装配期就给正时长；零值是配置错误，不是「不限期」 |
+| `sideeffect` 对账认领（`BeginReconcile` 的 ttl） | **拒绝**：≤ 0 ⇒ `ErrInvalidTTL`（出生即过期的认领 = 没有占用） | `sideeffect/uncertain.go` | 同上：认领窗口必须为正 |
+| `taskboard` 认领期限（`ClaimRequest.TTL`） | **不限期，宿主自担**：零值 ⇒ 租约永不到期，按「在持」判 | `taskboard/taskboard.go` | 持有着崩了会留下一把锁——续期与兜底释放由宿主负责 |
+| `scheduling` 配额预占（`QuotaRequest.TTL`） | **不限期且永不可回收**：Until 零值 ⇒ `Reclaim` 恒返 `ErrLeaseNotExpired`，`SweepExpired` 根本不扫描它 ⇒ **只能显式 `Release` 归还** | `scheduling/quota_store.go` / `scheduling/quota_memory.go` | 要留回收余地就别用零 TTL；Worker 失联且没人 `Release` ⇒ 这笔额度永久占用、调度慢慢停摆 |
+| `handoff` 跨进程交接（TTL） | **契约禁止**：≤ 0 ⇒ 校验拒绝（`CodeTTLNonPositive`）——无时限的交接单没有新鲜度判据 | `handoff/handoff.go` / `handoff/judge.go` | 交接必须有界：跨进程交接没有截止时刻 ⇒ 接收方无从判定这份交接是不是陈的 |
+
+**同一个哨兵下的两种处置**（`docs/error-semantics.md` 的 scheduling 段）：一般情形
+「等待到期再回收」；但 TTL=0 的预占**永不到期**，等到期等于永远等下去 ⇒ 只能显式
+`Release`。两种情形落在同一个 `ErrLeaseNotExpired` 上，靠「TTL 是不是零」区分，
+别一律照「等到期」办。
 
 ### 3.17 存储选型：什么时候用 SQLite、什么时候用 PostgreSQL（issue #424）
 
