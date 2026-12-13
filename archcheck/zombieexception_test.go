@@ -19,15 +19,15 @@ import (
 // 走的是 Run 主路径，不是直接调 selfCheck——这样「主路径忘了传违规集」
 // 这个坏实现会当场红（violated 为 nil 时判据静默跳过，正是要防的形态）。
 func TestRunFlagsZombieException(t *testing.T) {
-	root := fixtureRoot(t, policyHead+
+	root := fixtureRoot(t, policyHead+facadeDecl+
 		"exceptions:\n"+
-		"  - rule: harness-ptc-unmanaged-escape\n"+
+		"  - rule: harness-facade-stays-facade\n"+
 		"    path: x/a.go\n"+
 		"    line: 99\n"+ // 真实违规在第 6 行 ⇒ 99 行命中不到
 		"    violation: \"probe\"\n"+
 		"    reason: \"宿主的工具另有一套管控\"\n"+
 		"    until: \"2099-01-01\"\n"+
-		"    removal: \"接上判定环即删\"\n", escapeCode)
+		"    removal: \"接上判定环即删\"\n", facadeViolationCode)
 	pol, err := Load(filepath.Join(root, "architecture-policy.yaml"))
 	if err != nil {
 		t.Fatalf("policy 解析失败: %v", err)
@@ -55,15 +55,15 @@ func TestRunFlagsZombieException(t *testing.T) {
 // 少了这条，一个「一律报僵尸」的坏实现也能让上面那条正例通过——
 // 判据写反了必须有东西能发现。
 func TestExceptionOnRealViolationIsNotZombie(t *testing.T) {
-	root := fixtureRoot(t, policyHead+
+	root := fixtureRoot(t, policyHead+facadeDecl+
 		"exceptions:\n"+
-		"  - rule: harness-ptc-unmanaged-escape\n"+
+		"  - rule: harness-facade-stays-facade\n"+
 		"    path: x/a.go\n"+
-		"    line: 6\n"+ // 与 escapeCode 的真实违规站点逐字对齐
-		"    violation: \"生产代码显式选择了未受管执行\"\n"+
+		"    line: 6\n"+ // 与 facadeViolationCode 的真实违规站点逐字对齐
+		"    violation: \"函数 F 有 2 条语句，门面包只允许单条上游转发\"\n"+
 		"    reason: \"宿主的工具另有一套管控\"\n"+
 		"    until: \"2099-01-01\"\n"+
-		"    removal: \"接上判定环即删\"\n", escapeCode)
+		"    removal: \"接上判定环即删\"\n", facadeViolationCode)
 	pol, err := Load(filepath.Join(root, "architecture-policy.yaml"))
 	if err != nil {
 		t.Fatalf("policy 解析失败: %v", err)
@@ -93,7 +93,7 @@ func TestExceptionOnUnknownRuleIsNotDoubleReported(t *testing.T) {
 		"    line: 6\n"+
 		"    reason: \"r\"\n"+
 		"    until: \"2099-01-01\"\n"+
-		"    removal: \"rm\"\n", escapeCode)
+		"    removal: \"rm\"\n", facadeViolationCode)
 	pol, err := Load(filepath.Join(root, "architecture-policy.yaml"))
 	if err != nil {
 		t.Fatalf("policy 解析失败: %v", err)

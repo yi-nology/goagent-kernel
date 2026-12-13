@@ -5,12 +5,13 @@
 //
 // 例外登记按「rule + path + line」精确豁免某条规则的某处违反。要登记一条例外，
 // 先得知道那条规则的 id 存在——而**恒开规则的 id 不在 policy 的 rules 段里**：
-// 它们要么由本执行体自己实现（未受管逃逸门禁、门包门禁、自校验），要么由
+// 它们要么由本执行体自己实现（门包门禁、自校验），要么由
 // policy 的**段**驱动（execution_paths / sandbox_providers / egress_paths /
 // dependency_direction）。
 //
-// 旧实现只把 rules 段的 id 收进「已见规则」集合，于是宿主照着本执行体给的指引
-// （未受管逃逸门禁的违规文案原文：「确需逃逸时在 policy 的 exceptions 里显式
+// 历史缺陷（v0.32.0 实测，已修——本清单并入内置 id 即其修法）：旧实现只把
+// rules 段的 id 收进「已见规则」集合，于是宿主照着本执行体给的指引（当时 PTC
+// 未受管逃逸门禁的违规文案原文：「确需逃逸时在 policy 的 exceptions 里显式
 // 登记豁免与拆除条件」）去登记时，自校验反而报它「指向不存在的规则」
 // ——**照着指引做就红**。
 //
@@ -21,6 +22,9 @@
 // 实测（v0.32.0）：宿主按指引登记 PTC 逃逸口的例外 ⇒
 //   - 逃逸违规本身没被豁免；
 //   - 自校验报「例外登记指向不存在的规则 "harness-ptc-unmanaged-escape"」⇒ 门禁红。
+//
+// 注：该规则本体已随 ptc 上抛（kernel#658）判定面归零、规则与类型感知档整拆
+// （kernel#745）——上面的缺陷叙事保留为本清单「存在 ≠ 在判」立论的历史依据。
 //
 // # 为什么「存在」与「在判」要分开
 //
@@ -38,7 +42,6 @@ package archcheck
 // 顺序固定：自校验的错误文案按这个顺序回显，稳定的顺序让同一份 policy 的
 // 两次运行给出一致的输出——门禁的输出也是契约。
 var builtinRuleIDs = []string{
-	unmanagedEscapeRuleID,
 	facadeRuleID,
 	depRuleID,
 	sandboxProviderRuleID,
@@ -78,8 +81,6 @@ func isBuiltinRule(id string) bool {
 // 才有判定面。
 func builtinRuleEnforced(pol *Policy, id string) bool {
 	switch id {
-	case unmanagedEscapeRuleID:
-		return true // 恒开：它是 PTC 安全默认（缺判定环即拒）的配套护栏
 	case facadeRuleID:
 		return len(pol.Facades) > 0
 	case depRuleID:

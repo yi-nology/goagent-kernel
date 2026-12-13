@@ -15,7 +15,7 @@ import (
 
 // cleanCode 是不含任何违规的最小生产代码。
 //
-// 为什么不用 escapeCode：那里面有第 6 行的违规，它本身就会阻断 ⇒ 「标记让门禁
+// 为什么不用 facadeViolationCode：那里面有第 6 行的违规，它本身就会阻断 ⇒ 「标记让门禁
 // 变绿」这个结论会与「那条违规还在不在」混在一起，判据分不清是哪一件事导致的红。
 const cleanCode = "package x\n" +
 	"\n" +
@@ -31,7 +31,7 @@ const cleanCode = "package x\n" +
 // 那半条通过——判据必须能区分「标记生效了」与「判定被关掉了」。
 func TestStaleMarkedZombiePassesWhileUnmarkedReds(t *testing.T) {
 	const exBlock = "exceptions:\n" +
-		"  - rule: harness-ptc-unmanaged-escape\n" +
+		"  - rule: harness-facade-stays-facade\n" +
 		"    path: x/a.go\n" +
 		"    line: 99\n" + // 真实仓里没有任何违规 ⇒ 命中 0
 		"    violation: \"probe\"\n" +
@@ -41,7 +41,7 @@ func TestStaleMarkedZombiePassesWhileUnmarkedReds(t *testing.T) {
 
 	run := func(t *testing.T, policy string) *Result {
 		t.Helper()
-		root := fixtureRoot(t, policy, cleanCode)
+		root := fixtureRoot(t, policy, facadeCleanCode)
 		pol, err := Load(filepath.Join(root, "architecture-policy.yaml"))
 		if err != nil {
 			t.Fatalf("policy 解析失败: %v", err)
@@ -54,13 +54,13 @@ func TestStaleMarkedZombiePassesWhileUnmarkedReds(t *testing.T) {
 	}
 
 	// ① 不标 ⇒ 僵尸判红（这条由 zombieexception_test.go 钉住，这里做对照复跑）。
-	bare := run(t, policyHead+exBlock)
+	bare := run(t, policyHead+facadeDecl+exBlock)
 	if !containsText(bare.Violations, "僵尸例外") {
 		t.Fatalf("未标记的僵尸例外必须判红（对照组），实得 %v", textsOf(bare.Violations))
 	}
 
 	// ② 标了 ⇒ 放行，且整棵树必须是**干净的**（没有任何阻断）。
-	marked := run(t, policyHead+exBlock+"    status: stale\n")
+	marked := run(t, policyHead+facadeDecl+exBlock+"    status: stale\n")
 	if containsText(marked.Violations, "僵尸例外") {
 		t.Fatalf("已标记失效待删的例外不得再判僵尸，实得 %v", textsOf(marked.Violations))
 	}
@@ -76,16 +76,16 @@ func TestStaleMarkedZombiePassesWhileUnmarkedReds(t *testing.T) {
 // 修没修都不会再被对账——#447 要防的静默换个马甲就回来了。且「仍命中」意味着
 // 站点没修好，标记与事实相反。
 func TestStaleMarkedStillHittingIsContradictionRed(t *testing.T) {
-	root := fixtureRoot(t, policyHead+
+	root := fixtureRoot(t, policyHead+facadeDecl+
 		"exceptions:\n"+
-		"  - rule: harness-ptc-unmanaged-escape\n"+
+		"  - rule: harness-facade-stays-facade\n"+
 		"    path: x/a.go\n"+
-		"    line: 6\n"+ // 与 escapeCode 的真实违规站点逐字对齐 ⇒ 命中 1
-		"    violation: \"生产代码显式选择了未受管执行\"\n"+
+		"    line: 6\n"+ // 与 facadeViolationCode 的真实违规站点逐字对齐 ⇒ 命中 1
+		"    violation: \"函数 F 有 2 条语句，门面包只允许单条上游转发\"\n"+
 		"    reason: \"宿主的工具另有一套管控\"\n"+
 		"    until: \"2099-01-01\"\n"+
 		"    removal: \"接上判定环即删\"\n"+
-		"    status: stale\n", escapeCode)
+		"    status: stale\n", facadeViolationCode)
 	pol, err := Load(filepath.Join(root, "architecture-policy.yaml"))
 	if err != nil {
 		t.Fatalf("policy 解析失败: %v", err)
@@ -114,9 +114,9 @@ func TestStaleMarkedStillHittingIsContradictionRed(t *testing.T) {
 // 这条同时钉住「非法标记**不被**当成已确认失效」：同一条例外既报取值不合法、
 // 又按未标记走僵尸判定 ⇒ 两处都指向同一个修法。
 func TestInvalidExceptionStatusValueIsSelfCheckRed(t *testing.T) {
-	root := fixtureRoot(t, policyHead+
+	root := fixtureRoot(t, policyHead+facadeDecl+
 		"exceptions:\n"+
-		"  - rule: harness-ptc-unmanaged-escape\n"+
+		"  - rule: harness-facade-stays-facade\n"+
 		"    path: x/a.go\n"+
 		"    line: 99\n"+
 		"    violation: \"probe\"\n"+

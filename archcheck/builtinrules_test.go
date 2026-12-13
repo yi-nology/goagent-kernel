@@ -22,19 +22,35 @@ func fixtureRoot(t *testing.T, polYAML, code string) string {
 	return root
 }
 
-// escapeCode 是含 PTC 未受管逃逸口的最小生产代码。
+// 门包规则夹具三态（kernel#745 换锚：原 PTC 逃逸夹具随
+// harness-ptc-unmanaged-escape 规则拆除退役）：
 //
-// 行号是**故意排好的**：复合字面量 ptc.Options{ 落在第 6 行，
-// 例外登记按 rule+path+line 三元组精确匹配，测试要能算准这个行号。
-const escapeCode = "package x\n" +
+//   - facadeCleanCode：合规门面包——facades 段在场时零违规（「在判且干净」）；
+//   - facadeViolationCode：违规门面包——行号**故意排好**：第二条语句落在
+//     第 6 行（多语句违规报在 List[1]），例外登记按 rule+path+line 三元组
+//     精确匹配，测试要能算准这个行号；
+//   - facadeDecl：policy 的 facades 段——门包规则的判定面开关，没有它规则
+//     不在判，例外会先撞「当前不在判」而不是僵尸/豁免路径。
+const facadeCleanCode = "package x\n" +
 	"\n" +
-	"import \"github.com/oagentkit/tools/ptc\"\n" +
+	"import up \"example.test/up\"\n" +
 	"\n" +
-	"func F() ptc.Options {\n" +
-	"\treturn ptc.Options{\n" +
-	"\t\tAllowUnmanaged: true,\n" +
-	"\t}\n" +
+	"func F() *up.G { return up.New() }\n"
+
+const facadeViolationCode = "package x\n" +
+	"\n" +
+	"import up \"example.test/up\"\n" +
+	"func F() {\n" +
+	"\tup.A()\n" +
+	"\tup.B()\n" +
 	"}\n"
+
+const facadeDecl = "facades:\n" +
+	"  - package: x\n" +
+	"    desc: 测试夹具门面（kernel#745 换锚）\n" +
+	"    severity: error\n" +
+	"    upstream:\n" +
+	"      - example.test/up\n"
 
 // policyHead 是各用例共用的 policy 骨架。
 //
@@ -64,15 +80,15 @@ const policyHead = "version: 1\n" +
 // 为什么必须断言 excused 而不只是「没有自校验违规」：只测「没报错」的用例，
 // 一个把豁免**静默忽略**的实现照样全过——而那正是「逃逸口白开了」的形态。
 func TestExceptionForBuiltinRuleIsAcceptedAndExcuses(t *testing.T) {
-	root := fixtureRoot(t, policyHead+
+	root := fixtureRoot(t, policyHead+facadeDecl+
 		"exceptions:\n"+
-		"  - rule: harness-ptc-unmanaged-escape\n"+
+		"  - rule: harness-facade-stays-facade\n"+
 		"    path: x/a.go\n"+
 		"    line: 6\n"+
-		"    violation: \"生产代码显式选择了未受管执行\"\n"+
+		"    violation: \"函数 F 有 2 条语句，门面包只允许单条上游转发\"\n"+
 		"    reason: \"宿主的工具另有一套管控\"\n"+
 		"    until: \"2099-01-01\"\n"+
-		"    removal: \"接上判定环即删\"\n", escapeCode)
+		"    removal: \"接上判定环即删\"\n", facadeViolationCode)
 	pol, err := Load(filepath.Join(root, "architecture-policy.yaml"))
 	if err != nil {
 		t.Fatalf("policy 解析失败: %v", err)
@@ -104,7 +120,7 @@ func TestExceptionForUnknownRuleStillReported(t *testing.T) {
 		"    line: 6\n"+
 		"    reason: \"r\"\n"+
 		"    until: \"2099-01-01\"\n"+
-		"    removal: \"rm\"\n", escapeCode)
+		"    removal: \"rm\"\n", facadeViolationCode)
 	pol, err := Load(filepath.Join(root, "architecture-policy.yaml"))
 	if err != nil {
 		t.Fatalf("policy 解析失败: %v", err)
@@ -130,7 +146,7 @@ func TestExceptionCannotExcuseSelfCheck(t *testing.T) {
 		"    line: 0\n"+
 		"    reason: \"r\"\n"+
 		"    until: \"2099-01-01\"\n"+
-		"    removal: \"rm\"\n", escapeCode)
+		"    removal: \"rm\"\n", facadeViolationCode)
 	pol, err := Load(filepath.Join(root, "architecture-policy.yaml"))
 	if err != nil {
 		t.Fatalf("policy 解析失败: %v", err)
@@ -159,7 +175,7 @@ func TestExceptionForDisabledBuiltinRuleReported(t *testing.T) {
 		"    line: 6\n"+
 		"    reason: \"r\"\n"+
 		"    until: \"2099-01-01\"\n"+
-		"    removal: \"rm\"\n", escapeCode)
+		"    removal: \"rm\"\n", facadeViolationCode)
 	pol, err := Load(filepath.Join(root, "architecture-policy.yaml"))
 	if err != nil {
 		t.Fatalf("policy 解析失败: %v", err)
@@ -189,12 +205,12 @@ func TestPolicyRuleIdCollidingWithBuiltinReported(t *testing.T) {
 		"dependency_direction:\n"+
 		"  enabled: false\n"+
 		"rules:\n"+
-		"  - id: harness-ptc-unmanaged-escape\n"+
+		"  - id: harness-facade-stays-facade\n"+
 		"    forbid_regex: \"zzz-never-matches\"\n"+
 		"thresholds:\n"+
 		"  scan_roots: [x]\n"+
 		"  max_file_lines: 400\n"+
-		"  enforce: false\n", escapeCode)
+		"  enforce: false\n", facadeViolationCode)
 	pol, err := Load(filepath.Join(root, "architecture-policy.yaml"))
 	if err != nil {
 		t.Fatalf("policy 解析失败: %v", err)

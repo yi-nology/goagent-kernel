@@ -1093,11 +1093,13 @@ return out;
   你拿到的是一个正常的执行结果，而程序里的 `host.<tool>(...)` 已经直达你的工具。
   本包是对外推荐的批量调用路径，默认位必须在安全那一侧。两个例外：
   **不装配任何绑定**（纯计算程序）不需要判定环；确需裸执行时显式声明
-  `ptc.Options{AllowUnmanaged: true}`——但那是**逃逸口**，本仓门禁会拦生产代码里的显式逃逸。
-  **宿主怎么合法用它**（这条路径自 **v0.32.1** 起才真正走得通，见 §3.3.4 末尾）：
+  `ptc.Options{AllowUnmanaged: true}`——但那是**逃逸口**；本仓的
+  `harness-ptc-unmanaged-escape` 门禁已随 ptc 整包上抛（kernel#658）判定面归零、
+  规则拆除（kernel#745），拦截由 `oagentkit/tools` 侧承接。
+  **例外登记的通用指引**（「规则存在」口径自 **v0.32.1** 起并上内置规则 id，见 §3.3.4 末尾）：
   在自己的 `architecture-policy.yaml` 的 `exceptions` 段登记一条
-  `{rule, path, line, reason, until, removal}`——`rule` 填
-  `harness-ptc-unmanaged-escape`，`path`+`line` **精确指向**那处字面量
+  `{rule, path, line, reason, until, removal}`——`rule` 填**要豁免的那条规则的 id**
+  （例如 `harness-subprocess-egress`），`path`+`line` **精确指向**那处字面量
   （三元组精确匹配，不做前缀模糊豁免；文件行号一变，豁免即失配 ⇒ 门禁当场变红，
   这是设计：豁免必须跟着代码一起改）。
   ⚠️ **v0.32.0 照着这条指引做会红**：自校验当时只认 policy `rules` 段里的规则 id，
@@ -4631,8 +4633,8 @@ word_tables:
 
 **判不了什么**：只判**字面量**形态（常量 / 枚举 / 映射键都判不到——它们已经是名字了）；
 判定面只含**生产代码**（测试夹具是临时的）；判据问的是「**有没有名字**」，不是
-「这段字面量在不在**判定路径**上」——后者要 `go/types` 档的类型信息
-（`archcheck` 的 `RunOptions.TypeAware`），本轮做不到。
+「这段字面量在不在**判定路径**上」——后者要 `go/types` 档的类型信息，该档已随
+类型感知严格档整拆（kernel#745），判不了。
 
 ### 4.5 租户过滤漏拼门：`tenant_gate`
 

@@ -189,7 +189,7 @@ GOVULNCHECK_VERSION := v1.7.0
 BENCH_PKGS := ./guardset/ ./checkpoint/ ./taskboard/ ./sideeffect/ ./scheduling/
 BENCH_PATTERN := BenchmarkPTCRunInProcess|BenchmarkGuardSet|BenchmarkCheckpoint|BenchmarkTaskBoard|BenchmarkSideEffect|BenchmarkFairPicker|BenchmarkQuotaStore
 
-.PHONY: build fmt-check vet lint test race contract fault-injection gates cover cover-gate vuln crossbuild versioncheck architecture-check architecture-check-types docsync seamcheck apilifecheck deploycheck storagecheck ledgercheck acceptancecheck routecheck invariantcheck hostsurfacecheck semanticscheck planecheck issue-state releasecheck capabilityprobe integration bench site check tidy devlink devunlink hygiene clean
+.PHONY: build fmt-check vet lint test race contract fault-injection gates cover cover-gate vuln crossbuild versioncheck architecture-check docsync seamcheck apilifecheck deploycheck storagecheck ledgercheck acceptancecheck routecheck invariantcheck hostsurfacecheck semanticscheck planecheck issue-state releasecheck capabilityprobe integration bench site check tidy devlink devunlink hygiene clean
 
 build: ## 编译架构门禁二进制
 	$(EXPORT) $(GOENV) go build -ldflags "-X main.version=$(VERSION)" -o bin/$(BIN) ./cmd/$(BIN)
@@ -401,9 +401,6 @@ architecture-check: ## 架构治理门禁（域词污染红线 + 依赖方向）
 # 人只维护 role / seam / exempt / reason；新出现的条目 role 留空 ⇒ 门禁判红，等人判定。
 external-deps: ## 刷新外部依赖清单骨架（judgment 字段保留；新条目 role 留空 ⇒ 门禁判红）
 	$(EXPORT) $(GOENV) go run ./cmd/archcheck -update-external-deps
-
-architecture-check-types: ## 架构门禁严格档（go/types 类型感知：覆盖赋值形态盲区，慢，opt-in）
-	$(EXPORT) $(GOENV) go run ./cmd/archcheck -types $(if $(findstring --report,$(MAKECMDGOALS)),--report,)
 
 # ── K8s 出站禁网真集群验收（issue #418）已随边界迁移出本仓 ─────────
 #
