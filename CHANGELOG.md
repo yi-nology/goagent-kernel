@@ -2,199 +2,518 @@
 
 > 本文件由 `matrix-tools/scripts/gen_changelogs.py` 从 git 历史生成，按 tag 切段、取每段内的 conventional commit 渲染。
 
+## [v0.100.0] — 2026-12-13
+
+### 新增(ptc)：程序式执行后端整体上抛 tools v0.21.0——删包改指上游（#658 ptc 半件）
+
+- 上游:tools#250 承接(目的地修正案:guardx 零第三方门禁否决 goja,
+  bashguard 重第三方先例归 tools)——ptc/ 23 生产 + 16 用例文件 + cmd/ptcchild
+  验证夹具整体随迁,判定语义逐字不变(tools v0.21.0 已发,全套用例 22s 绿)
+- kernel 侧**删包**(非门面):196 个导出符号但三侧外部消费全零(runtime 0/
+  bianque 0)——零外部消费者的包建门面是维护没人用的样板;Experimental 级,
+  仓规允许 minor 删包
+- 消费方改指上游:archcheck 3 测试 + cmd/capabilityprobe + cmd/raceprobe 2
+  测试 → tools/ptc(唯一仓内生产消费 capabilityprobe 在 dependency_direction
+  的 cmd 工具豁免名单内)
+- policy 六处:删 modules ptc+ptcchild、scan_roots ptc、sandbox_providers
+  两个 Provider 条目(providers 留空=如实状态)、os/exec 收口规则收紧
+  (scope_exclude 只剩 cmd——执行面归零,除 cmd 外 import 即红)、
+  egress_paths ptc/childpipes 条目、tooldisclose/capabilityprobe 注记
+- 登记面十处:api-lifecycle(54 包)、error-semantics(ptc 小节移除+迁移
+  指针)、EXTERNAL-DEPS(6 条僵尸含 cmd/ptcchild.main)、MATURITY 两行、
+  PLANES、README 包表+工程底座(69504 行/365 文件/434 测试)、USAGE(§3.4
+  上抛注记+quick-scan+机器口径块 46 包/48 module/54 生命周期)、AI-GUIDE
+  五处、HOST-SURFACE、OAGENTKIT-OVERLAP、INVARIANTS、capability-baseline、
+  ci.yml 注记、acceptance-paths(ptc-memory-limit 移除注记)+Makefile
+  (BENCH_PKGS/e2e 目标/PKG_NO_TEST_EXEMPT/help 文本)
+- seam-baseline -update -force(恰删 ptc.Discoverer,94 声明/596 调用点)
+- 依赖地板:oagentkit/tools v0.21.0 新增
+- 遗留开单 #745:harness-ptc-unmanaged-escape 死规则+TypeAware 机制整拆
+  (判定面归零但死而绿,夹具语义重构量大,单独做)
+- 全量 make check 绿(GOWORK=off):archcheck 48 包/apilifecheck/docsync/
+  seamcheck/ledgercheck/planecheck/cover-gate/race/fault-injection 全绿
+
+### 新增(backend)：核心上抛 guardx v0.34.0——转纯别名兼容门面（#658 backend 半件）
+
+- 上游:guardx#254 承接,733 行生产 + 5 用例文件整体随迁零语义变更(prod 仅
+  guardx/sandbox + oekit/pkg/errors,零新依赖,不触 first-party-dep 门禁)
+- 本包收敛为 83 行门面:11 类型 + 4 档位常量 + 7 哨兵别名 + NewInline 单条转发
+- **仓内消费方直连上游**(egress/tooldisclose 先例):runner/types.go、
+  runner/runnertest、3 测试文件改指 guardx/backend——门面只服务外部消费方
+  (goagent-runtime 44 文件,改指后拆除)
+- policy:facades 登记(allowed_imports=[])、backend 模块 requires 收窄为
+  guardx 单边、runner requires 换 ext:guardx(注记 Isolation 直连缘由)
+- 登记面:api-lifecycle reason、PLANES(门面不改平面归属——顺带修正我此前
+  误把 delta/tooldisclose 标成 R 的错(R=恢复面,非已上抛;egress 门面先例
+  保持原平面字母)、MATURITY 待废弃、OVERLAP §四、README 包表 + 工程底座实测
+- seam-baseline:-update -force 收敛四个随包上抛的接缝(99→95 声明,605→597
+  调用点,diff 恰好只删 backend 四条)
+- 依赖地板:guardx v0.33.1 → v0.34.0
+- 全量 make check 绿(GOWORK=off)
+
+### 新增(tooldisclose)：渐进披露核心上抛 toolgate v0.19.0——转 Deprecated 别名兼容门面（#660）
+
+- 核心已于 oagentkit/toolgate v0.19.0 整体上抛（toolgate#189/#190）：1178 行生产 + 16 个测试文件整体随迁，零语义变更（import 面本已全上游）
+- 本包收敛为纯别名/单条转发门面（959 → 109 行）：9 类型别名 + 8 常量别名 + 3 哨兵 + 12 条转发，受 harness-facade-stays-facade 门禁约束不得回胖
+- 门面自测：编译期同一类型赋值 + 两类失败二分经门面与上游逐字一致 + 每个转发口真实调到（覆盖率 90.9%——转发壳的唯一错法是目标/参数序错，逐口覆盖即判定）
+- 唯一仓内消费方 ptc/integration_test.go 改指上游（Deprecated 门面的消费面清零）
+- 登记面同步：policy facades 登记（upstream + allowed_imports=guardx/invoke）+ 模块注记；api-lifecycle reason；PLANES E→R；USAGE §3.3.2 门面注记；OVERLAP 包行（历史「不下沉」裁决被 kernel#660 三层判据复核推翻，原文保留）；error-semantics GateError 行随包上抛移除 + 迁移指针
+- 依赖地板：toolgate v0.18.1 → v0.19.0；README 包表行 109/门面描述 + 工程底座三数实测校准（docsync 判相等绿）
+- 全量 make check 绿（含 seamcheck 棘轮、ledgercheck 165 单号对账）
+
+### 新增(delta)：增量节流核心上抛上游——转 Deprecated 别名兼容门面（#660，ADR-0005 facade 纪律）
+
+- 核心已于 oagentkit/runtime v0.15.0 整体上抛（runtime#170/#171）：delta.Pacer/(kind,iteration) 键控 + Splitter/跨分片标签分流，判定语义逐字随迁、用例整体随迁
+- 本包收敛为纯别名/单条转发门面（54 行）：Pacer/Splitter/Pub 类型别名 + 五常量别名 + 三条构造转发，受 harness-facade-stays-facade 门禁约束不得回胖
+- 门面自测钉「编译期同一类型 + 转发命中上游」；判定语义用例在上游（零回归）
+- 登记面同步：policy facades 登记 delta（upstream + allowed_imports=[]）、模块注记改门面口径；api-lifecycle reason 照 drain/egress 先例；PLANES E→R；USAGE §3.8 门面注记；OVERLAP §四 唯一依赖边闭环条目；EXTERNAL-DEPS 删 delta.New 僵尸登记（接缝随包上抛）
+- 依赖地板：oagentkit/runtime v0.14.3 → v0.15.0；README 包表 delta 行 54 行/门面描述 + 工程底座三数实测校准（docsync 判相等绿）
+- 全量 make check 绿（含 seamcheck 棘轮、ledgercheck 165 单号对账）
+
+### 新增(scheduling)：公平与排序判定本体消费上游——ADR-0009 后续动作条款执行（#664）
+
+- FairPicker 改为 oekit/concurrency/fairness.Picker 薄封装（concurrency v0.50.0，concurrency#496 收编本包原实现）：编排哨兵 ErrInvalidConfig 身份不变、#634 公平性/确定性基准零回归
+- Order/TopK 改为 oekit/pkg/slicex 薄封装（pkg v0.82.0，pkg#784）：具名类型 Priority 留编排层，机制面只认数字
+- policy 先行：scheduling.requires 登记 ext:github.com/oekit/concurrency；ADR-0009 补现状注记（配额/背压仍归本仓，上游符号表依旧没有）
+- README 包表 scheduling 行（依赖列 + 行数按实测）+ 工程底座行数校准；docsync 判相等全绿
+- 全量 make check 绿（GOWORK=off；含 seamcheck 棘轮逐条不变）
+
+- 杂务(deps)：追平 oekit 依赖地板到 @latest
+
+- 对 go.mod 中全部 github.com/oekit/... require 执行 GOPROXY=direct go get @latest
+- GOPROXY=direct go mod tidy + go build ./... + go test ./... 全绿
+- 分支 build/oekit-floors-20261213
+
+- 杂务(deps)：依赖地板追平 2026-12-13——guardx v0.33.1 / toolgate v0.18.1 / oagentkit-runtime v0.14.3 / concurrency v0.49.0 / pkg v0.80.1 / goja 2026-12-12 / x-tools v0.54.0
+
+全量门禁绿(GOWORK=off, 钉定工具链 golangci-lint 2.14.0):
+- unit / race / contract / fault-injection / gates / docsync 全绿
+- Go 1.27.5 已是官方最新(2026-12-13 核对),安全地板不动
+
+
 ## [v0.99.4] — 2026-12-13
 
-### 失败收尾：三处「撤销执行意图」的清理失败不再被吞——并进错误链（#727，**修 bug，非 breaking**）
+### 修复(sideeffect)：三处清理失败不再被吞——撤销执行意图的失败并进错误链（#727 P2）
 
-**动机**：`sideeffect.Runner` 失败收尾的三处 `Store.Abandon` 用 `_ =` 吞掉清理错误。清理失败后**执行意图悬置**，调用方无感知——与同函数 `MarkUncertain` 失败「必须变红」的口径自相矛盾（一条清理出口变绿、一条变红）。
+`sideeffect.Runner` 失败收尾的三处 `Store.Abandon` 用 `_ =` 吞掉清理错误：
+清理失败后**执行意图悬置**，调用方无感知——与同函数 `MarkUncertain` 失败
+「必须变红」的口径自相矛盾（一条清理出口变绿、一条变红）。
+后果（吞掉时）：意图滞留存储 ⇒ 下一次同 Key 的 Acquire 命中「未裁决尝试」
+分支——租约未过期 ⇒ `OutcomeContended`（无辜重试被顶回来，TTL 窗口内该 Key
+不可用）；租约已过期且动作非 `RetrySafetySafe` ⇒ 被**误转入未知态**、要求
+对账——而这一次**什么都没施加**（Prepare 都没过）。误分类不自愈，要等人工对账。
+改法：三处清理失败**并进返回错误链**（`errors.Append`），不改变主要错误身份
+与 Outcome（`errors.Is` 仍可判原错误）：
+- 新增 `sideeffect/runner_cleanup.go`：收尾纪律 + `abandonIntent` 辅助函数
+  （清理成功 ⇒ 原样返回 cause；清理失败 ⇒ 返回「cause + 清理错误」的合成链，
+  两边都 `errors.Is` 判得到）；
+- 三处清理出口（准备阶段失败 / 施加前持有资格检查失败 / 施加失败但可安全
+  重试）改走该辅助函数。
+顺带清偿结构债（同一提交）：`sideeffect/runner.go` 因本改动涨到 421 行，越过
+`architecture-policy.yaml` 的 400 行阈值 ⇒ 按职责拆分——对账裁决路径
+（`Reconcile`）与失败收尾纪律各自成文件（`runner_reconcile.go` /
+`runner_cleanup.go`），runner.go 回到 372 行。
+新增用例（`sideeffect/runner_cleanup_failure_test.go`，fake-store 故障注入——
+此前 `fakeStore.Abandon` 的失败路径**零用例**，本缺陷因此无人证伪）：
+- 准备阶段失败 + 清理失败 ⇒ 两条错误都在错误链里，Outcome 仍为 contended；
+- 施加前持有资格检查失败（租约到期 ⇒ ErrFenceStale）+ 清理失败 ⇒
+  `ErrLeaseLost` 身份不变，清理错误也在链里；
+- 施加失败（声明可安全重试）+ 清理失败 ⇒ 原始施加错误与清理错误都在链里。
+变异自证：回退本改动（三处恢复 `_ =`）⇒ 三条用例精确转红（错误链里判不到
+清理错误）。
 
-**旧新对照**：
+- 文档(receipt)：回执翻面——#723/#726/#727 关单事实写回仓内快照（v0.99.4）
 
-| 面 | 旧 | 新 |
-|---|---|---|
-| 准备阶段失败 + 清理失败 | 只返回准备错误（清理失败被丢） | 错误链 = 准备错误 **+** 清理错误（`errors.Is` 两边都判得到） |
-| 持有资格检查失败（闸已易主）+ 清理失败 | 只返回 `ErrLeaseLost` | 错误链 = `ErrLeaseLost` **+** 清理错误 |
-| 施加失败（声明可安全重试）+ 清理失败 | 只返回施加错误 | 错误链 = 施加错误 **+** 清理错误 |
-| Outcome | `OutcomeContended` | **不变** |
-| 原始错误身份 | 可 `errors.Is` 判到 | **不变**（仍可判到） |
+本提交是发版纪律里的 ②′ 回执提交：把本版的可核验事实写回仓内文档，让 tag
+快照里这些事实**已经在场**（tag 指向含本提交的合并提交）。
+- docs/issue-state.yaml：#723、#726、#727 由 open 翻成 closed。本文件由
+  `make issue-state` 从 GitHub 事实面刷新（本仓唯一允许调 gh 的地方），
+  手改无效、重跑会整份覆盖；
+- README「下游升级须知」本版**不新增行**：v0.99.4 是 patch 且非 breaking
+  ——#727 是「原本被吞掉的失败现在可见」（新增可观测面，不改既有判定结论），
+  #723/#726 是纯文档；零符号删除、零签名变更、零新增导出符号、依赖地板零变化；
+- 演进台账 docs/DISTRIBUTED-EVOLUTION-20261117.md **不新增登记行**：
+  #723–#727 从未进入 §9 登记面，无「状态词」可翻面（登记面记的是演进路线单）。
 
-**两条后果（吞掉时）**：意图滞留存储 ⇒ 下一次同 Key 的 `Acquire` 命中「未裁决尝试」分支——租约未过期 ⇒ `OutcomeContended`（无辜重试被顶回，TTL 窗口内该 Key 不可用）；租约已过期且动作非 `RetrySafetySafe` ⇒ 被**误转入未知态**、要求人工对账——而这次**什么都没施加**（准备阶段都没过）。误分类不自愈，要等人工对账。
+- 文档(readme)：工程底座表按实测校准——74949 行 / 401 文件 / 484 个测试文件
 
-**迁移路径（下游要做什么）**：宿主代码零改动（无 API 变更、无签名变更、无新增导出符号）；依赖地板零变化 ⇒ 下游**无需** `go mod tidy`。**唯一的行为变化是错误链变长**：此前被吞掉的清理失败现在能被 `errors.Is` 判到——这是**新增的可观测面**，不是新故障。若宿主按错误**字符串**匹配（而非 `errors.Is`），需注意错误消息变长。
+随 #727 的 runner.go 按职责拆分（新增两个生产文件 + 一个测试文件）重算。
+判据：`make docsync`（确定性量判相等，不留容差）。
 
-**兼容面**：按 `docs/api-compat.md` 的四类判定，本版**不构成 breaking**：① 零符号删除、零签名变更、零新增导出符号；② 语义变化方向是「原本被吞掉的失败现在可见」，属新增可观测面，不改既有判定结论；③ 依赖地板零变化。`sideeffect` 保持原定级。
+- 文档(sideeffect)：Store 契约的判定次序逐字对齐——互斥写成硬要求（#726）
 
-**结构债清偿（同版）**：本改动把 `sideeffect/runner.go` 顶到 421 行，越过 `architecture-policy.yaml` 的 400 行阈值 ⇒ 按职责拆分（对账裁决路径 → `runner_reconcile.go`、失败收尾纪律 → `runner_cleanup.go`），runner.go 回到 372 行。**零行为变化**（纯搬迁）。
+`sideeffect.Store` 的契约文本此前**自相矛盾**：同一接口的「硬要求 2」写
+「已完成 > 结果未知 > 执行中 > 资源被占 > 授予」，而 Acquire 的步骤表把
+**执行中排在结果未知之前**。宿主实现者照哪一份写就分叉成两派——而本接口的
+立论正是「判定顺序……顺序写反的代价是重复施加」。
+改法：
+- 步骤表改为与硬要求 2 **逐字同序**（已完成 > 结果未知 > 执行中 > 资源被占 >
+  授予），并与参考实现 fake_store_test.go 的实际判定次序一致；
+- 散文的步骤编号随之校准（结果未知由（3）改为（2）、执行意图由「第 2 条」改为
+  「第 3 条」）；
+- 新增**硬要求 4**：「执行意图」与「结果未知」两态必须**互斥**（同一 Key 不得
+  同时处于两态）——Complete / Abandon / MarkUncertain 都会撤销执行意图 ⇒
+  转未知态时意图已撤、判未知态时无意图可判（参考实现见 fake_store_test.go
+  的 MarkUncertain：写未知态的同一段里 delete 掉意图）；
+- 并写明：要求 2 的判定顺序**只在这条互斥被破坏时才影响结论**——互斥成立时
+  两态的判定结果必然互斥，先判谁都一样；互斥被破坏时顺序写反的代价正是重复
+  施加（要求 2 点名的正是这件事）⇒ 这条互斥是要求 2 的**前提**，不是可选项。
+行为面：本次**只改契约文本**，不改判定实现——在互斥成立的前提下（当前参考
+实现即如此），调换第 2/3 条的判定次序**不改变任何结论**（今天行为恰好无差，
+这正是它此前是「契约文本缺陷」而非当下行为 bug 的原因）。
 
-README 工程底座表同步重算（74949 行 / 401 文件 / 484 个测试文件）——判据 `make docsync`（确定性量判相等，不留容差）。
+- 文档(deadline)：LoadAnchor 契约注释对齐实现——零值锚点的真实危险是「总时限静默重置」（#723）
 
-**新增用例**：`sideeffect/runner_cleanup_failure_test.go`——三条 fake-store 故障注入（此前 `fakeStore.Abandon` 的失败路径**零用例**，本缺陷因此无人证伪）：准备阶段失败 / 持有资格检查失败（ErrFenceStale）/ 施加失败可安全重试。**变异自证**：三处恢复 `_ =` ⇒ 三条用例精确转红。
+`Store.LoadAnchor` 的接口契约注释此前写「返回零值锚点会被判成『已写但过期』，
+续跑轮会当场 timed_out」——与实现和测试钉住的行为**完全相反**：
+- `Anchor.State` 把零值 `DeadlineAt` 判 **StateUnwritten**（注释自己强调
+  「零值时刻是『没写过』的存层形态，不是『1970 年就过期了』」）；
+- `Config.Begin` 对 unwritten 落到底部**新开一段 Timeout**（不是
+  `ConstraintExpired`）；
+- `Persist` 的短路条件（existing != nil && !existing.DeadlineAt.IsZero()）对
+  零值锚点不成立 ⇒ 走写入分支，SaveAnchor(now+Timeout)。
+即：零值锚点与 nil **同语义**（unwritten）。注释把故障方向写反了两层：声称的
+后果（当场 timed_out，fail-closed）**不发生**；真实的后果是相反方向
+（fail-open）——续跑轮被当首轮重新开一段 Timeout + Persist 重写锚点 = **总时限
+被静默重置**（正是本包存在要防的那件事）。契约接缝的注释把实现方防御的方向
+指反了，比缺文档更坏。
+改法：**只改注释，不改行为**。注释改为与 `State()` / `Begin()` / `Persist()`
+/ 测试口径逐字一致：零值锚点与 nil 同语义（unwritten）；「返回非 nil 零值锚点」
+的真实危险是「被当首轮重开时限并重写锚点（总时限静默重置）」。
+⚠️ 留待人工定夺（未在本单自行扩大范围）：「返回零值锚点是否应 fail-closed
+（报错或按 expired 收敛）」属**行为变更**（State / Begin / Persist 三处 + 测试
+口径反转），须单独裁决；已在本 issue 下留言记录该口径缺口与裁决选项。
 
-### deadline: LoadAnchor 契约注释对齐实现——零值锚点的真实危险是「总时限静默重置」（#723，**修文档**）
-
-**动机**：`Store.LoadAnchor` 的接口契约注释把零值锚点的故障方向**写反了**：注释称「返回零值锚点会被判成『已写但过期』，续跑轮会当场 timed_out」，而实现与测试钉住的行为恰恰相反——`Anchor.State` 把零值 `DeadlineAt` 判 **StateUnwritten**（零值时刻是「没写过」的存层形态，不是「1970 年就过期了」），`Config.Begin` 对 unwritten 新开一段 Timeout，`Persist` 的短路条件（`existing != nil && !existing.DeadlineAt.IsZero()`）对零值锚点不成立 ⇒ 走写入分支重写锚点。
-
-**改法**：**只改注释、不改行为**。契约改成与 `State()` / `Begin()` / `Persist()` / 测试逐字一致：零值锚点与 `nil` **同语义**（unwritten）；「返回非 nil 零值锚点」的真实危险是「被当首轮重开时限并重写锚点 = **总时限被静默重置**」（fail-open），不是「当场 timed_out」（fail-closed）。
-
-**下游要做什么**：**零改动**（纯文档）。但实现方请按订正后的口径防御：读出的坏数据**不要**归一成零值锚点交差——那会把会话总时限续命，且没有任何信号。
-
-**⚠️ 留待人工定夺**：「返回零值锚点是否应 fail-closed（报错或按 expired 收敛）」属**行为变更**（`State` / `Begin` / `Persist` 三处 + 测试口径反转），本版**未**自行扩大范围，已在该 issue 下留言记录该口径缺口与裁决选项。
-
-### sideeffect: Store 契约的判定次序逐字对齐——互斥写成硬要求（#726，**修文档**）
-
-**动机**：`sideeffect.Store` 的契约文本对**判定顺序**自相矛盾——「硬要求 2」写「已完成 > 结果未知 > 执行中 > 资源被占 > 授予」，而 Acquire 的步骤表把**执行中排在结果未知之前**。同一接口的两份真相源相反，宿主实现者照哪一份写就分叉成两派；而本接口的立论正是「判定顺序……顺序写反的代价是重复施加」。
-
-**旧新对照**：
-
-| 面 | 旧 | 新 |
-|---|---|---|
-| 硬要求 2 的次序 | 已完成 > 结果未知 > 执行中 > 资源被占 > 授予 | **不变**（保留为唯一真相源） |
-| Acquire 步骤表的次序 | 已完成 > **执行中** > **结果未知** > 资源被占 > 授予 | 与硬要求 2 **逐字同序**（结果未知提到执行中之前） |
-| 散文里的步骤编号 | 结果未知（3）/ 执行中（第 2 条） | 随之校准（结果未知（2）/ 执行中（第 3 条）） |
-| 「意图与未知态互斥」 | 只是各转移函数的实现事实 | **新增硬要求 4**（实现义务）+ 写明判定顺序只在互斥被破坏时才影响结论 |
-| 判定实现 | —— | **不变**（互斥成立时调换第 2/3 条不改变任何结论） |
-
-**下游要做什么**：**零改动**（纯文档；判定行为不变）。实现方请按订正后的步骤表实现，并与硬要求 2 对齐——此前两份文本相反，照哪一份写就分叉成两派。
-
-关联问题单：#727（清理失败并进错误链）、#723（锚点契约注释）、#726（判定次序对齐）。
 
 ## [v0.99.3] — 2026-12-13
 
-### 配额账本的余额判定改用不溢出的等价形式：巨大单笔占用不再静默放行（#725，**修 bug，非 breaking**）
+### 修复(scheduling)：配额账本的余额判定改用不溢出的等价形式——巨大单笔占用不再静默放行（#725 P1）
 
-**动机**：配额账本的余额判定写的是 `used + n > limit`。这个加法在**大额单笔占用**下会做 int64 **整数回绕**（回绕成负数）⇒ 比较判假 ⇒ 整单被放行；随后 `used += n` 同样回绕成巨大负数 ⇒ `Remaining()` 变成天文数字 ⇒ 此后**任意**占用都「看起来有余量」——**配额上限被完全击穿**（issue #725，P1）。这不是「边界情况」：门槛是 64 位整数，而额度来自调用方给的 `int64`，一条 `MaxInt64` 的单笔占用就够。
+used+n > limit 在大额单笔占用下会**整数回绕**成负数 ⇒ 比较判假 ⇒ 整单放行，
+随后 used += n 回绕成巨大负数 ⇒ Remaining() 变成天文数字 ⇒ 此后**任意**占用
+都「看起来有余量」——配额上限被完全击穿（issue #725，P1）。
+两处同形同修：
+- scheduling/quota.go Quota.Acquire
+- scheduling/quota_memory.go MemQuotaStore.ReserveLease（额度还要铸进租约）
+判定改写为**不溢出的等价形式**：n > limit-used / Amount > limit-used。
+不变量 used ∈ [0, limit] ⇒ limit-used ∈ [0, limit] ⇒ 这条减法永不溢出；
+used 越界时（limit-used 为负）条件恒真 ⇒ fail-closed 拒绝。
+溢出按 ErrQuotaExhausted 拒绝且**不改账**（余额不足）——与 n<=0 的
+ErrInvalidConfig 分开：巨额占用不是「非法参数」，是「余额不足」。
+回归用例（scheduling/quota_overflow_test.go）：
+- 巨大单笔占用被拒且不改账。**先占 50 再砸 MaxInt64**——回绕只在 used>0 时
+  发生（used=0 时 used+n 不回绕，旧实现恰好也会拒），这个前提是本用例能
+  真正区分溢出与不溢出的关键；
+- 被拒的巨额不得击穿上限（后续占用仍按原上限判定）；
+- 内存配额账本同形。
+变异自证：把两处判定改回 used+n > limit ⇒ 三条用例全红；改回 ⇒ 全绿。
 
-**旧新对照**：
+- 文档(receipt)：回执翻面——#724/#725 关单事实写回仓内快照（v0.99.3）
 
-| 面 | 旧 | 新 |
-|---|---|---|
-| `Quota.Acquire` 余额判定 | `q.used+n > q.limit` ⇒ 大额单笔占用回绕判假 ⇒ **放行** | `n > q.limit-q.used` ⇒ 不溢出 ⇒ **拒绝** |
-| `MemQuotaStore.ReserveLease` 余额判定 | `used+req.Amount > limit` ⇒ 同形放行 | `req.Amount > limit-used` ⇒ 同形拒绝 |
-| 被拒时的账本 | 放行后账本被写成巨大负数 ⇒ `Remaining()` 变天文数字 | **不改账**（余额不足 ⇒ 不动 `used`，重试/回滚路径照旧） |
-| 巨额占用的错误 | 无（静默放行） | `ErrQuotaExhausted`（余额不足）——与 `n <= 0` 的 `ErrInvalidConfig` 分开：巨额占用不是「非法参数」，是「余额不足」 |
-| `used` 已越界时的判定 | —— | `limit-used` 为负 ⇒ 条件恒真 ⇒ **fail-closed 拒绝**（不继续放行） |
+本提交是发版纪律里的 ②′ 回执提交：把本版的可核验事实写回仓内文档，
+让 tag 快照里这些事实**已经在场**（tag 指向含本提交的合并提交）。
+- docs/issue-state.yaml：#724、#725 由 open 翻成 closed。本文件由
+  `make issue-state` 从 GitHub 事实面刷新（本仓唯一允许调 gh 的地方），
+  手改无效、重跑会整份覆盖；
+- README「下游升级须知」本版**不新增行**：v0.99.3 是 patch 且非 breaking
+  （修 bug ⇒ 行为向 godoc 明写承诺回归；scheduling 是 Experimental 包），
+  按 api-compat.md 只在破坏性变更时加行；
+- 演进台账 docs/DISTRIBUTED-EVOLUTION-20261117.md **不新增登记行**：
+  #723–#727 从未进入 §9 登记面，无「状态词」可翻面（登记面记的是演进路线单）。
 
-**为什么这条减法不会溢出**：不变量 `used ∈ [0, limit]` ⇒ `limit-used ∈ [0, limit]` ⇒ 这条减法永不溢出。也就是说判定式在**账本自洽**的前提下是等价改写，在账本**已越界**的前提下是 fail-closed——两种方向都不会让上限失效。
+- 文档(readme)：工程底座表按实测校准（74859 行 / 399 文件 / 483 个测试文件）
 
-**迁移路径（下游要做什么）**：
+本分支新增配额溢出用例（+1 个测试文件）与两处判定改写（+14 行生产代码），
+docsync 门禁的三个确定性量须按实测校准（判相等，不留容差）。
 
-- **宿主代码零改动**：无 import 变更、无既有 API 变更、无签名变更、无新增导出符号；
-- **依赖地板零变化** ⇒ 下游**无需** `go mod tidy`；
-- **靠配额上限做准入的宿主**：无需改动——旧行为是**放行**、新行为是**拒绝**，被拒时账本保持原样，原有的拒绝/降级分支照旧命中；
-- **此前被巨额单笔占用「放行」过的宿主**：升级后同一调用会被拒（`ErrQuotaExhausted`）——这是**恢复**了本包 godoc 早已写明的承诺（「配额判据的本体是**账平**……任何一侧超界都要显式拒绝」「上限在构造期定死」），不是新的故障。
-
-**兼容面**：按 `docs/api-compat.md` 的四类判定，本版**不构成 breaking**：① 旧行为**违反本包 godoc 明写承诺**（上限即硬上限、超界必须显式拒绝），修复属「修 bug（行为向文档承诺回归）」；② 零符号删除、零签名变更、零新增导出符号；③ 依赖地板零变化。`scheduling` 是 **Experimental** 包（since v0.35.0），按 api-compat.md 本就不因行为变更而违约——但**仍须进 CHANGELOG**（这一步最容易被漏）。
-
-**新增用例**：`scheduling/quota_overflow_test.go`——① 巨大单笔占用被拒且不改账（**先占 50 再砸 `MaxInt64`**：回绕只在 `used>0` 时发生，`used=0` 时旧实现恰好也会拒，这个前提是本用例能真正区分「溢出」与「不溢出」的关键）；② 被拒的巨额不得击穿上限（后续占用仍按原上限判定）；③ 内存配额账本（`MemQuotaStore`）同形。
-
-**变异自证**：把两处判定改回 `used+n > limit` ⇒ 三条用例全红；改回 ⇒ 全绿（判据有牙齿，不是恒绿）。
-
-关联问题单：#725。
 
 ## [v0.99.2] — 2026-12-13
 
-### 编排续跑的单调序号闸：接上 Commit 出口 + 已落库地板不再被回滚清掉（#724，**修 bug，非 breaking**）
+### 修复(checkpoint)：SeqGate 接上 Commit 出口——已落库地板不再被回滚清掉、在途集不再无界增长（#724）
 
-**动机**：v0.99.1 把闸的机制单源上提到 `oekit/pkg/seqgate`（#664 第一件），但**两处收尾没做完**——收编时钉的上游版本是 pkg v0.80.0，而 v0.80.0 随收编件带进了两处同源缺陷；其中第二处必须在**收编方侧**补上游没有的调用约定。
+kernel#724 报的 P0 有两条后果，同一根因：把「已落库地板」与「在途集」同构在一张
+表上。本仓 v0.99.1 已把闸的机制单源上提到 oekit/pkg/seqgate，但两处收尾没做完：
+① 地板被回滚清掉：收编时钉的 pkg v0.80.0 与旧实现同形态——Release 在在途集归空时
+   连 Seed 建立的持久化地板一起删掉 ⇒ 重启回灌后的第一次落库抖动就放行陈旧慢写
+   （恢复点静默回退，正是这道闸要防的那件事）。修法：地板抬到上游修正版 v0.80.1
+   （已落库地板与在途集分作两格，地板永不因回滚而消失）。
+② 在途集无界增长：接口面没有「已落库 ⇒ 可从在途集摘除」的出口，成功序号永远留在
+   在途集里 ⇒ 长 run 下确定性内存增长，且「在途」这一语义本身失真。修法：接上上游
+   的 Commit 出口——本包新增 SeqGate.Commit(runID, seq)（additive，Stable 允许），
+   Committer.Commit 与 CommitFenced 在存储侧写成功后调它，写失败仍走 Release 回滚。
+改动面：
+- checkpoint/seqgate.go：新增 Commit 转发；Accept / Release 的文档纠正为上游修正后
+  的地板语义（原文仍在讲「在途集归空即删记录」＝已被上游推翻的旧口径）。
+- checkpoint/cas.go / checkpoint/fence.go：落库成功后 Commit，失败后 Release。
+- checkpoint/seqgate_724_test.go：两条回归用例——① Seed 地板在回滚后仍在（陈旧慢写
+  仍被拒）；② 连续落库后在途集不随历史增长（并钉 Commit 与 Release 互斥）。
+- README.md：工程底座表按实测校准（74832 行 / 399 文件 / 482 个测试文件）。
+下游要做什么：宿主代码零改动；若直接用 SeqGate（不经 Committer）且此前只调
+Accept/Release，须在落库成功后补调 Commit——否则在途集仍会增长。
 
-**旧新对照**：
+- 杂务(deps)：oekit/pkg 地板 v0.80.0 → v0.80.1（上游 P0 语义修正版）
 
-| 面 | 旧（v0.99.1） | 新（v0.99.2） |
-|---|---|---|
-| 上游版本 | `oekit/pkg v0.80.0` | `oekit/pkg v0.80.1`（已落库地板与在途集分作两格 + 新增 `Commit` 出口） |
-| `Release` 后的地板 | 在途集归空即删记录 ⇒ **Seed 建立的已落库地板被一并清掉**（地板从 5 跌到「无」） | 地板 = max(已落库地板, 剩余在途最大值) ⇒ **已落库地板永不因回滚而消失** |
-| 已落库序号的出口 | 无（接口面没有「已落库 ⇒ 可从在途集摘除」的出口） | 新增 `SeqGate.Commit(runID, seq)`（additive）；`Committer.Commit` / `CommitFenced` 在存储侧写成功后调它 |
-| 在途集增长 | 成功序号永不离场 ⇒ 长 run 下无界增长 | 写成功后摘除 ⇒ 在途集与**未决在途提交数**成正比 |
-| 导出符号 | — | **新增 1 个方法**（`Commit`）；零删除、零签名变更、既有方法语义不变 |
+pkg v0.80.1 修正 seqgate 的两处同源缺陷（pkg#770 / kernel#724 同源）：
+① 回滚不再清掉 Seed 建立的已落库地板（此前陈旧慢写畅通无阻＝恢复点静默回退）；
+② 新增 Commit 作为「已落库」的唯一出口，成功序号不再永留在在途集。
+本仓 checkpoint 已于 v0.99.1 改指该包（机制单源上提，#664 第一件），故地板抬到
+上游修正版——收编方侧与上游同口径。
+下游要做什么：go mod tidy（地板抬升，不跑会红）。
 
-**两条后果**（同一根因：把「已落库地板」与「在途集」同构在一张表上）：
+- 杂务(releasecheck)：v0.99.1 2f1f788 登记 legacyMixed
 
-① **恢复点静默回退**（P0）：`Seed` 建立的基线不在在途集里，`Release` 在在途集归空时连它一起删掉 ⇒ 重启回灌后的第一次落库抖动就放行陈旧慢写（seq=3 的慢写畅通无阻）——正是这道闸立论要防的那件事；
-② **在途集无界增长**：没有「已落库 ⇒ 可摘除」的出口 ⇒ 长 run 下确定性内存增长，且「在途」这一语义本身失真（在途集里混着早已落库的序号）。
+发版纪律门禁在 v0.99.1 的 tag 快照上抓到一处「混装提交」：#729 的主提交
+2f1f788 把 go.mod/go.sum（oekit/pkg 地板 v0.78.0→v0.80.0）与门面代码
+（checkpoint/checkpoint.go 删本地实现 + checkpoint/seqgate.go 新增薄封装）装在同一个
+提交里——类型标签只能有一个，否则行为变更会落进「依赖地板」段，下游扫 breaking 时
+看不见。
+本应拆成两个提交（未发布的提交改写历史是安全的），但本提交已随 v0.99.1 的 tag 与
+GitHub Release 发布（2026-12-12）：
+- tag 不可删改、**同一号不可重发**（重发会使已缓存消费方集体中毒）；
+- main 被并发会话持续推进，在共享 main 上强推重排历史会令全部在途分支失效。
+⇒ 按门禁自带的路径登记 `releasecheck.legacyMixed`（闭合清单，只减不增）并写明为什么
+修不了。依赖部分是门面上提 pkg/seqgate 子包的唯一入口，与门面改指互为因果（不改指
+就编译不过）；行为变更已在 CHANGELOG v0.99.1 段写明（导出符号零变更、判定语义逐字
+不变、下游须 go mod tidy），**未藏进依赖段**。
+本提交只改判据数据表，不改任何判据。
 
-**迁移路径（下游要做什么）**：
 
-- **宿主代码零改动**：无 import 变更、无既有 API 变更；
-- **依赖地板抬到 `oekit/pkg v0.80.1`** ⇒ 下游 `go mod tidy` 必须跑（不跑会红，而报错只说 `updates to go.mod needed`，不提原因）；
-- **直接用 `SeqGate`（不经 `Committer`）的宿主**：此前只调 `Accept` / `Release` 的，**建议**在落库成功后补调 `Commit`（否则在途集仍会随历史增长——与本版之前同形态，本版只是把出口接上了）。经 `Committer.Commit` / `CommitFenced` 落库的**无需改动**（已自动接上）；
-- ⚠️ **错误哨兵不变**：`errors.Is(err, checkpoint.ErrStaleSeq)` 仍为真；`errors.Is(err, seqgate.ErrStaleSeq)` 仍为**假**（宿主请只判本包哨兵）。
+- 文档(checkpoint)：Last 的口径改写为「地板」——与上游修正后的语义对齐（#724）
 
-**兼容面**：按 `docs/api-compat.md` 的四类判定，本版**不构成 breaking**：① `Release` 后的地板不再跌到「无」是**行为向文档承诺回归**（本包 godoc 早已写明「只有在没有剩余在途值时（本来就没有地板）才删记录」——`Seed` 场景下「本来就有地板」，旧实现违背了自己的前提）；② `Commit` 属「新增导出符号」；③ 零符号删除、零签名变更、零既有方法语义变更。`checkpoint` 保持 Stable（since v0.33.0）。
+Last 此前写「返回该 RunID 已接受的最大序号」。改指上游 pkg/seqgate 且地板修正后
+（v0.99.2），它的准确含义是**地板** = max(已落库地板, 剩余在途最大值)：
+- 已落库地板由 Seed / Commit 建立，回滚**永不**把它清掉（issue #724 的 ①）；
+- 在途值是尚未宣布成败的序号，成功落库后由 Commit 摘除。
+行为不变（本次只改文档口径），但读者据此才能判断「Last 为 0 ⇒ 无记录」与
+「Last 即已落库地板」两种读法在什么序列下成立。
+同批：README 工程底座表按实测校准（生产代码行数 74841 → 74845）。
 
-> ⚠️ **口径更正**：v0.99.1 的「后续」段曾把 #724 的收编方侧修法预判为「语义修正 ⇒ 落 minor 版本边界 + BREAKING 标注」。按 `docs/api-compat.md`「**修 bug（行为向文档承诺回归）**……不是 breaking」与「v0.y 阶段 patch 不 breaking」的明文口径，本版实际可观测变化只有一处——`Release` 在**有已落库地板**时不再把地板清零——正是本包文档承诺的行为 ⇒ 落 **patch（v0.99.2）**，不作 BREAKING 标注。若下游认为该形态仍须按 breaking 处置（要求升到 minor），本版代码与语义无需改动，另发一版 minor + BREAKING 段即可。
+- 文档(readme)：工程底座表按实测校准——74790 行 → 74799 行
 
-**新增用例**：`checkpoint/seqgate_724_test.go`——① `Seed` 地板在回滚后仍在（陈旧慢写仍被拒）；② 连续落库后在途集不随历史增长；③ `Commit` 与 `Release` 互斥。
+legacyMixed 登记（#731）给 cmd/releasecheck/main.go 加了 9 行数据表条目 ⇒ 工程底座表的
+生产代码行数随之变化（文件数不变）。docsync 的这两个数**判相等不留容差**。
 
-关联问题单：#724（收编方侧同源修法）、pkg#770（上游修正）、#664（收编提案第一件）。
 
 ## [v0.99.1] — 2026-12-12
 
-### 编排续跑的单调序号闸：机制单源上提到 oekit/pkg/seqgate（#664 第一件，**零行为变化**）
+### 重构(checkpoint)：SeqGate 改指上游 pkg/seqgate——机制单源上提，对外 API 不变
 
-**动机**：`checkpoint.SeqGate`（按键单调序号闸 + 在途精确回滚）是**概念域为通用原语**的自洽件——它只消费「键 + 序号」，不认识编排的任何类型（依赖仅 sync + oekit/errors）。按三层判据它应当下沉 oekit，让机制只有一份实现（#664 C 组第一件）。本版把机制上提到 `github.com/oekit/pkg/seqgate`（pkg v0.80.0），本仓只留**编排层薄封装**。
+收编自本仓 #664 的 C 组第一件（上游提案 oekit/pkg#766，pkg v0.80.0 已发布）：
+「按键单调序号闸 + 在途精确回滚」的**机制**单源上提到 github.com/oekit/pkg/seqgate，
+本仓只留**编排层薄封装**。
+- checkpoint/checkpoint.go：删掉本地的 SeqGate 实现（144 行）与随之无用的 sync 导入；
+- checkpoint/seqgate.go（新）：type SeqGate struct{ g *seqgate.Gate } +
+  NewSeqGate/Seed/Accept/Last/Release 薄封装——编排键 RunID → 上游的「键」，
+  快照 Snapshot{RunID, Seq} → 上游的 (键, 序号)；
+- 错误哨兵：本包 ErrStaleSeq **保持自己的值**（Stable 承诺 + 既有错误文案逐字不变），
+  上游 seqgate.ErrStaleSeq 只作分类映射的来源 ⇒ errors.Is(err, checkpoint.ErrStaleSeq)
+  仍为真（两个哨兵不是同一个值，宿主请只判本包哨兵）；
+- go.mod：oekit/pkg 地板 v0.78.0 → v0.80.0（新增 seqgate 子包）。
+判定语义逐字不变：上游包随迁了本仓既有用例（pkg/seqgate/seqgate_test.go 15 条），
+本仓编排层用例（seqgate_inflight_test.go / seqgate_regression_test.go / seed_test.go）
+**原样保留、零改动、全部通过** ⇒ 编排语义零回归。
+本地验证：go build ./... ✅；go test ./checkpoint/... ./commitgate/... ✅；
+go mod tidy -diff 干净 ✅；seamcheck 接缝集合与基线一致（调用点 615 vs 基线 605 的
++10 是 main 上既有的漂移，非本次引入 ⇒ 基线不动）✅。
 
-**旧新对照**：
+- 文档(issue-state)：刷新——#723/#724/#725/#726/#727 入表（open）
 
-| 面 | 旧 | 新 |
-|---|---|---|
-| 实现位置 | `checkpoint/checkpoint.go` 内 144 行本地实现 | `checkpoint/seqgate.go` 薄封装（`g *seqgate.Gate`），机制在 `oekit/pkg/seqgate` |
-| 判定语义 | — | **逐字不变**（上游包随迁了本仓既有用例 15 条） |
-| 导出符号 | `SeqGate` / `NewSeqGate` / `Seed` / `Accept` / `Last` / `Release` | **零增零删零改签名** |
-| 错误哨兵 | `checkpoint.ErrStaleSeq` | **保持本包自己的值**（Stable 承诺 + 既有错误文案逐字不变）；上游 `seqgate.ErrStaleSeq` 只作分类映射的来源 ⇒ `errors.Is(err, checkpoint.ErrStaleSeq)` 仍为真 |
-| 依赖地板 | `oekit/pkg v0.78.0` | `oekit/pkg v0.80.0`（新增 seqgate 子包） |
+`make issue-state` 重跑（联网取 GitHub 真实状态）：本轮新开的 5 张单全部入表，
+其中 #724 是 checkpoint.SeqGate 的 P0（同形态缺陷，收编方侧同源修法由它跟进）。
+门禁（make ledgercheck）只读本文件、不联网 ⇒ 发版前必须刷新，否则台账引用到的
+单号状态是旧快照。
 
-**迁移路径（下游要做什么）**：
+- 文档(checkpoint)：回写机制单源位置——闸已上提 oekit/pkg/seqgate
 
-- **宿主代码零改动**：无 import 变更、无 API 变更、无行为变更 ⇒ 只用 `checkpoint` 包的宿主**不需要改任何一行**；
-- **唯一要做的一件事**：依赖地板抬到 `oekit/pkg v0.80.0` ⇒ 下游 `go mod tidy` 必须跑（不跑会红，而报错只说 `updates to go.mod needed`，不提原因）；
-- ⚠️ **两个哨兵不是同一个值**：`errors.Is(err, seqgate.ErrStaleSeq)` 为**假**（宿主请只判 `checkpoint.ErrStaleSeq`）——这一条已写进包注释与 `docs/USAGE.md`；
-- 本仓编排层用例（`seqgate_inflight_test.go` / `seqgate_regression_test.go` / `seed_test.go`）**原样保留、零改动、全部通过** ⇒ 编排语义零回归。
+「按键单调序号闸 + 在途精确回滚」的机制单源上提到 oekit/pkg/seqgate（pkg v0.80.0，
+收编自 #664）⇒ 仓内三处口径同步回写，避免文档继续把实现说成「在本仓内」：
+- README.md 包表 checkpoint 行：注明闸的机制在上游、本仓只留薄封装，
+  对外签名与错误哨兵逐字不变；
+- docs/USAGE.md：序号单调闸一节加来源与判定口径提示（宿主照旧判
+  errors.Is(err, checkpoint.ErrStaleSeq)）；顺带修正同节「Release 回滚到前一个值」
+  一条里「内部靠 prev 一格」的旧说法——实现自 #216 起就是**每键在途序号升序切片**
+  （多格，任意回滚顺序都成立），不是单格 prev；
+- api-lifecycle.yaml checkpoint 条目：Stable 理由补「机制跟随上游、上游为
+  Experimental 包；本仓只留薄封装」的事实（不新增 follows_upstream 字段——
+  checkpoint 的其余契约面并不跟随上游，逐包声明会过宽）。
 
-**兼容面**：零导出符号删除、零签名变更、零可观测语义变更；`checkpoint` 保持 Stable（since v0.33.0）。**不涉及 BREAKING**。
 
-**后续（本版不含）**：上游已把同形态缺陷按 P0 修正（`pkg#770` → pkg v0.80.1：已落库地板与在途集拆两格 + 新增 `Commit` 出口），收编方侧的同源修法由 **#724** 跟进（语义修正 ⇒ 落 minor 版本边界 + BREAKING 标注），与本版**不混装**。
+- style+docs(checkpoint): gofmt 尾行 + 工程底座表按实测校准（74790 行 / 399 文件）
 
-关联问题单：#664（第一件）、#724（后续语义修正，未含在本版）。
+两处机械修正，都是本 PR 收编切片与文档校准的尾巴：
+- `gofmt`：删掉本地 SeqGate 实现时切口停在 Store 接口之后，留下一行文件尾空行 ⇒
+  `gofmt -l` 判红（CI 的 fmt-check 步骤）。`gofmt -w` 修掉，无行为变化；
+- 工程底座表：生产代码行数按实测从 74791 校准为 **74790**（gofmt 删掉那行尾空行
+  后少 1 行），文件数 398 → **399**（本 PR 新增 checkpoint/seqgate.go 一个生产
+  文件）。docsync 的这两个数**判相等不留容差**。
+包表里 checkpoint 那一行的行数（1440）**不在本 PR 改**：它在 main 上就已是旧口径
+（实测 1587，25% 相对容差内），与本次改动无关，不在此处顺手校准。
+
 
 ## [v0.99.0] — 2026-12-12
 
-### 分类面补超时形态：超时 → uncertain（#686，**BREAKING**）
+### 新增(sideeffect)：Classify 补超时形态——timeout→uncertain 与存储面闭环（#686）
 
-**动机**：副作用执行后的第四种不确定态是**超时**——调用返回 deadline exceeded 时，动作**可能已施加也可能没有**（请求根本没送到，或远端已执行、只是响应在回程丢了）。这正是 `sidetest` 的 uncertain 存储面设计要接的形态，但分类面 `sideeffect.Classify` 的入参面（`Outcome, err`）此前不会把超时 err 归入任何可判定结论 ⇒ 宿主现状各自裁决（仓内 `pipeline/retry.go` 手写「超时→按未施加重试」的保守假设，注释自认靠业务幂等键兜底），**「按未施加」与「按已施加」两种口径并存**。
+Classify 缺超时形态：err 含 deadline/timeout 时动作可能已施加也可能没有，
+这正是 uncertain 存储面设计要接的形态，但分类面没有对应出口。宿主现状
+各自裁决（超时→按未施加重试的保守假设），「按未施加」与「按已施加」两种
+口径并存。
+修法：
+- Classify 增第四形态：err 是超时/截止 → ClassUncertain（ok=true，施加
+  与否不可知），优先于 outcome 映射（零值 Outcome=Applied，超时路径上
+  调用方往往只拿到零值 outcome + 超时 err，先按 outcome 映射会误判成已施加）；
+- TimeoutDetector 可注入（网关 504 / 自研 deadline 哨兵），默认判
+  context.DeadlineExceeded；
+- sidetest 增「timeout→uncertain→resolve」闭环用例：分类面出口与存储面
+  MarkUncertain/ResolveUncertain 必须对得上；
+- 冻结测试钉超时判定口径。
+Refs #686
 
-更要命的是 `sideeffect.Outcome` 的**零值就是 `OutcomeApplied`**：超时路径上调用方往往只拿到零值 outcome + 超时 err ⇒ 旧实现不是「没有对应出口」，而是**出口指向了错误结论**（超时被判成「动作已/应执行」）。
+- 文档(release)：v0.99.0 发版准备——CHANGELOG BREAKING 段（#686 超时→uncertain）+ README 下游升级须知 + issue-state 刷新
 
-**旧新对照**：
+#686 的实现已由 PR #721 合入 main（fd2afc65），但落在 tag v0.98.1 之后，
+尚未进入任何发布版本 ⇒ 本版补发。
+版本位依据：`sideeffect` 在 api-lifecycle.yaml 是 Stable（since v0.33.0），
+`Classify` 在超时输入上的判定结论变化属 docs/api-compat.md 四类 breaking
+之第 2 类（改语义）⇒ 按「v0.y 阶段 patch 不 breaking、minor 允许 breaking」
+的承诺，落在 minor 边界 v0.99.0，并在 CHANGELOG 显式标注 BREAKING
+（动机 / 旧新对照 / 迁移路径三件齐）。
+- CHANGELOG：新增 v0.99.0 段（BREAKING 三件齐 + 实现出处）；
+- README：下游升级须知表新增 v0.99.0 行（迁移路径三档）；
+- docs/issue-state.yaml：686 → closed。
+Refs yi-nology/goagent-kernel#686
 
-| 输入 | 旧 `Classify(outcome, err)` | 新 `Classify(outcome, err)` |
-|---|---|---|
-| `err` = 超时（`context.DeadlineExceeded` 形态），`outcome` = 零值（`OutcomeApplied`） | `(ClassApplied, true)`——误判「已施加」 | `(ClassUncertain, true)`——施加与否不可知 |
-| `err` = 超时，`outcome` = `OutcomeContended` | `(ClassFailed, true)` | `(ClassUncertain, true)` |
-| `err` = 非超时（任意 outcome） | 不变 | 不变（逐字相同） |
+- 文档(readme)：工程底座生产代码行数按实测校准（rebase 后重算）
+- 文档(evolution)：总纲 #529/#547 保持 open（路线载体口径）——L4/L5/L6 成员全关、routecheck 绿
+- 文档(evolution)：总纲 #529/#547 阶段收口登记——L4/L5/L6 全成员已关 + routecheck 绿
 
-**迁移路径**：
-
-- **宿主若依赖「超时 = 未施加 → 直接重试」**：这正是本版要纠正的误判，须改走 uncertain 语义——落未知态 → 对账裁决（确认未生效才可重试 / 确认已生效则记结果）。`sidetest` 的「timeout→uncertain→resolve」闭环用例即该路径的可执行样例（分类面出口必须与存储面 `MarkUncertain` / `ResolveUncertain` 对得上）。
-- **宿主若要保留旧口径**：`Classify` 默认已切，不能再靠它；须在调用前自行判超时并绕开分类面，或显式复核返回的 `ClassUncertain` 后按旧口径处置。
-- **超时判定可注入**：`sideeffect.TimeoutDetector` 默认判 `context.DeadlineExceeded`；宿主的自有超时形态（网关 504 等包装错误）注入自有判定器即可，不必改本包。
-- **兼容面**：零导出符号删除、零函数签名变更——变的是 `Classify` 在**超时输入**上的判定结论（`docs/api-compat.md` 四类 breaking 之第 2 类「改语义」）。`sideeffect` 是 Stable 包（since v0.33.0），故本变更按破坏性变更流程落在 **minor 版本边界**（v0.99.0）并在此显式标注 BREAKING（声明面保持 Stable + 本段起草 BREAKING + 实现与 `sidetest` 同批落库 + 本段动机/对照/迁移三件齐 + minor 边界）。
-
-- **实现**（PR #721）：`sideeffect/classify.go` 增超时形态与可注入判定器；`sidetest` 增「timeout→uncertain→resolve」闭环用例；`sideeffect/classify_test.go` 冻结超时判定口径。
-
+- 格式(sidetest)：gofmt 修正（#686）
 
 ## [v0.98.1] — 2026-12-12
 
-> **版本号说明**：v0.98.0 的 git tag 因发版门禁作废（区间内混装提交 a14d78c——依赖文件与非依赖文件同提交）未发 GitHub Release，且该 tag 内容已进入 sumdb 与三家公共代理（**原号不可复用**）——混装按「已发布历史不可重写」登记 `releasecheck.legacyMixed`（拆分重排在被并发持续推进的 main 上不安全，理由见该登记条目），本版为实际首发。**勿钉 v0.98.0**（tag 已删除，代理缓存可能仍可解析到旧历史）。
+### 新增(statemachine)：补决策节点三条终态边——approved→succeeded / waiting→failed / waiting→skipped（#689）
 
-### 转移表决策终态边 + drain 兼容门面 + Must 口径成文 + commitgate 字段收敛 + 凭据铸造单源（#689 / #662 / #694 / #698 / #693）
+- approved → succeeded：闸节点批准后无剩余执行（决策即完成）。经 approved 中转保留治理语义——waiting_approval → succeeded 单跳仍非法，faultmatrix 的「接管方跳过审批」探针原样保留（该探针以表为最后防线，单跳旁路必须被拒；approved→running→succeeded 本就合法，多步旁路由调用方令牌校验挡）
+- waiting_approval → failed：决策处理失败（输入解析 / 摘要不一致 / OnDecision 回调报错）
+- waiting_approval → skipped：拒绝且策略 FailSkip（sop.FailSkip 的状态面结论，与 running→skipped 同族）
+- 零测试改动：正用例遍历全表自动覆盖、负用例取派生补集自动排除、链模型自洽（20/20 不变）、终态派生自动跟随
+- 下游证据：goagent-runtime 探针实测 26 次非法迁移（#228 回帖），四类真实路径全部由这三条边 + 幂等自环承接
+- docsync：README 生产行数 74614 → 74624
 
-- **`statemachine` 决策节点三条终态边**（#689，PR #716）：① `approved → succeeded`——闸节点批准后**无剩余执行**（决策即完成）；经 approved 中转保留治理语义，`waiting_approval → succeeded` **单跳仍非法**（接管方跳过审批的探针原样保留，多步旁路由调用方令牌校验挡）。② `waiting_approval → failed`——**决策处理失败**（输入解析 / 摘要不一致 / OnDecision 回调报错），不是「被拒」。③ `waiting_approval → skipped`——**拒绝且策略 FailSkip**（sop.FailSkip 的状态面结论，与 running→skipped 同族）。与 #678 两条边同一族裁决；正用例遍历全表自动入判、负用例取派生补集自动排除、终态派生自动跟随，零测试改动。下游证据：goagent-runtime 探针实测 26 次非法迁移（runtime#228 回帖）。
-- **`drain` 转纯别名/单条转发 Deprecated 兼容门面**（#662，PR #710，附登记面版本订正 PR #715）：核心已上抛 `oekit/concurrency v0.47.0`，本包降为转发门面并标注 Deprecated——消费方 import 路径不变，新代码直接用 concurrency 侧原语。
-- **`MustTransition` 口径成文**（#694，PR #714）：包注释写明 Must 取「必须成立的迁移检查」义、**不 panic**、调用方**必须接返回值**（不接 = 静默吞掉非法迁移）——Go 惯例歧义的澄清（文档面，零 API 变更）。
-- **`commitgate.AlreadyCommittedError.Prev` 改可读快照**（#698，PR #719）：导出字段的类型此前未导出（包外 `As` 到该错误后读不到任何字段，成死重），收敛为可读快照并保留 Status/Branch/PrevSeq 单源。
-- **随机凭据铸造单源 `stringx.RandomToken` + 失败形态收敛**（#693，PR #720）：sideeffect/ownership/handoff 三份逐字同形的 `rand.Read`+hex 拷贝删除、四包统一走与 `taskboard.MintLeaseToken` 同一实现路径；失败形态统一 error——ownership（`ErrMintCredential`）/ handoff（`ErrMintToken`）/ coord 上抛哨兵，`sideeffect.MintHolder` 因 Stable 改签名属 BREAKING 保留 panic、additive 补 `TryMintHolder` + `ErrMintHolder` 供 error 接线；error-semantics 四段同步（含 panic 裁决理由）。
+### 修复(releasecheck)：legacyMixed 登记 a14d78c——drain 门面混装提交（#710）
 
-五条均 additive / 文档面：**零既有导出符号消失、零 API 签名变更、依赖地板零变化**。
+三条依据（详见条目）：① 窗口已随 v0.98.0 tag 进 sumdb 与三家公共代理
+（该号已烧，改发 v0.98.1）；② main 被并发会话持续推进（#715/#718/#719
+叠加），强推共享 main 实测被 force-with-lease 拦下；③ 改写会让全部在途
+分支（#711/#717）失效。依赖部分（concurrency/logx/pkg 三地板）与门面
+代码互为因果，行为变更已在 CHANGELOG 段写明、未藏进依赖段。
+
+### 修复(cred)：随机凭据铸造单源 stringx.RandomToken + 失败形态收敛（#693）
+
+sideeffect/ownership/handoff 三份逐字同形的 rand.Read+hex 拷贝且失败语义
+与 taskboard 分裂（三 panic 一 error）。宿主想统一按「铸造失败可观测、
+可重试」接线时，三包没有任何可判错误值；三份拷贝也意味着算法/长度演进
+要改四处。
+修法（单源 + 失败形态收敛）：
+- 铸造原语单源 oekit/pkg/stringx.RandomToken（与 taskboard.MintLeaseToken
+  同一实现路径）；四包不再手写 rand.Read + hex。
+- 失败形态统一 error（与 taskboard.ErrMintToken 同向）：ownership
+  （Experimental，ErrMintCredential）/ handoff（Experimental，ErrMintToken）
+  / coord 改上抛；sideeffect.MintHolder 保留 panic（Stable 导出面改签名属
+  BREAKING，三条不可恢复裁决理由已成文），additive 补 TryMintHolder +
+  ErrMintHolder 供 error 接线。
+- error-semantics.md 四段同步（含 panic 裁决理由）。
+Refs #693
+
+### 修复(commitgate)：AlreadyCommittedError.Prev 改可读 Record 快照——未导出字段死重收敛（#698）
+
+Prev 暴露未导出类型 record，外部消费方 As 到错误后读不了任何字段——
+字段成死重；error-semantics 写的「读先前提交者与状态」实际只能靠并存的
+Status/Branch/PrevSeq（信息重复）。
+修法（字段面收敛，Stable 包零符号消失）：
+- 删内部 record（与 store.Record 一一同构的第二份类型），Prev 改为
+  已导出的 Record 快照（含 Token，对账谁的占用还在闸上）；
+- Status/Branch/PrevSeq 与 Prev.* 同源单源；Error() 文案改读导出字段；
+- error-semantics.md 两行同步；用例断言 Prev 全字段可读且与导出字段同源。
+Refs #698
+
+### 修复(drain)：门面登记面版本订正 v0.46.0 → v0.47.0——抢发插曲后的散文漂移（#662）
+
+drain 实际随 oekit/concurrency **v0.47.0** 发布（v0.46.0 被并行会话抢发，
+tag=283e74f 不含 drain，git merge-base 已证 NOT-IN-v0.46.0 / IN-v0.47.0）。
+门面 PR #710 的七处登记面（drain.go 包头 / api-lifecycle reason / policy
+modules notes + facades desc / README 包表 / HOST-SURFACE / OVERLAP §四）写于
+抢发发现之前，停在旧假设 v0.46.0——消费方照它去 v0.46.0 找 drain 包会找不到
+（「文档说好的，程序就是跑不通」的同形漂移）。USAGE §3.8.2 当时已改对
+（v0.47.0），本次以它为准统一七处。
+纯散文订正：零代码/零 API/零依赖变化。archcheck（2 门包）/ apilifecheck /
+docsync / go build 全绿。
+
+### 重构(drain)：转纯别名/单条转发 Deprecated 兼容门面——核心已上抛 oekit/concurrency v0.47.0（kernel#662 / concurrency#476）
+
+优雅排水（在途集合收敛 + 预算强杀 + ctx 取消脱钩三合一）已整体上抛上游
+github.com/oekit/concurrency/drain（提案 concurrency#476，PR #477 逐字等价
+移植 + 三组语义钉子用例随迁；v0.46.0 被并行会话抢发后按「改发下一版」纪律
+随 v0.47.0 首发）。本包收敛为纯类型/常量别名 + 单条上游转发门面：
+DrainBudget/Turns/SessionTurns 类型别名（编译期同一）、DefaultTimeout 常量
+别名、ErrDeadline 变量别名、Budget/ShutdownBudget/Drain/DetachCtx/DrainSession
+单条转发——调用面逐字兼容，宿主零改动；facade_test.go 钉编译期同一性 +
+负值透传/缺省归一冒烟。受 harness-facade-stays-facade 门禁约束不得回胖
+（policy facades 段登记 drain，archcheck 实测 2 个门面包），计划下一 minor 拆除。
+上游定级 Experimental since v0.47.0（初值如实：判据面在 kernel 已 Stable
+冻结，但上游仓尚无存活过一个 minor 的版本）；本包 level 维持 Stable、reason
+记门面与替代路径（egress 同款）。
+登记面同步：policy modules requires 改 ext:concurrency + facades 段登记、
+api-lifecycle reason 记上抛与替代路径、README drain 行（320→61 行/依赖列改
+oekit/concurrency）、USAGE §3.8.2 加门面通告（教学代码块经门面逐字有效）、
+HOST-SURFACE/OVERLAP §四总表标 Deprecated 门面、seam 基线随迁刷新
+（drain.Turns/SessionTurns 两接缝归上游，97→95/568→566）、site regen。
+地板：concurrency v0.45.0 → v0.47.0（连带 logx v0.15.1 / pkg v0.78.0，
+MVS 随上游）。
+* docs(readme): 底座计数按 docsync 实测改本分支真值（73828/394/475）
+* docs(readme): 底座计数取本分支真值（73843/394/475）
+* chore: seam 基线补登记 sidetest.EventStoreFactory（99/605）+ 底座计数取本分支真值（74614/398/481）
+
+- 文档(release)：窗口补 #693 条目（PR #720 入窗口）+ issue-state 刷新
+- 文档(release)：v0.98.1 发版准备——版本翻面（v0.98.0 作废）+ CHANGELOG 四单段 + issue-state 刷新（#689 / #662 / #694 / #698）
+
+v0.98.0 的 tag 因发版门禁作废未发布且已进 sumdb（原号不可复用）⇒ 弃号
+改发 v0.98.1；CHANGELOG 段补 #698（PR #719 已入窗口）、README 须知行
+翻面并补 ④ 动作项；issue-state 随 #698 关闭刷新。
+
+- 文档(release)：v0.98.0 发版准备——CHANGELOG 三单段 + README 下游升级须知 + issue-state 刷新（#689 / #662 / #694）
+
+三条本轮收口的变更进 v0.98.0：
+- statemachine 决策节点三条终态边（#689，PR #716）——approved→succeeded /
+  waiting→failed / waiting→skipped，旁路探针保留单跳非法；
+- drain 转 Deprecated 兼容门面（#662，PR #710 + 登记面订正 PR #715）；
+- MustTransition 口径成文（#694，PR #714）——不 panic、必须接返回值。
+全 additive：零既有导出符号消失、零 API 签名变更、依赖地板零变化 ⇒
+下游无需 go mod tidy。
+
+- 文档(statemachine)：写明 Must 的口径——MustTransition 不 panic，必须接返回值（#694）
+
+issue #694 指出：statemachine.MustTransition 是**全仓唯一的导出 Must\* 函数**
+（已实测：`grep -rn '^func Must[A-Za-z]*(' --include='*.go'` 全仓仅 1 处），
+返回 error 而不 panic ⇒ 按 Go 惯例（regexp.MustCompile 等「失败即 panic」）
+调用方写 `MustTransition(a, b)` 不接返回值时，非法迁移被**静默吞掉**。
+裁决（走 issue 自己留的那条出路）：**Must 在本仓取「必须成立的迁移」义，
+不是 Go 惯例的 panic 约定** ⇒ 不改名、不改签名、不动 Stable 包的导出面，
+只把口径写进**包注释 + 函数注释 + USAGE.md 的坑位清单**三处。
+为什么这是唯一合理解：
+- 本包的函数注释本来就写着「MustTransition 非法转移返回错误（repo 条件 UPDATE
+  前的快速失败）」——**仓内自有口径早已存在**，缺的是把它放到读者第一眼能看见的地方；
+- 改名 = 删/改名导出符号 = Stable 包 breaking（api-compat.md 第 4 类）⇒ 要走
+  minor + BREAKING 段 + Deprecated 过渡 + 下游迁移成本，而收益只是消一个命名 nit；
+- 真正的痛点是「读者误判 panic 边界」，写口径即可解决，且**零破坏面**。
+行为面早有机器覆盖：TestIllegalTransitions / TestMustTransitionUnknownStatus
+（非法迁移返回 error、不 panic）⇒ 本次**只补文档**，不动行为、不加符号、不改导出面。
+连带：README 工程底座表的生产代码行数按 docsync 门禁重算校准
+（74874 → 74898；本提交加的注释行计入生产行数）⇒ docsync 绿。
+验证：gofmt 干净；go build ./statemachine/... 通过；go test ./statemachine/... 全绿；
+go run ./cmd/docsync ⇒ README 与仓库一致。
+Refs yi-nology/goagent-kernel#694
+
 
 ## [v0.97.0] — 2026-12-12
 
@@ -12234,7 +12553,7 @@ golangci-lint ✅ 0 issues
 
 - 文档(overlap)：复核并更正 §四 的结论——补完整映射表，删掉一句不实断言
 
-上一轮下沉 toolfail/sandbox 时，我在 §四 写了「同一个上下文窗口在两处算出两个
+上一轮下沉 toolfail/sandbox 时，我在 §四 写了「同一���上下文窗口在两处算出两个
 阈值」。**实测评数值后该断言不成立**，本轮更正。
 ## 断言错在哪
 1. **对照方式本身错了**：拿上游 `EffectiveWindow()`（纯窗口口径：窗口−预留）与
@@ -13070,7 +13389,7 @@ requires 改成真实依赖 [eventbus]，删除那句自我合理化。
 ### 新增(tooldisclose)：SignatureOf 从 schema 派生调用形态，消除第二份描述
 
 对标 OpenCode codemode/src/tool-schema.ts 的 inputProperties：他们从工具声明的 schema
-自动派生签名与必填/可选标注，schema 是唯一事实源。
+自动派��签名与必填/可选标注，schema 是唯一事实源。
 我们的 Signature 此前要宿主手写，等于同一组参数有两份描述。加了参数忘了改签名，
 模型就按旧签名调用——传不进去的、或多传的，两种都表现为「工具明明支持，模型却
 调不对」，而排查时极容易先怀疑模型。派生把「靠人记得同步」变成「不可能忘记」。
