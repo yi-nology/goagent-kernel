@@ -37,8 +37,9 @@ import (
 // 比「压根没命名」更该改。出现点级把豁免精确到**那处字面量**。
 //
 // 局限（写明判不了什么）：本判据问的是「有没有名字」，不是
-// 「这段字面量在不在判定路径上」——后者要 go/types 档的类型信息
-// （RunOptions.TypeAware），本轮做不到。
+// 「这段字面量在不在判定路径上」——后者要 go/types 档的类型信息，
+// 而类型感知严格档已随 ptc 逃逸门禁整拆（kernel#745）：本判据
+// 长期停在名字层（类型不携带语义，见 AGENTS 词表登记面纪律）。
 func wordTableHandCopies(root string, idx *wordRepo, facts []wordTableFacts, seg WordTables, rels *wordTableRelations) []Violation {
 	// 主人表自己的**定义处**：主人用自己的词是定义，不是手抄。
 	ownDefs := map[string][]wordRange{}

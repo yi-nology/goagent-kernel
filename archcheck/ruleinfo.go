@@ -48,9 +48,6 @@ func severityMap(pol *Policy) map[string]string {
 	}
 	tenantGateSeverities(pol.TenantGate, sevOf)
 	seamSeverities(pol, sevOf)
-	// 未受管逃逸门禁恒为 error：它是 PTC 安全默认（缺判定环即拒）的配套护栏——
-	// 逃逸口若能在生产代码里随手写，它就从「显式声明」退化成「默认路径」。
-	sevOf[unmanagedEscapeRuleID] = "error"
 	// 自校验恒为 error：policy 结构有问题时，门禁必须响亮失败，
 	// 而不是「其他规则都绿就当通过」——那正是它要防的那种静默失效。
 	sevOf[selfCheckRuleID] = "error"
@@ -140,13 +137,6 @@ func ruleInfos(pol *Policy, sevOf map[string]string) []RuleInfo {
 			Severity: sevOf[wordTableNormalizerRuleID],
 		})
 	}
-	// 未受管逃逸门禁恒开（无 policy 段）：它判的是本仓 API 的既定事实
-	// （PTC 缺判定环即拒），不是各仓可自选的策略。
-	out = append(out, RuleInfo{
-		ID:       unmanagedEscapeRuleID,
-		Desc:     "生产代码不得显式选择未受管执行（ptc 的 AllowUnmanaged 逃逸口）",
-		Severity: sevOf[unmanagedEscapeRuleID],
-	})
 	out = append(out, RuleInfo{
 		ID:       selfCheckRuleID,
 		Desc:     "policy 自身一致性：规则须有执行体、id 唯一、阈值判定面须覆盖全部登记包、例外须写 until 与拆除条件",

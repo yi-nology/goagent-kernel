@@ -870,7 +870,6 @@ make check
 | `harness-sandbox-provider-declared` | 执行沙箱后端的档位没登记在 `sandbox_providers` 段，或登记与代码事实不一致 | 补登记 / 同步登记的档位常量名（LevelNone/LevelProcess/LevelOS/LevelMachine）|
 | `harness-sandbox-execution-path` | `execution_paths` 登记的「档位 → 构造器」与代码事实偏离（构造器改名 / 档位没人造）| 同步 `execution_paths` 段与代码 |
 | `harness-subprocess-egress` | 子进程启动点没在 `egress_paths` 登记（含别名 / 点导入 / 包级初始化，以及 `os.StartProcess`、`syscall.*` 入口）；登记 `proxy` 却在 spawn 前看不到兑现的**两半**（env 生成 + 后端能力问询 `SatisfiedBy`）；登记 `denied`（本层无法兑现）；登记已陈旧；**启动点所在文件把整份父环境读出来**（`os.Environ` / `procx.InheritAllExcept`——按**文件**判，不按启动函数判）| 补登记 / 在启动函数里真的用 `egress.Spec.Env` 生成 env **并**在 spawn 前问一次后端能力（`Spec.SatisfiedBy`）/ 改档位。**`denied` 在本层是造假，不是配置**；子进程环境必须由 `procx.ChildEnv` 白名单生成 |
-| `harness-ptc-unmanaged-escape` | 生产代码显式选择「无判定环执行」（`AllowUnmanaged` 字段**出现**即违规，不看值——配置驱动的逃逸口也必须显式登记豁免）| 去掉逃逸口；确实要留就先在 policy 的 `exceptions` 登记 |
 | `harness-seam-contract` | 接缝契约**形态 B**：契约标记不完备（缺 `no-reentry` / `no-blocking` 等约束词）| 按 `docs/SEAM-CONTRACT.md` 补标记 |
 | `harness-seam-lock-held` | 接缝契约**形态 A**：接缝内持锁调用了时钟访问器（只读扫描，**warn 不阻断**）| 把时钟取值移出锁区 |
 | `harness-seam-panic-escape` | 接缝契约**形态 C**：宿主调用未包在 panic 隔离包装器里（panic 外溢，**阻断**）| 用登记的包装器包住（`subhub.Do` / `async.GoSafe` 等）|
@@ -962,7 +961,7 @@ make check
 | 6 | `harness-test-goroutine-joined` 报红 | 用例里起了 goroutine 却在**测试侧**没有等待点 ⇒ 用例返回时 goroutine 还在跑（泄漏）| 在用例内等它（`<-done` / `wg.Wait()` / 同包收尾助手）；**注意**：`<-ch` 写在**被启动的那个 goroutine 体内**不算等待点 | `architecture-check`（`harness-test-goroutine-joined`）|
 | 7 | `harness-no-printf-log-callback` 报红 | printf 回调一旦焊进公开签名就是**不可逆 API 债** | 留痕走 `logx.Delegating` 懒解析，宿主用 `logx.SetDefault` 换后端 | `architecture-check`（`harness-no-printf-log-callback`）|
 | 8 | 并发下代次不唯一 / 回退；轮询方看到「6 → 6」以为没换过 | 为「方便查询」加第二个计数器 ⇒ 两次交换拿到同一代次是**静默**的：不崩溃，只是偶尔给错答案 | 只允许**一个真相**；需要全局视图时让它是真相的**投影** | 无门禁 ⇒ **靠用例钉**（这类失效靠人记）|
-| 9 | 某个位置成了整条链上**唯一绕过所有门禁**的路径 | 把「程序化调用」当特例（普通工具调用过判定环，程序内 `host.<tool>()` 走另一条路）| `ptc` 程序内调用与普通工具调用**走同一套 Stage 判定环**；逃逸口 `AllowUnmanaged` 在生产代码里出现即违规 | `architecture-check`（`harness-ptc-unmanaged-escape`）|
+| 9 | 某个位置成了整条链上**唯一绕过所有门禁**的路径 | 把「程序化调用」当特例（普通工具调用过判定环，程序内 `host.<tool>()` 走另一条路）| `ptc` 程序内调用与普通工具调用**走同一套 Stage 判定环**；逃逸口 `AllowUnmanaged` 的**运行时缺省即拒绝**在上游 `tools/ptc`（静态门禁已随包上抛拆除，kernel#745）| 上游 `tools/ptc`（运行时 fail-closed）|
 | 10 | 「生产侧派得出、消费侧认不出」 | 跨包契约各写一份 ⇒ 两边慢慢漂移 | 规则收成**单一真相**（如上游 `oagentkit/toolname`），两侧共用；用**端到端用例**钉「派生 → 装配 → 执行」整条链 | `architecture-check`（`tool-pairing-key-single-source`）+ `test` |
 | 11 | 模型写 `"OUT"` 而非 `"out"`，scope 被**反转**，且不归一的条目**被静默丢弃**（连 warn 都没有）| 逐个字段补枚举位 ⇒ 漏一个就静默丢一条 | 归一**收成一处共享口径**（`protocol/report_normalize.go`），并用**枚举式**用例把「漏一个就红」变成机械判定 | `test`（枚举式用例）+ `architecture-check`（域词）|
 | 12 | README「工程底座」表里的数字与实际差很远，但**没有任何门禁报红** | 以为「改了代码文档自然会更新」，或以为「README 是文档，文档不会被测」| 生产行数 / 文件数 / 测试文件数**已判相等不留容差** ⇒ 不用手算，门禁会告诉你实测值。**覆盖率那一格仍没人判** ⇒ 改前手算 | `docsync`（三项确定性量）|
@@ -1058,7 +1057,6 @@ for _, tc := range cases {
 make check                          # 全套（按顺序，红即停）
 make architecture-check             # 架构门禁
 make architecture-check --report    # 看全量违规清单（默认每条截断到 10 条）
-make architecture-check-types       # 严格档（go/types 类型感知，慢，opt-in，不进 check）
 make test                           # 全量单测
 make cover                          # 覆盖率报告
 make cover-gate                     # 覆盖率阈值门禁（全局 + 逐包）

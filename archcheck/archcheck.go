@@ -89,10 +89,6 @@ type Result struct {
 	// Rules 是报告顺序下的规则清单。
 	Rules []RuleInfo
 
-	// TypeAwarePackages 类型感知严格档（RunOptions.TypeAware）实际类型检查的
-	// 包数；0 = 未启用。它是「严格档真的跑了」的凭据——开关开着而本仓有包
-	// 目录却计到 0 的形态，RunWithOptions 已显式报错（类型解析失败 ≠ 无违规）。
-	TypeAwarePackages int
 	// Exceptions 是 policy 登记的例外清单（回显用，让债是显式的）。
 	Exceptions []Exception
 
@@ -124,13 +120,12 @@ type ReportOptions struct {
 // 返回 error 表示门禁**给不出结论**（policy 解析失败、源码解析失败、声明自相矛盾）——
 // 调用方必须据此非零退出，绝不能当成「无违反」继续。
 // RunOptions Run 的可选开关。
-type RunOptions struct {
-	// TypeAware 开类型感知严格档（go/packages + go/types，issue #103）：
-	// 覆盖赋值形态里 AST 追踪静态不可溯的盲区（函数返回值 / 接口断言 /
-	// 深层容器流转）。代价是整仓类型检查（慢一个量级），故是 opt-in 档；
-	// 类型解析失败显式报错，绝不当作无违规放行（unmanaged_gotypes.go）。
-	TypeAware bool
-}
+//
+// 曾有的 TypeAware（类型感知严格档，issue #103）已随 ptc 逃逸门禁整拆
+// （kernel#745）：那条档的唯一消费者是 unmanaged 的类型追踪，判定面随
+// ptc 上抛归零后留着就是「开关还在、什么都不判」的空声明。结构保留，
+// 为将来真正需要类型档的规则留位。
+type RunOptions struct{}
 
 // Run 对 root 执行全套门禁（默认档，不开类型感知严格档）。
 func Run(root string, pol *Policy) (*Result, error) {
@@ -222,25 +217,6 @@ func RunWithOptions(root string, pol *Policy, opts RunOptions) (*Result, error) 
 		}
 		res.Violations = append(res.Violations, vs...)
 	}
-
-	// 未受管逃逸门禁：生产代码不得显式选择「无判定环执行」（unmanaged.go）。
-	//
-	// PTC 的安全默认是 fail-closed（有绑定无判定环 ⇒ 拒绝执行），
-	// 但那留了一个逃逸口。逃逸口若能在生产代码里随手写，它就从「显式声明」
-	// 退化成「默认路径」——而默认路径是没人会去看的地方。
-	vs, err := unmanagedEscapeViolations(root)
-	if err != nil {
-		return nil, err
-	}
-	if opts.TypeAware {
-		tv, checked, err := typeAwareViolations(root)
-		if err != nil {
-			return nil, err
-		}
-		vs = dedupUnmanagedEscape(append(vs, tv...))
-		res.TypeAwarePackages = checked
-	}
-	res.Violations = append(res.Violations, vs...)
 
 	// 子进程出口门禁：每个 spawn 点都要登记出口档位，要求经代理的必须看得见兑现
 	// （egresspaths.go）。段缺省也算开启——「这个子进程在强制面内吗」必须有人问。

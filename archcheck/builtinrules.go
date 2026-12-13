@@ -38,7 +38,6 @@ package archcheck
 // 顺序固定：自校验的错误文案按这个顺序回显，稳定的顺序让同一份 policy 的
 // 两次运行给出一致的输出——门禁的输出也是契约。
 var builtinRuleIDs = []string{
-	unmanagedEscapeRuleID,
 	facadeRuleID,
 	depRuleID,
 	sandboxProviderRuleID,
@@ -78,8 +77,6 @@ func isBuiltinRule(id string) bool {
 // 才有判定面。
 func builtinRuleEnforced(pol *Policy, id string) bool {
 	switch id {
-	case unmanagedEscapeRuleID:
-		return true // 恒开：它是 PTC 安全默认（缺判定环即拒）的配套护栏
 	case facadeRuleID:
 		return len(pol.Facades) > 0
 	case depRuleID:

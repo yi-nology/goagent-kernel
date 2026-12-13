@@ -21,13 +21,13 @@ import (
 func TestRunFlagsZombieException(t *testing.T) {
 	root := fixtureRoot(t, policyHead+
 		"exceptions:\n"+
-		"  - rule: harness-ptc-unmanaged-escape\n"+
+		"  - rule: harness-sandbox-execution-path\n"+
 		"    path: x/a.go\n"+
-		"    line: 99\n"+ // 真实违规在第 6 行 ⇒ 99 行命中不到
+		"    line: 99\n"+ // 夹具无任何违规 ⇒ 99 行必然命中不到
 		"    violation: \"probe\"\n"+
 		"    reason: \"宿主的工具另有一套管控\"\n"+
 		"    until: \"2099-01-01\"\n"+
-		"    removal: \"接上判定环即删\"\n", escapeCode)
+		"    removal: \"接上判定环即删\"\n", cleanCode)
 	pol, err := Load(filepath.Join(root, "architecture-policy.yaml"))
 	if err != nil {
 		t.Fatalf("policy 解析失败: %v", err)
@@ -55,15 +55,15 @@ func TestRunFlagsZombieException(t *testing.T) {
 // 少了这条，一个「一律报僵尸」的坏实现也能让上面那条正例通过——
 // 判据写反了必须有东西能发现。
 func TestExceptionOnRealViolationIsNotZombie(t *testing.T) {
-	root := fixtureRoot(t, policyHead+
+	root := fixtureRoot(t, policyHead+staleEntryPaths+
 		"exceptions:\n"+
-		"  - rule: harness-ptc-unmanaged-escape\n"+
-		"    path: x/a.go\n"+
-		"    line: 6\n"+ // 与 escapeCode 的真实违规站点逐字对齐
-		"    violation: \"生产代码显式选择了未受管执行\"\n"+
-		"    reason: \"宿主的工具另有一套管控\"\n"+
+		"  - rule: harness-sandbox-execution-path\n"+
+		"    path: x\n"+
+		"    line: 1\n"+ // 与 staleEntryPaths 的陈旧登记违规逐字对齐
+		"    violation: \"裸执行入口登记 x.MissingEntry 在仓内的 x 包里不存在\"\n"+
+		"    reason: \"入口已改名，登记待删\"\n"+
 		"    until: \"2099-01-01\"\n"+
-		"    removal: \"接上判定环即删\"\n", escapeCode)
+		"    removal: \"改名落地后删登记\"\n", cleanCode)
 	pol, err := Load(filepath.Join(root, "architecture-policy.yaml"))
 	if err != nil {
 		t.Fatalf("policy 解析失败: %v", err)
@@ -93,7 +93,7 @@ func TestExceptionOnUnknownRuleIsNotDoubleReported(t *testing.T) {
 		"    line: 6\n"+
 		"    reason: \"r\"\n"+
 		"    until: \"2099-01-01\"\n"+
-		"    removal: \"rm\"\n", escapeCode)
+		"    removal: \"rm\"\n", cleanCode)
 	pol, err := Load(filepath.Join(root, "architecture-policy.yaml"))
 	if err != nil {
 		t.Fatalf("policy 解析失败: %v", err)

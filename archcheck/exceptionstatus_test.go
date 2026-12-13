@@ -15,7 +15,7 @@ import (
 
 // cleanCode 是不含任何违规的最小生产代码。
 //
-// 为什么不用 escapeCode：那里面有第 6 行的违规，它本身就会阻断 ⇒ 「标记让门禁
+// 为什么第一组用 cleanCode：若夹具自带违规，它本身就会阻断 ⇒ 「标记让门禁
 // 变绿」这个结论会与「那条违规还在不在」混在一起，判据分不清是哪一件事导致的红。
 const cleanCode = "package x\n" +
 	"\n" +
@@ -31,7 +31,7 @@ const cleanCode = "package x\n" +
 // 那半条通过——判据必须能区分「标记生效了」与「判定被关掉了」。
 func TestStaleMarkedZombiePassesWhileUnmarkedReds(t *testing.T) {
 	const exBlock = "exceptions:\n" +
-		"  - rule: harness-ptc-unmanaged-escape\n" +
+		"  - rule: harness-sandbox-execution-path\n" +
 		"    path: x/a.go\n" +
 		"    line: 99\n" + // 真实仓里没有任何违规 ⇒ 命中 0
 		"    violation: \"probe\"\n" +
@@ -76,16 +76,16 @@ func TestStaleMarkedZombiePassesWhileUnmarkedReds(t *testing.T) {
 // 修没修都不会再被对账——#447 要防的静默换个马甲就回来了。且「仍命中」意味着
 // 站点没修好，标记与事实相反。
 func TestStaleMarkedStillHittingIsContradictionRed(t *testing.T) {
-	root := fixtureRoot(t, policyHead+
+	root := fixtureRoot(t, policyHead+staleEntryPaths+
 		"exceptions:\n"+
-		"  - rule: harness-ptc-unmanaged-escape\n"+
-		"    path: x/a.go\n"+
-		"    line: 6\n"+ // 与 escapeCode 的真实违规站点逐字对齐 ⇒ 命中 1
-		"    violation: \"生产代码显式选择了未受管执行\"\n"+
-		"    reason: \"宿主的工具另有一套管控\"\n"+
+		"  - rule: harness-sandbox-execution-path\n"+
+		"    path: x\n"+
+		"    line: 1\n"+ // 与 staleEntryPaths 的陈旧登记违规逐字对齐 ⇒ 命中 1
+		"    violation: \"裸执行入口登记 x.MissingEntry 在仓内的 x 包里不存在\"\n"+
+		"    reason: \"入口已改名，登记待删\"\n"+
 		"    until: \"2099-01-01\"\n"+
-		"    removal: \"接上判定环即删\"\n"+
-		"    status: stale\n", escapeCode)
+		"    removal: \"改名落地后删登记\"\n"+
+		"    status: stale\n", cleanCode)
 	pol, err := Load(filepath.Join(root, "architecture-policy.yaml"))
 	if err != nil {
 		t.Fatalf("policy 解析失败: %v", err)
@@ -98,7 +98,7 @@ func TestStaleMarkedStillHittingIsContradictionRed(t *testing.T) {
 		t.Fatalf("标了 stale 却仍命中违反必须判红（坏实现：把 stale 当成无条件豁免），实得 %v",
 			textsOf(res.Violations))
 	}
-	if !strings.Contains(textsOf(res.Violations), "x/a.go:6") {
+	if !strings.Contains(textsOf(res.Violations), "x:1") {
 		t.Fatalf("矛盾判定必须点名那一处（rule/path/line），实得 %v", textsOf(res.Violations))
 	}
 	if res.Blocking == 0 {
@@ -116,7 +116,7 @@ func TestStaleMarkedStillHittingIsContradictionRed(t *testing.T) {
 func TestInvalidExceptionStatusValueIsSelfCheckRed(t *testing.T) {
 	root := fixtureRoot(t, policyHead+
 		"exceptions:\n"+
-		"  - rule: harness-ptc-unmanaged-escape\n"+
+		"  - rule: harness-sandbox-execution-path\n"+
 		"    path: x/a.go\n"+
 		"    line: 99\n"+
 		"    violation: \"probe\"\n"+

@@ -22,24 +22,21 @@ func fixtureRoot(t *testing.T, polYAML, code string) string {
 	return root
 }
 
-// escapeCode 是含 PTC 未受管逃逸口的最小生产代码。
-//
-// 行号是**故意排好的**：复合字面量 ptc.Options{ 落在第 6 行，
-// 例外登记按 rule+path+line 三元组精确匹配，测试要能算准这个行号。
-const escapeCode = "package x\n" +
-	"\n" +
-	"import \"github.com/oagentkit/tools/ptc\"\n" +
-	"\n" +
-	"func F() ptc.Options {\n" +
-	"\treturn ptc.Options{\n" +
-	"\t\tAllowUnmanaged: true,\n" +
-	"\t}\n" +
-	"}\n"
-
 // policyHead 是各用例共用的 policy 骨架。
 //
 // dependency_direction 关掉：本用例只关心例外登记的判定面，而依赖方向门禁
 // 需要仓里有 go.mod（模块路径解析），与本用例无关。
+// staleEntryPaths 是提供**真违反**的 execution_paths 段：登记 x.MissingEntry
+// （包在、符号不存在）⇒ 陈旧裸入口登记违规落 path=x / line=1。
+//
+// ptc 逃逸口随 ptc 上抛 tools（kernel#745、原规则拆除）后，这是最便宜的
+// 内置规则真违反源——例外三元组（rule+path+line）的命中/脱靶用例都锚它。
+const staleEntryPaths = "execution_paths:\n" +
+	"  raw_entries:\n" +
+	"    - package_name: x\n" +
+	"      symbol: MissingEntry\n" +
+	"      notes: \"夹具：登记的入口已改名\"\n"
+
 const policyHead = "version: 1\n" +
 	"modules:\n" +
 	"  - id: x\n" +
@@ -56,23 +53,28 @@ const policyHead = "version: 1\n" +
 	"  enforce: false\n"
 
 // TestExceptionForBuiltinRuleIsAcceptedAndExcuses 正例：宿主按内核指引登记
-// PTC 未受管逃逸口的例外 ⇒ 豁免**真的生效**（违反被计入 excused，不再阻断）。
+// 内置规则的例外 ⇒ 豁免**真的生效**（违反被计入 excused，不再阻断）。
 //
 // 这条用例钉的是 v0.32.0 的实测缺陷：照指引登记 ⇒ 自校验报「指向不存在的规则」
 // ⇒ 门禁红。修法是让「规则存在」的口径并上内置规则 id。
 //
+// 真违反的来源随 kernel#745 换锚：ptc 逃逸口随 ptc 上抛 tools 判定面归零、
+// 原规则已拆，本用例改由 execution_paths 的「陈旧裸入口登记」提供——
+// 登记 x.MissingEntry（包在、符号不存在）⇒ 违规落 path=x / line=1，
+// 例外按 rule+path+line 三元组精确豁免。
+//
 // 为什么必须断言 excused 而不只是「没有自校验违规」：只测「没报错」的用例，
-// 一个把豁免**静默忽略**的实现照样全过——而那正是「逃逸口白开了」的形态。
+// 一个把豁免**静默忽略**的实现照样全过——而那正是「豁免口白开了」的形态。
 func TestExceptionForBuiltinRuleIsAcceptedAndExcuses(t *testing.T) {
-	root := fixtureRoot(t, policyHead+
+	root := fixtureRoot(t, policyHead+staleEntryPaths+
 		"exceptions:\n"+
-		"  - rule: harness-ptc-unmanaged-escape\n"+
-		"    path: x/a.go\n"+
-		"    line: 6\n"+
-		"    violation: \"生产代码显式选择了未受管执行\"\n"+
-		"    reason: \"宿主的工具另有一套管控\"\n"+
+		"  - rule: harness-sandbox-execution-path\n"+
+		"    path: x\n"+
+		"    line: 1\n"+
+		"    violation: \"裸执行入口登记 x.MissingEntry 在仓内的 x 包里不存在\"\n"+
+		"    reason: \"入口已改名，登记待随那次清理一起删\"\n"+
 		"    until: \"2099-01-01\"\n"+
-		"    removal: \"接上判定环即删\"\n", escapeCode)
+		"    removal: \"改名落地后删登记\"\n", cleanCode)
 	pol, err := Load(filepath.Join(root, "architecture-policy.yaml"))
 	if err != nil {
 		t.Fatalf("policy 解析失败: %v", err)
@@ -104,7 +106,7 @@ func TestExceptionForUnknownRuleStillReported(t *testing.T) {
 		"    line: 6\n"+
 		"    reason: \"r\"\n"+
 		"    until: \"2099-01-01\"\n"+
-		"    removal: \"rm\"\n", escapeCode)
+		"    removal: \"rm\"\n", cleanCode)
 	pol, err := Load(filepath.Join(root, "architecture-policy.yaml"))
 	if err != nil {
 		t.Fatalf("policy 解析失败: %v", err)
@@ -130,7 +132,7 @@ func TestExceptionCannotExcuseSelfCheck(t *testing.T) {
 		"    line: 0\n"+
 		"    reason: \"r\"\n"+
 		"    until: \"2099-01-01\"\n"+
-		"    removal: \"rm\"\n", escapeCode)
+		"    removal: \"rm\"\n", cleanCode)
 	pol, err := Load(filepath.Join(root, "architecture-policy.yaml"))
 	if err != nil {
 		t.Fatalf("policy 解析失败: %v", err)
@@ -159,7 +161,7 @@ func TestExceptionForDisabledBuiltinRuleReported(t *testing.T) {
 		"    line: 6\n"+
 		"    reason: \"r\"\n"+
 		"    until: \"2099-01-01\"\n"+
-		"    removal: \"rm\"\n", escapeCode)
+		"    removal: \"rm\"\n", cleanCode)
 	pol, err := Load(filepath.Join(root, "architecture-policy.yaml"))
 	if err != nil {
 		t.Fatalf("policy 解析失败: %v", err)
@@ -189,12 +191,12 @@ func TestPolicyRuleIdCollidingWithBuiltinReported(t *testing.T) {
 		"dependency_direction:\n"+
 		"  enabled: false\n"+
 		"rules:\n"+
-		"  - id: harness-ptc-unmanaged-escape\n"+
+		"  - id: harness-sandbox-execution-path\n"+
 		"    forbid_regex: \"zzz-never-matches\"\n"+
 		"thresholds:\n"+
 		"  scan_roots: [x]\n"+
 		"  max_file_lines: 400\n"+
-		"  enforce: false\n", escapeCode)
+		"  enforce: false\n", cleanCode)
 	pol, err := Load(filepath.Join(root, "architecture-policy.yaml"))
 	if err != nil {
 		t.Fatalf("policy 解析失败: %v", err)
