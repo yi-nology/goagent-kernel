@@ -44,18 +44,6 @@
 | `ErrEmptyManifest` | 产物清单没有条目 | 修声明：空清单不是产物；补条目或不要登记该产物 |
 | `ErrWorkspaceMismatch` | 两个修订的 ID / Scope / Owner 不同 | 修调用：不是同一工作区的修订，不可比较新旧 |
 
-### backend
-
-| 哨兵 | 触发条件 | 调用方处置 |
-|---|---|---|
-| `ErrNotSatisfied` | 要求未被该后端满足（隔离不够强 / 出站档低于要求 / 自报兜不住预算） | 换后端或降要求；报错文案带两侧值，重试无意义 |
-| `ErrNoBackend` | 登记簿里没有能满足要求的后端 | **绝不降级**：补登记能满足的后端，或改要求；重试无意义 |
-| `ErrBadSpec` | 要求自身不合法（越界档位 / 负预算） | 修声明：改调用方参数 |
-| `ErrSilent` | 后端未声明该能力面（沉默按最弱处理） | 补声明或换后端——「没声明」与「声明了但不够强」修法不同，两类报错分得开 |
-| `ErrDuplicateID` | 同一 ID 被登记两次 | 修声明：登记簿去重 |
-| `ErrBadBackend` | 登记的后端不合法（nil / 空 ID） | 修声明 |
-| `ErrUnknownProgram` | 兜底后端没有登记这个名字的处理函数 | 修声明：先 `Inline.Register` 再执行；不静默跑空 |
-
 ### checkpoint
 
 | 哨兵 | 触发条件 | 调用方处置 |
@@ -370,6 +358,12 @@
 > **2026-12-13**：`ptc.ExecutionAborted` 与 `ptc.SyntaxError` 两行随包上抛移除——
 > 结构化错误现居 `github.com/oagentkit/tools/ptc`（tools v0.21.0，tools#250 / kernel#658），
 > kernel 侧 `ptc` 包已删除（三侧外部消费全零，无门面）。
+
+> **2026-12-13**：`### backend` 小节整节移除——七个哨兵（`ErrNotSatisfied` /
+> `ErrNoBackend` / `ErrBadSpec` / `ErrSilent` / `ErrDuplicateID` / `ErrBadBackend` /
+> `ErrUnknownProgram`）自 v0.34.0 起即 `github.com/oagentkit/guardx/backend` 的别名
+> （guardx#254 / kernel#658），kernel 兼容门面已随 kernel#752 拆除（窗口 = 1 个 minor），
+> 判定语义与处置口径原样居上游，本表不再登记 kernel 侧副本。
 
 ## 维护纪律
 

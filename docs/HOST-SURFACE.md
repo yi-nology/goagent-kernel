@@ -27,7 +27,7 @@ updated: 2026-12-08
 |---|---|---|
 | create 创建 | 任务拓扑与幂等键（领域状态走 `contract` 开放键）；板与权威存储的实现 | `controlplane` 落账与重复判定（重复 run / 重复任务显式拒，先整单校验再写）、`statemachine` 合法迁移判定 |
 | claim 领取 | `taskboard.Board` 存储实现（令牌由存储铸造）；worker 装配（续期时钟注入） | 租约 + 令牌 + 代次三件套：并发认领恰好一个赢家、过期可接管、代次严格递增 |
-| execute 执行 | 工具实现与判定环 Stage 切片；`tools/ptc` bindings（已上抛）；`guardx/backend` 后端注册（kernel 为门面） | 受管执行（租约内推进、丢失即取消）、工具披露与门禁（`tooldisclose` / `guardset`）、出进程执行档位 |
+| execute 执行 | 工具实现与判定环 Stage 切片；`tools/ptc` bindings（已上抛）；`guardx/backend` 后端注册（直连上游——kernel 兼容门面已随 kernel#752 拆除） | 受管执行（租约内推进、丢失即取消）、工具披露与门禁（`tooldisclose` / `guardset`）、出进程执行档位 |
 | commit 提交 | `sideeffect.Store`（幂等键）、`checkpoint` 的 `StoreCAS`、终态词表注入 | 至多一次施加（幂等键 + 租约 + 栅栏一份状态三个投影）、快照序号单调 CAS、`commitgate` 终态独占放闸 |
 | recover 恢复 | 重启入口（宿主进程起来后调恢复链）；恢复所需存储实现 | `checkpoint.BuildPlan` 纯函数续跑判定（续跑而非重放）、租约过期后旧持有者提交被拒 + 新持有者接管、`reconcile` 启动孤儿回收与 Outbox 补做（事件不丢帧） |
 | intervene 介入 | 审批回调与权威任务表实现（与执行面同一份权威） | `controlplane` 裁决与留痕（并发介入只有一次有效状态转换）、强制释放与 Worker 完成同账、`ownership` 跨区域 Epoch 围栏 |
@@ -47,9 +47,9 @@ updated: 2026-12-08
 - **内部件**：本仓门禁执行体与 `internal/*` 判据包——Go 可见性或本仓 CI 已挡住，
   **宿主不该直接 import**，文档教到即红。
 
-**地面真相（如实登记，2026-12-08 复勘）**：按 **README / USAGE 代码块里的 kernel
-import 去重**（`make hostsurfacecheck` 报告行的「N 条文档 import」即此口径，当前 **46**；
-运行时的 19 个为跨仓人工统计（口径：goagent-runtime 生产代码里 import `goagent-kernel/*` 的去重条数，2026-12-08 对 goagent-runtime origin/main c5f6ce8 复勘；**跨仓数字，本仓门禁判不到，须随该仓变动重核**），USAGE 教 44 个包的 import，goagent-runtime 参考实现
+**地面真相（如实登记，2026-12-13 复勘）**：按 **README / USAGE 代码块里的 kernel
+import 去重**（`make hostsurfacecheck` 报告行的「N 条文档 import」即此口径，当前 **42**；
+运行时的 19 个为跨仓人工统计（口径：goagent-runtime 生产代码里 import `goagent-kernel/*` 的去重条数，2026-12-13 对 goagent-runtime origin/main 158efaa 复勘——backend 改指上游后仍为 19，不在其中；**跨仓数字，本仓门禁判不到，须随该仓变动重核**），USAGE 教 42 个包的 import，goagent-runtime 参考实现
 真用 19 个，**交集 19/19（全覆盖）**；
 `backend` / `controlplane` / `invocation` / `tenant` / `worker` / `coord` 六包曾有
 「宿主真在用但 USAGE 没有接入节」的教学欠账，已于 2026-12-06 补齐（USAGE
@@ -59,7 +59,8 @@ import 去重**（`make hostsurfacecheck` 报告行的「N 条文档 import」�
 属正常差异而非文档说谎。
 
 - **教学面欠账（2026-12-08 归零）**：`sop`（USAGE §3.36）与 `worktree`（USAGE §3.37）
-  均已补齐接入节（文档代码块口径 README ∪ USAGE 教了 46 个 import），与参考运行时
+  均已补齐接入节（文档代码块口径 README ∪ USAGE 教了 42 个 import，2026-12-13 随
+  backend 门面拆除复量），与参考运行时
   19 个 kernel import 的交集达 **19/19（全覆盖）**。
 
 | pkg | 分类 | 职责 |
@@ -71,7 +72,6 @@ import 去重**（`make hostsurfacecheck` 报告行的「N 条文档 import」�
 | guardset | 必须接 | 多条工具拒绝合成一条裁决的装配面（fail-closed） |
 | taskboard | 必须接 | 任务板：认领 / 令牌 / 租约的存储中立契约 |
 | worker | 必须接 | 驱动循环：领取→执行→提交编排、租约续期与接管 |
-| backend | 必须接 | 执行后端注册与出进程执行（容器后端接线面） |
 | controlplane | 必须接 | 控制面：创建落账、暂停取消、介入裁决与权威同账；九类执行干预指令契约（Command / CommandSupport / TargetState / Decide，与介入动作共用留痕词表） |
 | sideeffect | 必须接 | 副作用至多一次：幂等键 + 租约 + 栅栏，一份状态的三个投影 |
 | checkpoint | 必须接 | 续跑契约：进度快照 + 跨进程 CAS，BuildPlan 纯函数判定 |
@@ -134,7 +134,8 @@ import 去重**（`make hostsurfacecheck` 报告行的「N 条文档 import」�
 - **两种装配形态（2026-11-28 实跑对账补记，见 docs/HOST-SURFACE-LOOP-20261128.md）**：
   「必须接」指**默认机制面**——embedded 形态（宿主 runner 直驱 taskboard + checkpoint
   计划，reference-runtime 即此形态）六步各自成链，create/intervene 走宿主 store 与
-  裁决回调；`worker`/`backend`/`controlplane` 是**驱动循环部署形态**的默认面
-  （worker-runtime / cluster 形态使用）。两形态不是「谁骗了谁」，是同一份契约的
+  裁决回调；`worker`/`controlplane` 是**驱动循环部署形态**的默认面
+  （worker-runtime / cluster 形态使用；该形态的执行后端注册走上游 `guardx/backend`，
+  kernel 侧无对应包——门面已随 kernel#752 拆除）。两形态不是「谁骗了谁」，是同一份契约的
   两种装配；清单判「接没接对」，不判「选了哪种形态」。
 

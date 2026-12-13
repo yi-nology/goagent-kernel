@@ -76,7 +76,6 @@ updated: 2026-12-09
 | internal/invariantledger | 维持演进 | — | — | — | 内部件，#523 对账门禁专用（11-28 立包） |
 | internal/hostsurface | 维持演进 | — | — | — | 内部件，#524 接入面门禁专用（11-28 立包） |
 | internal/racejudge | 维持演进 | — | — | — | 内部件，#666 四份同形并发判据的共享骨架（12-09 立包） |
-| backend | 待废弃 | — | runtime 真实 import | TestFaultSilentBudgetCannotWinOnWeakestIsolation（沉默预算不得被最弱档选中）+ 基础设施故障与作业失败分层用例 | 核心已上抛 `oagentkit/guardx/backend` v0.34.0（guardx#254 / kernel#658），本包转纯别名门面（受 `facades` 门禁约束）；runtime 44 文件改指上游后拆除；**拆除窗口 = 1 个 minor（自 kernel v0.100.0 起存续，保留至 v0.101.0 拆除，见 kernel#752）** |
 | handoff | 维持演进 | — | — | TestFaultExpiredTicketLateTakeAndReplyRejected（#631：过期单三形态 + 代次递增） | 四问契约草案刚落，跨进程存储形态未定；TTL 过期边界已有机判面 |
 | ownership | 维持演进 | — | — | TestFaultCandidateEpochCommitRejectedBeforeConfirm + TestOwnershipTransferInterleavingExhaustive（#636）+ ownership/ownershiptest 契约套件接 MemoryAuthority（#631） | 单提交新件（11-17）；换代边界与交错已有机判面（#636/#631），落库形态与真实多区域接入未验证 |
 | ownership/ownershiptest | 维持演进 | — | 本仓 MemoryAuthority（`ownership.TestAuthorityContractOnMemoryAuthority`） | — | 所有权权威共享契约套件（v0.91.0 / #631）：11 场景 + 接入契约段；下游持久化权威首接入后补三维证据 |
@@ -90,6 +89,13 @@ updated: 2026-12-09
 | finalize | 维持演进 | — | — | — | 链顶收尾入口，宿主直接调用（4 测试独立可观察），仓内无消费方属预期；接缝形状待首个宿主打磨；与 deadline 是投影关系非重叠 |
 | steer | 维持演进 | — | — | — | **书面保留（三问 C3）**：唯一仓内方 deadline 只读 `ErrSteered` 哨兵（不驱动导出面），五件套由宿主驱动；`finalize → deadline → steer` 单向依赖是 policy 明文；USAGE §3.19 已补（非降级理由） |
 | raceprobe | 维持演进 | — | — | — | **书面保留（三问 C5）+ 口径已消解**：纯函数判定层留公开路径是为跨仓复用（Go internal 会挡外仓 import）——HOST-SURFACE 已同步改「可选」，两份文档不再打架 |
+
+> **2026-12-13 拆除记录（kernel#752）**：`backend` 兼容门面已随 v0.101.0 拆除——
+> 核心自 v0.34.0 起居 `oagentkit/guardx/backend`（guardx#254 / kernel#658），门面
+> （PR #744）窗口 = 1 个 minor（v0.100.0 起存续），runtime 44 文件改指上游
+> （PR #241）后零外部消费方，期满整包删除。盘点行与 1.0 台账行随包撤
+> （行与级别同生命周期，apilifecheck 双向覆盖判据）；下游请直连
+> `github.com/oagentkit/guardx/backend`，停在 v0.100.x 的不受影响。
 
 <!-- 三问审计已裁决（见 §四 C1–C5，五项全部书面保留）；本注释保留审计前的疑点
      清单作为历史，不再是待办。 -->
@@ -114,7 +120,8 @@ updated: 2026-12-09
 `controlplane` / `invocation` / `tenant` / `worker` / `coord` / `deadline`
 七包于 2026-12-06 补齐（USAGE §3.26–§3.32）；2026-12-08 复勘新检出的 `sop` /
 `worktree` 两包亦已补齐（USAGE §3.36–§3.37）。按现登记口径（README/USAGE
-代码块的 kernel import 去重，46 条），goagent-runtime 真用的 19 个 kernel import
+代码块的 kernel import 去重，42 条——2026-12-13 随 backend 门面拆除复量），
+goagent-runtime 真用的 19 个 kernel import
 在 USAGE 全部有接入节 / import（19/19，与 `docs/HOST-SURFACE.md` 口径对齐）——
 **教学面欠账清单归零**；新包新增宿主面时按同一条纪律随包补节。
 
@@ -167,7 +174,6 @@ updated: 2026-12-09
 | internal/invariantledger | 明文留 | 内部件，#523 对账门禁专用 | 1.0 | apilifecheck | open |
 | internal/hostsurface | 明文留 | 内部件，#524/#635 接入面与接入指针门禁专用 | 1.0 | apilifecheck | open |
 | internal/racejudge | 明文留 | 内部件，#666 并发判据共享骨架（Go 可见性挡外） | 1.0 | apilifecheck | open |
-| backend | 明文留 | 执行后端契约刚立，Docker/K8s 接入形态待真实引擎磨合 | 1.0 | apilifecheck | open |
 | handoff | 明文留 | 四问契约草案刚落，跨进程存储形态未定；TTL 过期边界已机判（#631） | 1.0 | apilifecheck | open |
 | ownership | 明文留 | 契约套件与协议穷举已立（#631/#636），共享权威落库形态与真实多区域接入未验证 | 1.0 | apilifecheck | open |
 | ownership/ownershiptest | 明文留 | 套件随 ownership 契约演进；下游持久化权威首接入待 | 1.0 | apilifecheck | open |

@@ -72,7 +72,6 @@ updated: 2026-12-08
 | `internal/hostsurface` | X | 接入面绑定对账判据（本仓门禁用） |
 | `internal/racejudge` | X | 并发判据共享骨架（本仓门禁用） |
 | `taskboard/boardtest` | X | 任务板竞争契约测试套件 |
-| `backend` | E | 执行后端注册与出进程执行（容器后端接线面；已上抛 `oagentkit/guardx/backend`，本包为兼容门面——门面不改平面归属） |
 | `handoff` | C | 跨进程任务交接（负责人改写与回执） |
 | `ownership` | R | 跨区域所有权：Epoch + 两阶段转移 + 围栏 |
 | `ownership/ownershiptest` | R | 所有权权威共享契约套件（11 场景判 Authority/Fencer 实现，#631） |

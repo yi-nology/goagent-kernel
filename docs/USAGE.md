@@ -43,19 +43,19 @@ import 去重；`make hostsurfacecheck` 的报告行同口径），分 10 组彼
 >
 > | 口径 | 数字 | 是什么 |
 > |---|---|---|
-> | 本文覆盖 | **44** 个 kernel import 包 | README/USAGE 代码块 import 去重（`make hostsurfacecheck` 的报告行同口径；另含上游包接入节，不计入此数）|
-> | 仓里有什么 | **47** 个包 | README 包表口径（机器校验，`make docsync` 判）|
-> | policy 登记 | **48** 个 module id | `architecture-policy.yaml` 的 `modules` 段（机器校验，`make docsync` 判）|
-> | 生命周期登记 | **54** 个包 | `api-lifecycle.yaml` 的 `packages` 段（机器校验，`make apilifecheck` 判）|
+> | 本文覆盖 | **42** 个 kernel import 包 | README/USAGE 代码块 import 去重（`make hostsurfacecheck` 的报告行同口径；另含上游包接入节，不计入此数）|
+> | 仓里有什么 | **45** 个包 | README 包表口径（机器校验，`make docsync` 判）|
+> | policy 登记 | **47** 个 module id | `architecture-policy.yaml` 的 `modules` 段（机器校验，`make docsync` 判）|
+> | 生命周期登记 | **53** 个包 | `api-lifecycle.yaml` 的 `packages` 段（机器校验，`make apilifecheck` 判）|
 > 后三个数是**仓库事实**（机器判，漂了即红）；第一个数是**文档取舍的投影**——
-> import 条数由 `hostsurfacecheck` 报（当前 44），但「该不该讲某个包」仍是文档
+> import 条数由 `hostsurfacecheck` 报（当前 42），但「该不该讲某个包」仍是文档
 > 取舍，机器判不了。
 >
-> **包数口径（机器校验，`make docsync` 判）**：本仓共 **46** 个包（README 包表口径；
-> 47 = 43 个顶层包 + 4 个一级子包——`artifact/artifacttest`、`delegate/delegatetest`、
+> **包数口径（机器校验，`make docsync` 判）**：本仓共 **45** 个包（README 包表口径；
+> 45 = 41 个顶层包 + 4 个一级子包——`artifact/artifacttest`、`delegate/delegatetest`、
 > `ownership/ownershiptest`、`runner/runnertest`，子包行自 issue #651 起同样受判）；
-> `architecture-policy.yaml` 的 `modules` 段登记 **48** 个 module id（48 数的是 `modules` 段的 `- id:` 条目；这些 id 覆盖的 root 目录共 **53** 个——`taskboard`
-> 有两个 root（含子包 `taskboard/boardtest`），`invocation` 也有两个（`invocation/invocationtest`），`artifact` 也有两个（`artifact/artifacttest`），`ownership` 也有两个（`ownership/ownershiptest`）。**两个数不是同一种量**：48 数 module id，53 数
+> `architecture-policy.yaml` 的 `modules` 段登记 **47** 个 module id（47 数的是 `modules` 段的 `- id:` 条目；这些 id 覆盖的 root 目录共 **53** 个——`taskboard`
+> 有两个 root（含子包 `taskboard/boardtest`），`invocation` 也有两个（`invocation/invocationtest`），`artifact` 也有两个（`artifact/artifacttest`），`ownership` 也有两个（`ownership/ownershiptest`）。**两个数不是同一种量**：47 数 module id，53 数
 > root 目录）。
 >
 > 三个数不一样是对的：本文没讲的那些包里，有门禁工具（`archcheck`）、
@@ -3417,18 +3417,20 @@ if mem.Bad != 0 {
 #### 是什么与何时用
 
 宿主要把「一个完整作业」交给容器 / 集群跑（镜像 + 参数 + 挂载 + 资源上限），
-而不是在进程内解释一段程序时接它。`backend` 定的是**任务式执行**的契约面：
-后端自报能强制的隔离档位与能力（预算 / 出站），登记簿按**要求**选后端，
-要求无满足者时**拒绝，不降级**。
+而不是在进程内解释一段程序时接它。**任务式执行的契约面在上游
+`github.com/oagentkit/guardx/backend`**（v0.34.0 上抛，guardx#254 / kernel#658；
+kernel 侧兼容门面已随 kernel#752 拆除——本节教直连上游）：后端自报能强制的
+隔离档位与能力（预算 / 出站），登记簿按**要求**选后端，要求无满足者时
+**拒绝，不降级**。
 
-与 `ptc`（程序式执行：JS 子集 + 预算）是两条并行的执行面：请求形状不同，
+与上游 `tools/ptc`（程序式执行：JS 子集 + 预算）是两条并行的执行面：请求形状不同，
 纪律相同（能力自报、沉默按最弱、无满足者即拒绝）。
 
 #### 最小接入片段
 
 ```go
 import (
-	"github.com/yi-nology/goagent-kernel/backend"
+	"github.com/oagentkit/guardx/backend"
 	"github.com/oagentkit/guardx/sandbox"
 )
 
@@ -3477,7 +3479,8 @@ if !res.OK {
 
 #### 相邻包分工
 
-- **vs `ptc`**：ptc 跑「程序源码 + 预算」的 JS 子集（进程内 / 子进程）；backend 跑
+- **vs 上游 `tools/ptc`**（kernel 侧 ptc 包已随 kernel#658 整包上抛）：ptc 跑
+  「程序源码 + 预算」的 JS 子集（进程内 / 子进程）；backend 跑
   「镜像 + 参数 + 挂载」的完整作业。请求形状不同，不互相替代。
 - **vs 上游 `sandbox`**：`sandbox.Level` 是程序式执行的隔离轴（冻结枚举）；
   backend 的任务式隔离轴另立（`Isolation`，容器档无法插进上游枚举而不破坏强弱序），
