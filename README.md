@@ -132,12 +132,11 @@ retryplan 重试处置决策          幂等键的具体存储（内核只给路
 | `delta` | 54 | oagentkit/runtime | 增量节流**兼容门面**：核心已上抛 `oagentkit/runtime/delta`（v0.15.0，runtime#170/#171 / kernel#660）——纯别名/单条转发（Pacer/Splitter/Pub + 构造函数与常量），受 facades 门禁约束不得回胖，下一 minor 拆除；本仓对 `oagentkit/runtime` 的依赖边随门面收窄为纯转发 |
 | `drain` | 61 | oekit/concurrency | **Deprecated 兼容门面（待废弃）**：优雅排水（轮 ctx 取消脱钩 + 等在途收敛 + 预算耗尽强制收刀，经 `Turns` 接口）已于 `oekit/concurrency v0.47.0`（concurrency#476/#477，kernel#662）整体上抛上游 `github.com/oekit/concurrency/drain`。本包仅保留编译期同一类型/常量别名与单条上游转发，零运行时逻辑，由 `harness-facade-stays-facade` 门禁守住不得回胖，计划下一 minor 拆除 |
 | `deadline` | 478 | oekit/pkg | 会话级墙钟时限（issue #170）：锚点三态（未写/有效/过期）判定纯函数 + **shared 锚点首轮认领后写一次、续跑轮沿用**（总时限不因续跑轮重置——每次续跑都新开一段时限的话会话可以无限续跑）+ 轮 ctx 经 `WithTimeoutCause` 携带专属 `ErrSessionDeadline`，与用户取消/进程停机**三分**（`Route` 的 **timed_out 臂必须先于停机臂**：墙钟到点的 ctx 同样 `ctx.Err() != nil`，次序反了每次超时都被判成停机、不落终态，会话永久滞留 running）+ 过期锚点的续跑轮在认领迁移后**立即 timed_out 收敛、不进编排**。锚点持久化经注入 `Store`（首轮写一次、续跑轮读；未注入 fail-closed——静默跳过会让总时限被静默重置）。词表缺省消费 `contract.StatusTimedOut`（超时的产出不可信 = deny-by-default），宿主经 `StatusOf`/`StatusWith` 注入自有状态词表（缺省 = contract 词表，行为零变化；issue #237）；与 `drain.ErrDeadline` 是两个 Cause、两根轴 |
-| `runner` | 594 | oagentkit/guardx、oekit/pkg | 执行体能力声明与确定性匹配（K-05 / #581）：`Descriptor` 复用四套既有词表（`delegate.Capability` / `backend.Isolation` / `controlplane.CommandSupport` / `artifact.WorkspaceRef`），`Match` 纯函数给四种可判拒绝原因（缺能力 / 隔离不足 / 配额不足 / 亲和冲突），`Select` 选择序列确定（最弱够用隔离 → 资源余量 → ID 字典序）；`PlanTransfer` 判执行权转移的下一步（心跳/副作用未知先对账，直接转移必须凭新代次栅栏旧提交），两阶段转移与 Fence 仍归 `ownership`；不建调度中心 |
+| `runner` | 594 | oagentkit/guardx、oekit/pkg | 执行体能力声明与确定性匹配（K-05 / #581）：`Descriptor` 复用四套既有词表（`delegate.Capability` / `guardx/backend.Isolation` / `controlplane.CommandSupport` / `artifact.WorkspaceRef`），`Match` 纯函数给四种可判拒绝原因（缺能力 / 隔离不足 / 配额不足 / 亲和冲突），`Select` 选择序列确定（最弱够用隔离 → 资源余量 → ID 字典序）；`PlanTransfer` 判执行权转移的下一步（心跳/副作用未知先对账，直接转移必须凭新代次栅栏旧提交），两阶段转移与 Fence 仍归 `ownership`；不建调度中心 |
 | `runner/runnertest` | 382 | oagentkit/guardx、oekit/pkg | 执行体选择器的共享契约套件（K-05）：四类拒绝原因 / 亲和命中 / 无候选可判 / 同一输入选择确定；只判语义不提供实现，宿主调度侧接入即验收 |
 | `reconcile` | 780 | oekit/pkg | 启动孤儿对账与心跳租约死主回收（issue #165）：**三路判定 + 一套收敛体**——boot-anchor（进程启动即替代同 instanceID 的上一具尸体，名下 running 且最后事件早于锚点定义性是孤儿，**无须等事件静默**）/ event-silence（本副本 10m 静默；本副本不适用心跳免检，自副本走静默恰是重启孤儿的安全网）/ heartbeat-lease（他副本租约过期**不等静默立即收**、心跳新鲜免检、无心跳行回落 30m 静默），30s 宽限窗；收敛 deny-by-default 落 failed（不重放任何步骤）+ closed_by 四路归因（boot-reconcile/recovery/dead-owner/dead-lease）。**与 drain 成对**（drain 两处「留启动对账」的空缺即本包：计划内 vs 非计划死）；状态词表复用 contract、收尾事件走 eventbus，存储事实全经 Store 接缝（`ListRunning`/`LastActivity`/`ListBeats`/`ConvergeCAS`/`CloseBracket`），包零 DB 依赖；时钟可注入（租约/静默边界可确定性测）。**终态事件与结算同事务（#272）**：可选 `FinalizeStore` 把终态写入与终态事件 Outbox 行放在同一事务，`FlushFinalizeOutbox` 投递成功才标记、失败保留并跨重启幂等补做（稳定 Event.ID）；旧 Store 路径由 `FinalizeGuarantee` 显式报告非原子/未确认投递（先复现用例钉住旧路径的分裂）。**误收面如实声明**：双进程重叠窗口的静默长步骤有误收面（常规路有 10m 缓冲；单副本杀旧起新无重叠不受影响），`BootGrace` 正值加宽、负值与 `LeaseTTL < 0` 装配期拒收（`ErrInvalidConfig`），显式关闭启动路/心跳面走 `DisableBootRecovery` / `DisableHeartbeat` 开关（#615） |
 | `finalize` | 344 | oekit/logx、oekit/pkg | 收尾漏斗（issue #167）：一轮编排中止时「该落哪个终态/该不落终态」的唯一收口——`Route` Cause→终态**四分路由**（接管不落终态回 created / 用户取消 cancelled / 会话超时 timed_out **先于**停机分支 / 进程停机不落终态留给恢复循环，其余 failed）+ `Converge` **多起点条件迁移**（running/waiting_approval 双起点一次原子迁移——挂起期写丢失时只认 running 起点会永不入终态）+ `AdjudicateRetry` 失败臂排队重试裁决。三条并发纪律是包级不变量：① 终态写一律走 `Detached`（编排 ctx 已取消时直查中止 ⇒ 会话滞留 running 而事件谎报）；② 条件迁移零行 = 他路已接手，不再写任何状态；③ 零行回读库内现终态补发事件**不谎报**。gorm/model 不下沉：条件迁移/回读/发事件全走 `Store` 注入接口；报告文案、needs_review、排队结算留宿主回调。接管臂载荷在 `steer`（单向依赖 finalize → steer，不许环）|
 | `steer` | 336 | oekit/logx、oekit/pkg | 运行中接管（issue #168）：用户运行中注入新输入的协作中止与保产续跑五件套——① `ErrSteered` + `Signal`/`IsSteered` 协作中止 Cause（与用户取消/停机三分可辨）；② `BuildSummary` 保产摘要**机械拼接不调 LLM**（只计成功环节，读取失败走降级正文——收尾在脱离 ctx 里跑，须快且不引入新失败面）；③ 不落终态回可认领态；④ `Decide` 队列感知（有排队条目才回 created，否则按失败收敛**不开空轮**）；⑤ `Run` 条件迁移**单协程执行**（无双跑窗口，并发投喂恰有一个赢家、输家零行静默）。判据只依赖注入事实（环节清单/队列非空/迁移结果），零领域词；与 handoff（跨进程负责人改写）/ taskboard（租约过期被动接管）/ drain（停机排水）同词不同域，包头互指 |
-| `backend` | 83 | oagentkit/guardx | 任务式执行后端**兼容门面**：核心已上抛 `oagentkit/guardx/backend`（v0.34.0，guardx#254 / kernel#658）——Isolation 轴（none/process/container/VM，与 sandbox.Level 对应关系只写注释）+ 能力自报（沉默按最弱）+ 登记簿选择判据（无满足者拒/满足者取最弱/同档 ID 字典序）+ ExecPolicy 容器硬约束（零值即最严）+ Inline 兜底；纯类型/常量/变量别名 + 单条转发（受 facades 门禁约束不得回胖），随 goagent-runtime 44 文件改指上游后拆除 | 任务式执行后端的**契约面**（issue #109）：隔离轴（none/process/container/vm——上游 `Level` 词表的枚举值即强弱序，往中间插容器档等于跨仓破坏性变更，故本包立自己的轴，与 `sandbox.Level` 的对应关系**只写在注释里、不写进代码**——代码级映射是第二真相）。三条判据与既有执行面同源：能力**自报**（`EgressEnforcer` / `Capable` 与 sandbox 同构同词表，**沉默按最弱**——未声明出站能力面的后端连「我能禁网」都说不出口）、要求对照 **fail-closed**（`Spec.SatisfiedBy`：词表外档位不是「更强」而是声明缺陷；要求内存必须实现 `Capable` 且自报兜得住）、登记簿 **无满足者即拒绝不降级 / 满足者取最弱、同档按 ID 字典序**（与登记顺序无关，一次无关的配置重排不会换掉执行方）。进程内兜底 `Inline` **显式自报 IsolationNone**（零值=最弱档是刻意的：漏声明的后端拿到的是最弱选择，不是最强豁免）。Docker Engine 与 Kubernetes Job 两份参考实现已迁至 goagent-runtime 仓的 containerbackend（宿主抄它、不 import 它） |
 | `watchdog` | 470 | 无| 被动配对不变量监视：INV1/INV2 工具调用级（**配对键与 trajectory 同源：`eventbus.ToolCallID` 的全局 call_id，不含 step**——结果可跨环节到达、同号声明可跨环节重试；INV1 的判定时刻是会话收口或 TTL 清扫，不是环节收口；缺口按 declared_not_executed / unpaired_result / duplicate_result / duplicate_call 告警，无 call_id 不记缺口），INV3 轮级括号（`turn_started`/`turn_ended` 配对 + `closed_by` 归因词表 + contract 终态 status + 开放超 TTL 泄漏；停机留开放=合法态）；**只告警不裁决**（热路径裁决在守卫侧）|
 | `guardset` | 1027 | oagentkit/guardx、oekit/pkg | 守卫装配契约：一组**相互独立**的判定一并求值，多条拒绝合成一条（按 Rank 定序、**不可重试优先**的保守裁决、指引指向真正卡住的那一条）。接成 `invoke` 链上单独一环——链在第一个拒绝处就收口，后面的守卫永远没机会说话，模型一次只听得到一个理由，这正是本包补的那一面；链本身的顺序/留痕/panic 兜底沿用上游，不重复实现。**装配面 `Assembly` 提供「撤销」的机械路径**：撤销 = **换整份**，不是改其中一条——改其中一条会让「当前有哪些守卫」出现两个真相；换份走 **CAS + mutate(旧值)**（并发撤销**不丢更新**，否则「撤销被撤销」）、代次住在被换的那份里（全局代次是投影）、链不用重接、旧份不被修改、在途判定跑在旧份上；「全部撤销」不是降级是失守（换上去的那份永远非空） |
 | `archcheck` | 13216 | gopkg.in/yaml.v3 | 架构门禁执行体：`architecture-policy.yaml` 的**可执行面**（规则判定 / **门包规则（清单已清零、规则保留）** / 依赖方向判定 / policy 自校验 / 结构阈值）。**可导入包**——宿主仓复用同一套判据，不必各写一遍（各写一遍必然各判一套，漂移到没人发现为止）。判据与执行体分离：结构性判定一律走 `go/ast`（import 声明有六种以上书写形态，逐行正则必然漏）。依赖方向判三条：越界内部依赖 / 越界跨仓依赖（`ext:` 登记）/ 未登记包目录。**执行沙箱后端的档位登记**（`sandbox_providers` 段 ↔ 代码事实，走 `go/ast` 按方法指纹认出后端实现，核对档位漂移与未登记）。**租户过滤漏拼门**（`tenant_gate` 段）：服务层「授权上下文形参 + 租户域返回」必须有隔离证据（共享判定面 / 过滤列 / `tenant:iso` 声明），登记在册的共享判定面必须真实存在；形状全由 policy 声明，租户类型由代码推导。**陈旧包根当天即红**——root 指向空目录即「声明与事实已偏离」，而没有执行体时这句话没人读 |
@@ -349,12 +348,14 @@ retryplan 重试处置决策          幂等键的具体存储（内核只给路
 ### 执行可以出进程，但档位表必须诚实
 
 **问题**：后端自报的能力与实际执行强度之间没有信号，「已兑现」可能只是一句声明。
-**机制**：`backend` 给任务式执行（镜像 + 参数 + 挂载 + 预算）定契约：隔离轴、能力自报、要求对照、登记簿选择，与上游 `github.com/oagentkit/guardx/sandbox` 同一条纪律（无满足者即拒绝，绝不降级）；出口与预算判据复用上游，本仓只做映射与选择，不私造第二套判据。
+**机制**：`github.com/oagentkit/guardx/backend` 给任务式执行（镜像 + 参数 + 挂载 + 预算）定契约：隔离轴、能力自报、要求对照、登记簿选择，与 `github.com/oagentkit/guardx/sandbox` 同一条纪律（无满足者即拒绝，绝不降级）；出口与预算判据复用上游 sandbox，不私造第二套判据（kernel 侧兼容门面已随 kernel#752 拆除，消费方直连上游）。
 **什么时候用**：要跑不可信代码或需要强隔离时——先登记后端能力，再按 Spec 解析；登记簿里没有满足者就让调用失败，不要降级到进程内。
 
 Docker Engine 与 Kubernetes Job 两份参考实现已迁至 goagent-runtime 仓的 containerbackend，接线三行：
 
 ```go
+import "github.com/oagentkit/guardx/backend" // kernel 兼容门面已随 kernel#752 拆除，直连上游
+
 var reg backend.Registry
 _ = reg.Register(containerbackend.NewDocker()) // 容器隔离档（network=none 兑现禁网）
 _ = reg.Register(backend.NewInline())          // 进程内兜底档（显式 IsolationNone）
@@ -366,7 +367,7 @@ b, err := reg.Resolve(backend.Spec{
 res, err := b.Exec(ctx, backend.Job{Image: "registry.example/app@sha256:...", Args: []string{"run"}})
 ```
 
-为什么隔离轴在本包重立而出口词表复用上游 `guardx/sandbox`：上游 `Level` 的枚举值即强弱序，往中间插容器档是跨仓破坏性变更；对应关系只写在注释里。
+为什么隔离轴在上游 `guardx/backend` 另立而出口词表复用 `guardx/sandbox`：上游 `Level` 的枚举值即强弱序，往中间插容器档是跨仓破坏性变更；对应关系只写在注释里。
 为什么 K8s 后端以逐作业 NetworkPolicy（`policyTypes: [Egress]` + 空 `egress`）兑现禁网、策略建不出来就拒绝创建作业：兑现不了的禁网静默降级成「普通作业」，等于把「要求」与「实际」拆成两份真相。NetworkPolicy 的强制依赖实现它的 CNI——集群不支持时宿主必须显式关闭策略，后端随即把 `Egress()` 自报降为 unrestricted，要求禁网的 Spec 不会选中它。
 Job 声明的完整校验不写进本示例，但**不是缺判据**：上游 `sandbox.ExecPolicy` / `Judge` / `Spec` 是导出的，`backend.Job.ExecSpec()` 与 `JudgeExec(policy)` 已把 Job 声明映射成 `sandbox.Spec` 交给它判定（两层判据：`Validate` 管自洽，`JudgeExec` 管落在策略内）——装配期把 `JudgeExec` 挂上即可，示例为求短只写了登记与解析两行。
 
@@ -431,8 +432,8 @@ Job 声明的完整校验不写进本示例，但**不是缺判据**：上游 `s
 
 | 指标 | 实测 |
 |---|---|
-| 生产代码 | 68657 行 / 361 文件（不含 `_test.go`）|
-| 测试 | 432 个测试文件 |
+| 生产代码 | 68569 行 / 360 文件（不含 `_test.go`）|
+| 测试 | 431 个测试文件 |
 | 覆盖率 | 门槛：全局 60% + **逐包下限 70%**（两条判据判两件事，见下）。**实测值不抄在这里**，以 `make cover-gate` 的输出为准 |
 | 结构阈值 | `max_file_lines: 400`，`max_methods_per_type: 25`（按**实质方法数**判，见下），`enforce: true` |
 | 门禁 | `rules` 段规则 + 各包依赖方向（**具体条数与包数不抄在这里，以 `make architecture-check` 的输出为准**）+ **`go/ast` 结构规则**（条数随 `archcheck/*.go` 增减而变，**不抄在这里**——抄进来就是给自己造一份会静默过期的真相；判据面清单：门包不变 / 依赖方向 / 沙箱档位登记 / 执行路径 / **子进程出口** / **租户隔离证据三条** / **接缝契约三形态三条：#369/#370** / **用例内 goroutine 收尾（#428：测试函数起了 goroutine 而测试侧无等待点即红）** / **例外与实际命中面对账（#447：例外命中 0 条违反且未标 `status: stale` 即红，标了 `stale` 却仍命中也判矛盾红，报告逐条点名不许静默）** / **测试面不得直调包级可变入口（#449：`check_kind: test_no_direct_call`，被禁符号与受管辅助全由 policy 声明，执行体零本仓专名）** / **判定词表登记七条：词表须有枚举出口 + 消费方不得手抄（判定词表 / 输入归一词表两类，判据精确到那一处字面量）+ 判定谓词须与表同源 + 输入归一词表须有导出的归一出口 + 词表须覆盖它那一族常量的全部取值（反向派生：常量加了、表没加当天即红）+ 同形撞车须显式声明关系（同概念 / 不同概念——决定手抄指路往哪引，错误指路比不指路更坏）+ 同形关系的锚点须仍指向真实常量（改名 / 被删 / 取值漂了 / 说谎了，当天即红）**）+ **门面包已清零**（v0.35.0 删 `dispatch`/`policy`/`reminder`/`toolfail`/`sandbox` 五门面、消费方直连上游；门面规则保留、清单置空）+ README 包表一致性 + **USAGE 包数口径** + **API 生命周期与错误登记口径（`apilifecheck`，#113/#104）** + **部署配方能力清单口径（`deploycheck`：证据可解析 / state 由证据推导 / USAGE 逐行一致，#277；issue 证据只在单号仍开着时才算缺口）** + **存储选型判据（`storagecheck`：场景 storage 在允许集内 / storage 提供场景必需的能力 / 能力断言在代码里找得到落点 / 多写者场景不得选单写者档位 / 选型口径与已知不对称必须看得见，#424）** + **演进台账纪律（`ledgercheck`：同一单号状态一致 / 已合入必给关闭 PR 号 / 关闭 PR 号形态 / 无主单号 / **台账 ↔ GitHub issue 状态双向对账（#455：已合入而 issue 仍开、issue 已关而台账没登记关闭 PR 号，两方向都判；判据面与数据源分离——判据是纯函数，数据源**两级**：实时 `gh` 为主、拉不到退回 `docs/issue-state.yaml` 快照（刷新走 `make issue-state`），两级都拿不到才 exit 2）**）** + **验收路径（`acceptancecheck`，#483）+ 路线达成（`routecheck`，#279）+ 不变量绑定（`invariantcheck`，#523）+ 宿主接入面（`hostsurfacecheck`，#524）+ 交付语义（`semanticscheck`，#526）+ 三平面划分（`planecheck`，#527）** + **竞态（`-race`）+ 漏洞扫描（`govulncheck`）+ 交叉构建矩阵** + **发版纪律（`releasecheck`：annotated tag / CHANGELOG 含本版段 / 无 U+FFFD / 区间内无混装提交 / 段覆盖全部 tag；非 tag 提交显式跳过；全量 tag ↔ GitHub Releases 对账见 `make releaseaudit`，#603）** + **仓库卫生（`hygiene`：被跟踪的编译产物二进制不得入库（按文件头魔数判），且被跟踪文件不得命中 `.gitignore`（`git add -f` 强加的文本产物 / 陈旧跟踪），#413 / §16 建议 3）** |
@@ -552,7 +553,7 @@ Job 声明的完整校验不写进本示例，但**不是缺判据**：上游 `s
 |---|---|
 | 专家角色 | 开放键状态值（内核不知「角色」；`# Role:` 类叙事由 prompt 门禁挡在生产代码外） |
 | Prompt | `harness-no-prompt-template` 门禁：模板特征（You are a… / # Role: / <|im_start|>）不进内核生产代码 |
-| 工具实现 | `tools/ptc` bindings（已上抛）/ `guardx/backend` 注册接缝（门面）——只定「要求 vs 实际」判定口径，不长工具 |
+| 工具实现 | `tools/ptc` bindings（已上抛）/ `guardx/backend` 注册接缝（直连上游——kernel 门面已随 kernel#752 拆除）——只定「要求 vs 实际」判定口径，不长工具 |
 | 领域判断 | ADR-0001 领域知识红线 + `contract` 开放键（内核不解释不校验） |
 | 模型调用 | `harness-no-model-client-import` 门禁：模型 client 不进依赖面（roundguard 类判据只判结局，不调模型） |
 

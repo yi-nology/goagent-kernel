@@ -198,10 +198,7 @@ packages:
     since: v0.33.0
     reason: taskboard.Board 共享契约套件。三维证据齐：场景只增不删（v0.33 TTL 口径已全部吸收）、runtime 测试侧真实 import、本体即竞争负对照套件（mutation + 认领/令牌/租约接管）。
   # ── 2026-11-13 清零轮新增（issue #109 / #110 / #111）──
-  - pkg: backend
-    level: Experimental
-    since: v0.35.0
-    reason: 任务式执行后端契约（隔离轴 + 能力自报 + 登记簿）已于 oagentkit/guardx v0.34.0（guardx#254，kernel#658）整体上抛上游 github.com/oagentkit/guardx/backend；本包已收敛为纯别名/单条转发兼容门面（受 harness-facade-stays-facade 约束不回胖），随 goagent-runtime 改指上游后拆除（见 docs/MATURITY.md 待废弃）；拆除窗口 = 1 个 minor：本门面自 kernel v0.100.0 起存续，保留至 v0.101.0 拆除（2026-12-13 owner 拍板，见 kernel#752）。
+  # （pkg: backend 已随 kernel#752 拆除——门面窗口 1 个 minor 期满，登记随包撤）
   - pkg: handoff
     level: Experimental
     since: v0.35.0
