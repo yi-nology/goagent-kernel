@@ -205,7 +205,7 @@ packages:
   - pkg: backend
     level: Experimental
     since: v0.35.0
-    reason: 任务式执行后端契约刚立（隔离轴 + 能力自报 + 登记簿），Docker/K8s 接入形态还要随真实引擎磨合。
+    reason: 任务式执行后端契约（隔离轴 + 能力自报 + 登记簿）已于 oagentkit/guardx v0.34.0（guardx#254，kernel#658）整体上抛上游 github.com/oagentkit/guardx/backend；本包已收敛为纯别名/单条转发兼容门面（受 harness-facade-stays-facade 约束不回胖），随 goagent-runtime 改指上游后拆除（见 docs/MATURITY.md 待废弃）。
   - pkg: handoff
     level: Experimental
     since: v0.35.0

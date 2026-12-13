@@ -331,7 +331,7 @@ modules:
 
   - id: runner
     roots: [runner, runner/runnertest]
-    requires: [artifact, backend, controlplane, delegate, "ext:github.com/oekit/pkg"] # 执行体能力声明复用委托能力/隔离档/指令支持面/工作区身份四面
+    requires: [artifact, controlplane, delegate, "ext:github.com/oekit/pkg", "ext:github.com/oagentkit/guardx"] # 执行体能力声明复用委托能力/隔离档/指令支持面/工作区身份四面；隔离档（Isolation）自 kernel#658 起直连上游 guardx/backend（门面只服务外部消费方）
     owner: harness
     managed: true
     notes: |
@@ -625,10 +625,13 @@ modules:
 
   - id: backend
     roots: [backend]
-    requires: ["ext:github.com/oagentkit/guardx", "ext:github.com/oekit/pkg"]
+    requires: ["ext:github.com/oagentkit/guardx"]
     owner: harness
     managed: true
     notes: |
+      兼容门面（核心已于 oagentkit/guardx v0.34.0 上抛，guardx#254 / kernel#658）
+      ——纯别名/单条转发，受 facades 门禁约束不得回胖；随 goagent-runtime 改指
+      上游（44 文件）后拆除。原契约面（issue #109）：
       任务式执行后端的契约面（issue #109）：隔离轴（none/process/container/vm）、
       能力自报（EgressEnforcer / Capable 与 sandbox 同构同词表——沉默按最弱）、
       要求对照判据（SatisfiedBy，fail-closed）与登记簿（无满足者即拒绝不降级，
@@ -1743,6 +1746,12 @@ facades:
     severity: error
     upstream:
       - github.com/oagentkit/runtime/delta
+    allowed_imports: []
+  - package: backend
+    desc: backend 已上抛至 github.com/oagentkit/guardx/backend（v0.34.0，guardx#254 / kernel#658），本包仅保留纯类型/常量/变量别名与单条转发，不得回胖
+    severity: error
+    upstream:
+      - github.com/oagentkit/guardx/backend
     allowed_imports: []
   - package: tooldisclose
     desc: tooldisclose 已上抛至 github.com/oagentkit/toolgate/tooldisclose（v0.19.0，toolgate#189/#190 / kernel#660），本包仅保留纯类型/常量别名门面与单条转发，不得回胖
