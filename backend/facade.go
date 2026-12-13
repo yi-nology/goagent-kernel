@@ -2,8 +2,13 @@
 // （核心已于 oagentkit/guardx v0.34.0 上抛至 github.com/oagentkit/guardx/backend，
 // 参见 guardx#254 / kernel#658）。
 //
-// 生命周期: Experimental（v0.35.0 定级；已转纯类型/常量别名门面，随下游
-// goagent-runtime 改指上游后拆除——见 docs/MATURITY.md）。
+// 生命周期: Experimental（v0.35.0 定级；已转纯类型/常量别名门面）。
+//
+// 拆除窗口（2026-12-13 owner 拍板，kernel#752）：**1 个 minor**——本门面自
+// kernel v0.100.0 起存续（PR #744 转兼容门面），保留至 **v0.101.0 拆除**。
+// 依据：goagent-runtime 44 文件改指上游已合入（PR #241）⇒ 本门面**零外部
+// 消费方**，只剩仓内自用 ⇒ 再多留一个 minor 只增维护面。
+// 消费方请直接 import github.com/oagentkit/guardx/backend，不要新增对本包的依赖。
 //
 // Deprecated: 请直接 import github.com/oagentkit/guardx/backend 并使用
 // backend.Isolation / Mount / Job / Result / Backend / Capable / EgressEnforcer /
