@@ -50,7 +50,6 @@ updated: 2026-12-08
 | `delta` | E | 流式增量渲染面（已上抛 `oagentkit/runtime/delta`，本包为兼容门面——门面不改平面归属） |
 | `drain` | R | 优雅停机排水（预算内收敛） |
 | `trajectory` | X | 轨迹记录与投影（可复读的执行史） |
-| `ptc` | E | 程序化工具编排：子进程/goja 执行器与沙箱档位 |
 | `egress` | E | 出站强制件（代理与网络策略执行面） |
 | `hookengine` | C | 钩子判定面：匹配 / allow-deny 裁决 / 顺序收口 |
 | `delegate` | C | 改派委托骨架（跨域兜底的判定与执行步） |

@@ -23,8 +23,8 @@
 - **未导出哨兵也参与判定**：包内私有哨兵会经包装链到达调用方，
   `errors.Is` 判包装链不需要符号导出。表中标注「包内」的那些，
   宿主用字面哨兵判不了，但能通过导出包装函数或结构化类型间接判定
-  （ptc 的三个预算哨兵经 `Result` 分类暴露，egress 的经
-  返回错误文案与其所属档位判定暴露）。
+  （egress 的经返回错误文案与其所属档位判定暴露；
+  ptc 的三个预算哨兵同款——已随包上抛 tools，kernel#658）。
 - 处置三档口径（下表「调用方处置」列的动词统一按这个语义用）：
   - **重试**：可恢复，退避后重试同一动作即可；
   - **对账**：结论未知或已有赢家，先裁决再动作，不许盲目重做；
@@ -220,16 +220,6 @@
 | `ErrNotReport` | 输出不是统一报告 JSON | 降级读 markdown 主体，**不阻塞**（容错解析的正常分支） |
 | `ErrViolation` | 报告未通过 schema 白名单校验 | **必须拦截**；违规项经 `errors.Join` 附带，逐项处置 |
 
-### ptc
-
-| 哨兵 | 触发条件 | 调用方处置 |
-|---|---|---|
-| `errDeadline`（包内，经 `Result` 分类暴露） | 程序执行超过墙钟预算 | 放弃本轮程序执行，走逐轮 ReAct 兜底；对已发生的绑定调用按幂等键对账 |
-| `errBudgetCall`（包内，同上） | 绑定调用数超预算 | 同 `errDeadline` |
-| `errBudgetByte`（包内，同上） | 绑定输出字节超预算 | 同 `errDeadline`（并缩小采集口径） |
-| `errStartTimeout`（包内，经 `context.Cause(startCtx)` 判定） | 子进程启动通道的墙钟预算到期（`startWithDeadline` 借上游 `wire` #79 ctx 取消的外层归因锚） | `context.Cause` 命中即按「子进程未回结果」处置（检查宿主是否忘了调 `ptc.MaybeRunChild()`）；与调用方 `ctx.Err()`（取消/外层超时）分流，不得合并重试 |
-| `ErrInvalidSignature` | 绑定调用形态串非法（装配期缺陷，非程序问题） | 修声明：修正装配期签名 |
-| `ErrMemoryLimitUnsupported` | 本环境无法施加内存上限 | 换执行环境或去掉该要求；**与执行域异常终止是两类失败**，不得合并处置 |
 
 ### reconcile
 
@@ -374,10 +364,12 @@
 | 符号 | 含义 | 调用方处置 |
 |---|---|---|
 | `commitgate.AlreadyCommittedError` | 终态重复提交的现场：先前提交者（`Prev` 为可读 `Record` 快照，含 `Token`）、`PrevSeq`、双方状态与分支 | `As` 后读字段对账谁是赢家（`Status`/`Branch`/`PrevSeq` 与 `Prev.*` 同源）；`Unwrap` 回 `ErrAlreadyCommitted` 可统一 Is 判定 |
-| `ptc.ExecutionAborted` | 子进程执行域异常终止：退出状态 `Exit` 与**已脱敏**的 `Stderr` 尾部 | `As` 后读 `Stderr` 判死因（内核兜底 vs 自身 fatal）；与 `ErrMemoryLimitUnsupported` 分开处置 |
-| `ptc.SyntaxError` | 预编译期语法错误的现场（issue #553）：程序内定位 `Location` 与 goja 原始错（`Unwrap`） | `As` 后读 `Location` 做定位展示；`Error()` 文案与 Run 的 syntax kind 结果同形，按文案展示的路径零感知 |
 
 > **2026-12-13**：`tooldisclose.GateError` 行随包上抛移除——该结构化错误现居 `github.com/oagentkit/toolgate/tooldisclose`（v0.19.0，toolgate#189/#190 / kernel#660），kernel 侧 `tooldisclose` 为别名门面，`As` 判定直指上游类型（编译期同一类型，既有 `As` 代码不破）。
+
+> **2026-12-13**：`ptc.ExecutionAborted` 与 `ptc.SyntaxError` 两行随包上抛移除——
+> 结构化错误现居 `github.com/oagentkit/tools/ptc`（tools v0.21.0，tools#250 / kernel#658），
+> kernel 侧 `ptc` 包已删除（三侧外部消费全零，无门面）。
 
 ## 维护纪律
 

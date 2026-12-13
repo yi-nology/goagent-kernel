@@ -31,11 +31,10 @@ go 1.27.5
 // 背驱动。判据本体（sidetest/boardtest 契约套件）留在本仓，参考实现照样跑它。
 
 require (
-	github.com/dop251/goja v0.0.0-20261212152308-d06156346660
 	github.com/oagentkit/guardx v0.34.0
 	github.com/oagentkit/runtime v0.15.0
 	github.com/oagentkit/toolgate v0.19.0
-	github.com/oagentkit/toolname v0.2.1
+	github.com/oagentkit/tools v0.21.0
 	github.com/oekit/concurrency v0.51.0
 	github.com/oekit/logx v0.15.1
 	github.com/oekit/pkg v0.82.0
@@ -54,6 +53,7 @@ require (
 	github.com/cloudwego/eino v0.9.23 // indirect
 	github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc // indirect
 	github.com/dlclark/regexp2/v2 v2.13.0 // indirect
+	github.com/dop251/goja v0.0.0-20261212152308-d06156346660 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/eino-contrib/jsonschema v1.0.3 // indirect
 	github.com/go-sourcemap/sourcemap v2.1.4+incompatible // indirect
@@ -71,6 +71,7 @@ require (
 	github.com/modern-go/reflect2 v1.0.2 // indirect
 	github.com/nikolalohinski/gonja v1.5.3 // indirect
 	github.com/oagentkit/mcpkit v0.16.1 // indirect
+	github.com/oagentkit/toolname v0.2.1 // indirect
 	github.com/pelletier/go-toml/v2 v2.4.3 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
 	github.com/rogpeppe/go-internal v1.15.0 // indirect

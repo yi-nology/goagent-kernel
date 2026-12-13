@@ -615,14 +615,6 @@ deps:
       seam: ""
       exempt: ""
       reason: 执行外部动作本身就是目的：注入了就能绕过真实文件/真实命令（门禁纪律本身要求读真文件、扫真仓——否则「跨面依赖」对着假边判，等于没有判据）
-    - package: cmd/ptcchild
-      function: main
-      deps:
-        - env
-      role: decide
-      seam: ""
-      exempt: 环境变量就是父子进程协议本身（父进程靠它让子进程进入 noop 模式）；注入它等于改了协议，不是接缝的正确形态。
-      reason: 环境变量就是父子进程协议本身（父进程靠它让子进程进入 noop 模式）；注入它等于改了协议，不是接缝的正确形态。
     - package: cmd/raceprobe
       function: defaultSpawner
       deps:
@@ -889,46 +881,6 @@ deps:
       seam: ""
       exempt: ""
       reason: 执行外部动作本身就是目的：注入了就能绕过真实文件/真实命令（门禁纪律本身要求读真文件、跑真命令）
-    - package: ptc
-      function: MaybeRunChild
-      deps:
-        - env
-      role: decide
-      seam: ""
-      exempt: 环境变量就是父子进程协议本身（子进程模式开关）；注入它等于改了协议，不是接缝的正确形态。
-      reason: 环境变量就是父子进程协议本身（子进程模式开关）；注入它等于改了协议，不是接缝的正确形态。
-    - package: ptc
-      function: mountBindings
-      deps:
-        - clock
-      role: stamp
-      seam: ""
-      exempt: ""
-      reason: 把外部量写进记录；结论不在本层产生（判定在读到该记录的那一层）
-    - package: ptc
-      function: mountDiscover
-      deps:
-        - clock
-      role: stamp
-      seam: ""
-      exempt: ""
-      reason: 把外部量写进记录；结论不在本层产生（判定在读到该记录的那一层）
-    - package: ptc
-      function: newChildPipes
-      deps:
-        - exec
-      role: tool
-      seam: ""
-      exempt: ""
-      reason: 执行外部动作本身就是目的：注入了就能绕过真实文件/真实命令（门禁纪律本身要求读真文件、跑真命令）
-    - package: ptc
-      function: runChild
-      deps:
-        - env
-      role: decide
-      seam: ""
-      exempt: 环境变量提供子进程调用通道的 fd 编号——它是协议的一部分，不是可替换的依赖。
-      reason: 环境变量提供子进程调用通道的 fd 编号——它是协议的一部分，不是可替换的依赖。
     - package: reconcile
       function: New
       deps:

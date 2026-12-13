@@ -21,7 +21,7 @@ const (
 		"WARNING: DATA RACE\n" +
 		"Write at 0x00c0000b4010 by goroutine 12:\n" +
 		"  foo.bar()\n" +
-		"FAIL\tgithub.com/yi-nology/goagent-kernel/ptc\t1.234s\n"
+		"FAIL\tgithub.com/oagentkit/tools/ptc\t1.234s\n"
 
 	// failOut 普通用例失败（断言失败）。
 	failOut = "--- FAIL: TestFoo (0.00s)\n" +

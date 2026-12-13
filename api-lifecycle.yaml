@@ -127,10 +127,6 @@ packages:
     level: Experimental
     since: v0.33.0
     reason: 投影行字段与工具调用配对状态仍随上游 runtime 事件流扩充，轮次模型未冻结。
-  - pkg: ptc
-    level: Experimental
-    since: v0.33.0
-    reason: v0.31/v0.33 两轮 BREAKING（缺省即拒绝、内存上限）都落在本包；VM 编排面仍在演进，2026-11-11 还在动。
   - pkg: egress
     level: Experimental
     since: v0.33.0
