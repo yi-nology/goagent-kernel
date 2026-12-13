@@ -2,6 +2,84 @@
 
 > 本文件由 `matrix-tools/scripts/gen_changelogs.py` 从 git 历史生成，按 tag 切段、取每段内的 conventional commit 渲染。
 
+## [v0.101.0] — 2026-12-13
+
+### 新增(backend)：兼容门面期满整包拆除——消费方直连 guardx/backend（#752）
+
+- 拆除面:backend/facade.go + facade_test.go(纯别名/单条转发门面,PR #744 转门面、
+  v0.100.0 起存续)——窗口=1 个 minor(2026-12-13 owner 拍板);零外部消费方
+  (goagent-runtime PR #241 已 44 文件改指上游,实测 origin/main 158efaa 生产
+  import goagent-kernel/* 共 19 个、backend 不在其中)
+- policy 四处:删 modules backend + facades backend 条目(门面包 5→4)、seamcheck
+  scan_roots 摘 backend、runner requires 与 sandbox_providers 两处注记改历史时态
+- 登记面七处:api-lifecycle(54→53 包)、api-compat(53/Experimental 35+v0.101.0 段
+  注记)、error-semantics(### backend 整节移除+迁移指针)、MATURITY(盘点行+1.0 台账
+  行随包撤——行与级别同生命周期,apilifecheck 双向覆盖;留拆除记录注记)、PLANES
+  (映射行)、HOST-SURFACE(必须接行+驱动循环说明+统计复量)、OAGENTKIT-OVERLAP(状态
+  改已拆除)
+- 文档面:README(包表行-1+机制节改直连上游+runner 词表注指 guardx/backend+工程
+  底座 68569 行/360 文件/431 测试文件)、USAGE(§3.26 import 改 guardx/backend+vs ptc
+  指上游+机器口径块 42/45/47/53)、AI-GUIDE(机制面清单摘 backend)
+- 统计复量(实测非推算):README∪USAGE kernel import 去重 46→42、USAGE 教 44→42;
+  顺修机器口径块两处既有漂移(包数 46→45、module id 48→47 按 docsync 报错改);
+  runtime 跨仓 19 个复勘不变(158efaa),交集 19/19 仍立
+验证:make check 全绿(GOWORK=off,lint 钉 2.14.0):archcheck(15 规则+4 门面包+47 包
+依赖方向)/docsync(45 包/68569/360/431)/apilifecheck(53 包)/seamcheck(94/596/8,
+基线不变——backend 无接缝)/planecheck/hostsurfacecheck(53 分类/42 import)/
+ledgercheck/覆盖率 85.0%(逐包≥70)/race/交叉构建/hygiene 全绿。
+
+### 重构(archcheck)：拆除 harness-ptc-unmanaged-escape 死规则与 TypeAware 机制（#745）
+
+ptc 上抛 tools（kernel#658）后该规则判定面归零:类型追踪按 import 路径锚定
+kernel/ptc 的逃逸类型,包走后永久绿=死规则（「从没见过它触发的规则等于没有
+规则」的同族形态）。按 #745 拆除面清单执行:
+**删 6 文件**:unmanaged.go（规则 ID 常量）/ unmanaged_assign.go /
+unmanaged_gotypes.go（typeAwareViolations+dedupUnmanagedEscape）/
+unmanaged_types.go + 2 测试文件
+**拆 5 处接线**:
+- archcheck.go:违反收集块 + RunOptions.TypeAware 字段 + Result.TypeAwarePackages
+ （RunOptions 结构保留为空位,注明拆除缘由——留着空开关好过「开关在、什么都不判」）
+- report.go / cmd/archcheck:严格档输出与 -types flag
+- builtinrules.go:清单项 + 恒开 case（头部 v0.32.0 叙事改历史时态）
+- ruleinfo.go:sevOf + RuleInfo 条目
+**夹具换锚**:7 处 harness-ptc-unmanaged-escape → harness-sandbox-execution-path;
+真违反源改为共享夹具块 staleEntryPaths（execution_paths 登记 x.MissingEntry
+⇒ 陈旧登记违规落 path=x/line=1）;escapeCode（import tools/ptc 的逃逸口夹具）
+整删——excused/矛盾红/非僵尸三用例改锚后语义逐字保持（命中/脱靶/点名 x:1）
+**EXTERNAL-DEPS**:3 条僵尸登记（typeAwareViolations/unmanagedAssignInPackage/
+unmanagedLiteralViolations）随函数删除
+**文档六处**:AI-GUIDE 规则行删除+失败模式行改上游运行时口径、USAGE §3.4
+逃逸口段改「静态拦已随包上抛拆除」+4630 名字层口径、ADR-0001 计数 6→5、
+README 判据面清单去名+工程底座实测（68652/361/432）、archcheck 依赖列去 x/tools、
+wordtable 两处 TypeAware 注释改拆除口径、Makefile 删 architecture-check-types 目标
+**反向验证**:指向已删规则的例外 ⇒ 自校验点名「例外登记指向不存在的规则
+harness-ptc-unmanaged-escape」判红（问题单要求的形态,实测）
+全量 make check 绿(GOWORK=off)
+
+- 文档(readme)：工程底座表行数同步（68652 → 68657）
+
+facade 包注释补入裁决段（+5 行生产代码）⇒ docsync 的工程底座「生产代码行数」
+是确定性量、判相等 ⇒ README 同步到 68657（文件数 361 未变，包数未变）。
+本地 make docsync 复跑：README 与仓库一致（46 个包 / 68657 行 / 361 文件 /
+432 个测试文件；ADR 17 条 / docs 28 篇已登记）；USAGE 口径已判✓。
+
+- 文档(backend)：登记兼容门面拆除窗口＝1 个 minor（kernel#752）
+
+裁决落定（2026-12-13 owner 拍板）：kernel 的 backend 兼容门面
+（核心已上抛 oagentkit/guardx v0.34.0）保留 1 个 minor 后拆除——
+自 kernel v0.100.0（引入 commit 4a75ad5 / PR #744）起存续，
+保留至 v0.101.0 拆除。
+依据：goagent-runtime 44 文件改指上游已合入（PR #241 / 158efaa4）
+⇒ 门面零外部消费方，只剩仓内自用 ⇒ 再多留一个 minor 只增维护面。
+同批 ptc 半件是直接删包（kernel 侧 −9403 行，三侧外部消费全零）
+⇒「留门面」只对 backend 这一半件成立，窗口必须明写，否则就是「待定」。
+三处回写：
+- backend/facade.go 包注释：写明窗口、依据与消费方指引；
+- docs/MATURITY.md 待废弃行：补窗口与待办号；
+- api-lifecycle.yaml 的 backend 条目 reason：补窗口与待办号。
+拆除待办：kernel#752。零行为变更（仅注释与登记面文本）。
+
+
 ## [v0.100.1] — 2026-12-13
 
 ### 修复(releasecheck)：v0.100.0 发版残次收口——CHANGELOG 两处 U+FFFD 恢复呈现层修复 + 5 个混装提交登记 legacyMixed
