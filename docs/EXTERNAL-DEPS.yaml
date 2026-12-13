@@ -248,30 +248,6 @@ deps:
       exempt: ""
       reason: 执行外部动作本身就是目的：注入了就能绕过真实文件/真实命令（门禁纪律本身要求读真文件、跑真命令）
     - package: archcheck
-      function: typeAwareViolations
-      deps:
-        - env
-      role: tool
-      seam: ""
-      exempt: ""
-      reason: 执行外部动作本身就是目的：注入了就能绕过真实文件/真实命令（门禁纪律本身要求读真文件、跑真命令）
-    - package: archcheck
-      function: unmanagedAssignInPackage
-      deps:
-        - fs
-      role: tool
-      seam: ""
-      exempt: ""
-      reason: 执行外部动作本身就是目的：注入了就能绕过真实文件/真实命令（门禁纪律本身要求读真文件、跑真命令）
-    - package: archcheck
-      function: unmanagedLiteralViolations
-      deps:
-        - fs
-      role: tool
-      seam: ""
-      exempt: ""
-      reason: 执行外部动作本身就是目的：注入了就能绕过真实文件/真实命令（门禁纪律本身要求读真文件、跑真命令）
-    - package: archcheck
       function: wordTableSelfCheck
       deps:
         - fs
