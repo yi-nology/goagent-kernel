@@ -98,7 +98,8 @@
 ### 1.3 仓内包分四组（口径以 README 包表与 `make docsync` / `make architecture-check` 为准）
 
 > 口径：README 包表收本仓对外可见包与核心子包套件（由 `make docsync` 判）；policy `modules`
-> 段另登记一级目录之外的内部/CLI module（如 `cmd/ptcchild` 与 `internal/*`），具体 module id 数、
+> 段另登记一级目录之外的内部/CLI module（如 `internal/*`；CLI 侧的 `cmd/ptcchild` 已随 ptc
+> 上抛 tools 而删除，kernel#658），具体 module id 数、
 > 包表行数与 `scan_roots` 数**一律以 `make architecture-check` 和 `make docsync` 当场输出为准，
 > 本节不抄死派生计数**（避免再现旧版把 51/49/48/43 四个互相打架的数字抄进散文的漂移，见 #609）。
 > （已上抛上游的包不再列于下表：`pii`/`subhub` → `oekit/pkg`、`toolname` → `oagentkit/toolname`、
@@ -109,7 +110,7 @@
 
 | 组 | 包 | 特征 |
 |---|---|---|
-| **机制面** | `protocol` `scheduling` `eventbus` `dispatch` `statemachine` `contract` `checkpoint` `commitgate` `tooldisclose` `sideeffect` `invocation` `egress` `delta` `drain` `deadline` `runner` `reconcile` `finalize` `steer` `ptc` `backend` `watchdog` `guardset` `trajectory` `eval` `taskboard` `coord` `hookengine` `delegate` `artifact` `sop` `handoff` `ownership` `worker` `worktree` `metrics` `cost` `tenant` `controlplane` | 真正的逻辑所在。改这些包 = 改本仓的对外能力。 |
+| **机制面** | `protocol` `scheduling` `eventbus` `dispatch` `statemachine` `contract` `checkpoint` `commitgate` `tooldisclose` `sideeffect` `invocation` `egress` `delta` `drain` `deadline` `runner` `reconcile` `finalize` `steer` `backend` `watchdog` `guardset` `trajectory` `eval` `taskboard` `coord` `hookengine` `delegate` `artifact` `sop` `handoff` `ownership` `worker` `worktree` `metrics` `cost` `tenant` `controlplane` | 真正的逻辑所在。改这些包 = 改本仓的对外能力。 |
 | **契约套件** | `sidetest` `taskboard/boardtest` `invocation/invocationtest` `delegate/delegatetest` `artifact/artifacttest` `runner/runnertest` | 判「宿主实现是否满足契约」的**共享判据**（只给「怎么判」，不给生产实现；硬失败不静默跳过；各自配坏实现变异打红验证，由 `make contract` 执行）。 |
 | **组合机制** | `retryplan` | 把多个机制的既有判定**组合**成一条结论（与 `guardset` 同族：**组合逻辑归内核，判定归各自机制**）。`retryplan` 只回答「该走哪条路径」。它**不重新判定**任何东西。（原同族的 `gatecheck`/`preset` 已于 v0.96.0 上抛上游 `toolgate/gatecheck` / `toolgate/preset`——执行安全语义的合成单源在上游。） |
 | **门禁执行体** | `archcheck` `raceprobe` / `cmd/*` | policy 与 race 门禁的可执行面。`archcheck` 与 `raceprobe` 为可导入包，宿主可复用同一套判据；CLI 工具位于 `cmd/`。 |
@@ -216,7 +217,7 @@ make ledgercheck          # ④ 演进台账纪律
 ```
 # ① make test —— 每行一个包，结尾无 FAIL，退出码 0
 ok  	github.com/yi-nology/goagent-kernel/protocol	...
-ok  	github.com/yi-nology/goagent-kernel/ptc	...
+ok  	github.com/yi-nology/goagent-kernel/scheduling	...
 ok  	github.com/yi-nology/goagent-kernel/worker	...
 ok  	github.com/yi-nology/goagent-kernel/worker/faultmatrix	...
 
@@ -274,7 +275,7 @@ README 与仓库一致（<P> 个包；工程底座 <L> 行 / <F> 文件 / <T> �
 | 渐进披露、披露门禁 | `tooldisclose` | **被拒不激活**：schema 未取回时原样重试不会成功（`ErrNotLoaded` 的模型指引原文）。恢复路径是「先取回 schema，再构造参数调用」 |
 | 多守卫合成拒绝 | `guardset` | 取「全部可重试才算可重试」的保守侧 |
 | 工具名 → JS 标识符 | 上游 `oagentkit/toolname`（**本仓不再提供该包**，v0.70.0 归位）| **单一真相**，`tooldisclose` 与 `ptc` 共用 |
-| 沙箱内程序化编排 | `ptc` | 程序内 `host.<tool>()` 也要过判定环 |
+| 沙箱内程序化编排 | 上游 `tools/ptc`（**本仓不再提供该包**，kernel#658 上抛）| 程序内 `host.<tool>()` 也要过判定环 |
 | 执行沙箱的档位语义与后端协议 | 上游 `guardx/sandbox`（**本仓不再提供该包**）| 档位是后端**自报**的，内核不校验其真实性；要求档位**无满足者即拒绝**，不降级 |
 | 续跑快照、序号闸 | `checkpoint` | 「续跑而非重放」三条硬规则 + 依赖声明（并行组乱序采信）|
 | 终态独占提交闸 | `commitgate` | 放闸靠**令牌**，不靠内容比对认人 |
@@ -856,7 +857,7 @@ make check
 | `harness-test-wallclock-ruler` | 测试函数体里的**裸 `time.Sleep`**（不在 for/range 循环体内）⇒ 拿墙钟窗口当尺子：窗口长度单独决定结论 ⇒ 机器一忙就假红、机制抢跑就白测（**#441**）| 改成「等可观测事实」（计数器 / 通道 / 标志 / 状态）；**轮询退避**（sleep 在循环体内）、**goroutine 体里**的 sleep、policy `managed_helpers:` 登记的**受管辅助**不判 |
 | `harness-no-printf-log-callback` | 公开 API 里的 `logf func(string, ...any)` | 留痕走 `logx.Delegating` 懒解析 |
 | `harness-single-errors-package` | stdlib `"errors"` 与 `github.com/pkg/errors` | 只用 `oekit/pkg/errors` 一套 |
-| `harness-sandbox-execution-single-entry` | 生产代码在 `ptc` 执行后端外直接 `import "os/exec"` | 外部程序执行只允许经 **`ptc` 执行后端**（收口点已从 `sandbox` 迁到 `ptc`——sandbox 门包已删，档位语义直连 guardx）|
+| `harness-sandbox-execution-single-entry` | 生产代码直接 `import "os/exec"`（cmd 工具除外）| 执行面已整体上抛 `tools/ptc`（kernel#658）⇒ 本仓生产代码起外部进程的合法入口**归零**，除 cmd 外 import 即红 |
 | `tool-pairing-key-single-source` | 工具配对键（`call_id`）被直接读 `Payload["call_id"]`（两处各写一份 ⇒ 同一事件流两个相反结论）| 改读 `eventbus.ToolCallID(ev)` |
 
 **第二组：`go/ast` 结构类（不在 `rules` 段，执行体在 `archcheck/`）**

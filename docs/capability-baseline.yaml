@@ -4,6 +4,9 @@
 #
 # ptc 的两条内存兜底端到端验收用例靠**能力探测**决定跑不跑：探测失败即
 # `t.Skip`——而「这条路径在 CI 上会被执行吗」此前**只有注释在断言**。
+# （2026-12-13：两条 e2e 用例已随 ptc 上抛 oagentkit/tools，kernel#658；
+# 本仓探针保留——独立探针 ↔ 上游 `tools/ptc.MemoryLimitSupported()` 交叉对账
+# 与本基线的对账继续判 CI 环境事实。）
 #
 # 2026-12-08 实测（GitHub 托管 runner ubuntu-24.04）：
 #

@@ -155,13 +155,6 @@ modules:
   # watchdog 确实读 eventbus，就写 eventbus。此前这里写的是 requires: [] 并附一句
   # 「同仓叶子引用不算模块间方向约束」——那是给自己开的口头豁免，且因为 requires
   # 从未被执行过，连漂移都没人发现（执行体见 archcheck/deps.go）。
-  - id: ptc
-    roots: [ptc]
-    requires: ["ext:github.com/oagentkit/guardx", "ext:github.com/oagentkit/toolname", "ext:github.com/oekit/concurrency", "ext:github.com/oekit/pkg", "ext:github.com/oekit/logx"] # guardx 含 sandbox（含已下沉的 EgressSpec）/wire/logredact；子进程最小环境白名单与限时收尸直连单源 oekit/pkg/procx；工具名→JS 标识符单源 oagentkit/toolname
-    owner: harness
-    managed: true
-    notes: 程序化工具编排沙箱（goja VM，三重预算替代 OS 沙盘）
-
   - id: watchdog
     roots: [watchdog]
     requires: [contract, eventbus, trajectory] # INV3 的 status 终态词表消费 contract（不自立第二套）；告警广播走 eventbus；配对缺口 reason 引用 trajectory.Pairing（#392，同一事实不得两份实现）
@@ -419,7 +412,7 @@ modules:
   # 2026-10-19 新增：工具名→JS 标识符的规整规则，收成单一真相。
   #
   # 为什么值得单开一个包：这条规则有两个消费者——生产侧（tooldisclose 从目录
-  # 派生给模型看的调用形态）与消费侧（ptc 把绑定挂到 host.<净化名> 上并校验
+  # 派生给模型看的调用形态）与消费侧（上游 tools/ptc 把绑定挂到 host.<净化名> 上并校验
   # 形态里的函数名）。两侧必须**逐字一致**，否则就是「生产侧派得出、消费侧
   # 认不出」的夹缝。
   #
@@ -459,25 +452,6 @@ modules:
       requires 为空：只依赖 stdlib 与 yaml.v3，不依赖本仓任何机制包——
       门禁必须是**最底层**的东西，否则「用它判别人」就变成「它自己也在被判定」，
       门禁的红绿会依赖它所判的代码。
-
-  # 2026-11-06 新增（issue #35）：`cmd/ptcchild` 此前靠 dependency_direction 的
-  # 目录级豁免 `[cmd]` 顺带盖住，从未经过任何判定面。
-  #
-  # 它的性质是「**测试夹具 + 执行入口**」：不作为独立二进制发布，而是被 ptc 的用例
-  # `go build` 出来当被测子进程（正常形态回 Result 帧 / noop 形态读掉 stdin 后干等，
-  # 用来验证「子进程不回结果时父侧必须限期收场」）。
-  #
-  # 登记进来的好处是它的依赖边**被真的判着**：它只允许依赖 ptc，多引一个机制包就红。
-  # 这比「按目录整棵跳过」严格——后者连「它 import 了什么」都不问。
-  - id: ptcchild
-    roots: [cmd/ptcchild]
-    requires: [ptc]
-    owner: harness
-    managed: true
-    notes: |
-      ptc 子进程后端的被测入口（测试夹具，不发布为独立二进制）。
-      requires 只有 ptc：它调 `ptc.MaybeRunChild()` 进子进程协议。
-      **不含裸执行入口 ptc.Run** ⇒ 执行路径门禁对它是绿的，且是**真的判过**的绿。
 
   # 2026-11-18 新增（台账 §15 第七阶段建议 1）：单号状态的**派生器**。
   #
@@ -1326,23 +1300,6 @@ rules:
           机制自身的时限是 ConcurrentTake 的第 5 个参数（50ms），这里的 5s 是它的
           100 倍 ⇒ 判据问的是「挂死实现有没有被按时限收口」，结论由**机制的事实**
           （返回了 timeout 错误）决定，窗口只是兜底上限 ⇒ 超时上限类。
-      - package: ptc
-        func: TestStressSubprocessImmediateExitReaps
-        form: fixed_seconds_assert
-        class: timeout_cap
-        reason: >-
-          好形态是「子进程启动即退出 ⇒ 父侧收场」，它比 15s 小两个数量级；坏形态
-          （父侧挂死）在 15s 与同一处 select 的 20s 两道窗口上都会红 ⇒ 结论由「父侧
-          返回了」这个事实决定，窗口只是兜底 ⇒ 超时上限类。
-      - package: ptc
-        func: TestDeadlineCancelsBlockedBinding
-        form: fixed_seconds_assert
-        class: timeout_cap
-        reason: >-
-          机制自身的时限是 Options.Timeout（100ms），这里的 2s 是它的 20 倍；结论由
-          **事实**承担（res.OK 为假 + ErrorKind 属于 deadline/runtime）⇒ 这条上界
-          只负责把「阻塞绑定把 Run 拖成死锁」变成一条干净的断言失败（没有它，
-          坏实现会让用例超时——同样红，只是诊断更差）⇒ 超时上限类。
       - package: cmd/raceprobe
         func: TestDefaultSpawnerTimeoutKillsTree
         form: fixed_seconds_assert
@@ -1652,8 +1609,9 @@ rules:
   # 构建全绿、测试全绿、审计日志里只有一条普通的进程记录。
   #
   # 这类绕过最常见的形态是 os/exec（Go 里起外部进程的标准入口），加进某个包
-  # 只要一行。于是本规则把「起外部进程」这件事**收口到 ptc 执行面**，
-  # 其余生产代码一律不得直接 import。
+  # 只要一行。收口点历史上是 ptc 执行面；**ptc 已于 kernel#658 整体上抛
+  # oagentkit/tools/ptc** ⇒ 本仓生产代码起外部进程的合法入口归零，
+  # 规则随之收紧为「除 cmd 工具外一律不得 import os/exec」。
   #
   # 判定面是 **import 路径**（走 go/ast），故单行/块/别名/空白导入一视同仁。
   #
@@ -1661,16 +1619,15 @@ rules:
   # 直接用 syscall 起进程的形态拦不住——那需要拦整个 syscall 面，代价远大于
   # 收益，且当前本仓生产代码零 os/exec。规则拦的是**常见形态**，不是全部形态。
   - id: harness-sandbox-execution-single-entry
-    desc: 外部程序执行只允许经 ptc 执行后端；其余生产代码不得直接 import os/exec
+    desc: 外部程序执行的执行面已整体上抛 tools/ptc（kernel#658）——除 cmd 工具外，本仓生产代码一律不得直接 import os/exec
     severity: error
     scope: [.]
     include: ["*.go"]
     ignore_test: true
-    # 收口点从 sandbox 迁到 ptc（sandbox 门面包已删，档位语义直连 guardx），
-    # 而「起外部进程」这件事的实现落在 ptc 的子进程后端（ptc-subprocess）。
-    # 收口**一处**的意图不变——仍是「只有一个包能 import os/exec」，
-    # 只是那个包从「sandbox 执行面」变成了「ptc 执行面」。
-    scope_exclude: [cmd, ptc]
+    # 收口点变迁：sandbox 门面包（v0.35.0 删）→ ptc 执行面 → **ptc 整体上抛
+    # oagentkit/tools/ptc（kernel#658）**。收口**一处**的意图不变，而本仓侧
+    # 现在一个都没有：scope_exclude 只剩 cmd 工具，任何生产包 import os/exec 即红。
+    scope_exclude: [cmd]
     forbid_import_regex: '^os/exec$'
     examples:
       - text: 'os/exec'
@@ -1889,10 +1846,10 @@ dependency_direction:
 #   cmd/capabilityprobe                   环境能力探针门禁（2026-12-08，issue #606）：
 #                                            判 CI 环境能否建出带 memory.max 的 cgroup；
 #                                            读 cgroup 文件、真建子 cgroup 是工具职责，
-#                                            不形成机制依赖——探针**不复用** ptc 的判定
+#                                            不形成机制依赖——探针**不复用** 执行判定
 #                                            逻辑，只**读**它的结论做交叉对账（两侧
 #                                            结论不一致 ⇒ 判红：被检对象漂移）。
-#   （cmd/ptcchild 不在此列——它已作为模块登记在 modules 段，见该条 notes）
+#   （cmd/ptcchild 已随 ptc 上抛 tools 而删除，kernel#658）
   ignore_dirs: [cmd/archcheck, cmd/docsync, cmd/pkgcov, cmd/apilifecheck, cmd/releasecheck, cmd/deploymatrix, cmd/ledgercheck, cmd/seamcheck, cmd/hygiene, cmd/raceprobe, cmd/storagecheck, cmd/acceptancecheck, cmd/routecheck, cmd/invariantcheck, cmd/hostsurfacecheck, cmd/semanticscheck, cmd/planecheck, cmd/capabilityprobe, docs]
   # ── 受管外部包面（policy 级）──
   #
@@ -1920,10 +1877,11 @@ dependency_direction:
 
 # ── 执行沙箱后端的档位登记 ──
 #
-# 「模型写的程序在哪跑、跑起来能触达什么」此前只有一个答案：进程内 goja VM（ptc），
-# 而那个答案是**写死在调用点**的——没有档位概念，也没有「这次执行至少要多强」的
-# 表达。于是宿主想跑一段不可信程序时，「它跑在够强的隔离里吗」这件事无处声明，
-# 只能靠人记得别挑错后端。
+# 「模型写的程序在哪跑、跑起来能触达什么」历史上只有一个答案：进程内 goja VM
+# （ptc，写死在调用点——没有档位概念）。sandbox 把它变成机制后，两个后端实现
+# （ptc-goja / ptc-subprocess）曾登记在此；**ptc 已于 kernel#658 整体上抛
+# oagentkit/tools/ptc、backend 转 guardx 门面（实现随迁上游）** ⇒ 本仓生产代码
+# 现无任何 Provider 实现，providers 留空是如实状态——kernel 再引入后端时补登记。
 #
 # sandbox 包把它变成机制（Level 档位 + Provider 协议 + Registry），但**机制不等于
 # 信任**：档位是后端自报的，后端若标了比实际更强的档位，宿主据此做的风险判断全部
@@ -2004,48 +1962,7 @@ sandbox_providers:
   # 将来新增的 cmd 子包一起盖住。这些是工具，它们不实现 sandbox.Provider
   # （cmd/apilifecheck 为 issue #113/#104 的生命周期门禁，2026-11-12 登记同批）。
   ignore_dirs: [cmd/archcheck, cmd/docsync, cmd/pkgcov, cmd/apilifecheck, cmd/seamcheck, cmd/storagecheck, docs]
-  providers:
-    - id: ptc-goja
-      level: LevelProcess
-      package: ptc
-      # 预算支持面：只兑现基本三闸，**不兑现内存**。
-      #
-      # 为什么如实写「不兑现」：进程内 goja VM 跑在宿主进程里，而 Go 运行时没有
-      # 「只给一个 VM 限内存」的开关，goja 公开 API 也没有内存限制（只有
-      # SetMaxCallStackSize，那是栈深）。故它**真兜不住**内存——一个快速分配的
-      # 程序能在 deadline 到点之前把宿主进程撑爆，而宿主里还跑着编排引擎。
-      #
-      # 上游 Capable 的缺省语义是「不实现即只兑现三闸」，本包如实落在缺省那一侧：
-      # 宿主若要求 MaxMemory，登记簿**不会选中本后端**（要求与实际之间不允许有
-      # 静默落差）。真要兜住内存只能把执行搬出宿主进程——设计见
-      # docs/SANDBOX-DESIGN-20261021.md。
-      supports: [wall_clock, max_calls, max_bytes]
-      notes: |
-        进程内 goja 解释器：能力面靠 JS 子集 + 绑定白名单裁剪，资源面靠三重预算。
-        这层约束由**解释器自己执行**，不是内核强制——故档位是 LevelProcess 而非
-        LevelOS。标成 LevelOS 就是让档位表说谎，而档位表是宿主做风险判断的依据，
-        说谎的成本落在宿主身上。
-
-    - id: ptc-subprocess
-      level: LevelProcess
-      package: ptc
-      # 预算支持面：**兑现内存**（子进程 + 内核地址空间上限 RLIMIT_AS）。
-      #
-      # 与 ptc-goja 的差别就在这一维：能力面两者同级（都是 JS 子集 + 绑定白名单），
-      # 强的只是**资源面**——执行搬出了宿主进程，内存由内核封顶。
-      #
-      # 进程内形态兜不住内存（Go 运行时没有「只给一个 VM 限内存」的开关，goja
-      # 公开 API 也没有内存限制），故它**不实现** Capable，缺省即「只兑现三闸」。
-      # 两个后端由此在登记簿里可区分：要求 MaxMemory 时，进程内后端**不被选中**
-      # （要求与实际之间不允许有静默落差），子进程后端被选中。
-      supports: [wall_clock, max_calls, max_bytes, max_memory]
-      notes: |
-        子进程执行后端：程序在子进程里跑，用内核地址空间上限兑现 MaxMemory。
-        程序被内核杀掉时，父侧从管道 EOF 认出「执行域异常终止」——不是「程序返回空」。
-        跨进程调用协议归上游 guardx/sandbox/wire（帧格式 + 两条通道 × 四个角色）；
-        判定环与宿主工具留在父侧，故子进程形态**不弱化门禁**。
-        宿主接入成本一行：main 开头调 ptc.MaybeRunChild()。
-
+  providers: []
 # ── 执行路径门禁（execution_paths 段）──
 #
 # 执行必须经 sandbox 登记簿：绕开登记簿直接调裸执行入口，档位下限、
@@ -2121,17 +2038,9 @@ egress_paths:
   severity: error
   desc: 每个子进程启动点都必须登记出口档位；要求经代理的必须在 spawn 之前既看得见 env 的生成/校验、也看得见后端能力的问询（只生成 env 证明不了它被执行面强制）；且不得把全量环境（os.Environ）交给子进程
   entries:
-    - path: ptc/childpipes.go
-      fn: newChildPipes
-      mode: proxy
-      notes: |
-        ptc 子进程后端的唯一 spawn 点（re-exec 宿主自己的可执行文件）。兑现的两半都在
-        newChildPipes 里：Spec.SatisfiedBy(opts.EgressBackend) 先问「这个后端能强制这一
-        档吗」（问不到即不起子进程），再由 Spec.Env 把它落成子进程变量。登记成 proxy 是
-        **结构性事实而非本仓的策略选择**：本仓给这一层能施加影响的唯一时点就是 spawn
-        之前，故这里保证的是「只要宿主声明了代理，env 一定按声明生成，生成不出就不起
-        子进程」——SubprocessOptions.Egress 的零值（不限制）逐字返回原 env，旧调用点行为
-        不变。真正的强制（代理本体、deny 列表）归上游与宿主：本仓不造第二套网络栈。
+    # ptc/childpipes.go:newChildPipes 的登记已随 ptc 上抛 oagentkit/tools 而移除
+    # （kernel#658）：出口强制面（Spec.SatisfiedBy + Spec.Env 落子进程变量）随包
+    # 迁至 tools/ptc，本仓生产代码的子进程 spawn 点归零（os/exec 收口规则同向收紧）。
     - path: cmd/ledgercheck/issuestate.go
       fn: fetchIssueStates
       mode: unrestricted
@@ -2622,7 +2531,7 @@ thresholds:
   # 耦合提醒（删包时必须同做）：modules 段与 scan_roots 段必须**同步**——
   # 只摘一边，policy 自校验当天即红（「登记在 modules 段却不在 thresholds.scan_roots
   # 段」/「thresholds.scan_roots 项 %q 不存在或无法读取」）。
-  scan_roots: [protocol, statemachine, eventbus, ptc, watchdog, delta, drain, reconcile, contract, checkpoint, sop, artifact, artifact/artifacttest, commitgate, tooldisclose, guardset, sideeffect, sidetest, retryplan, egress, taskboard, taskboard/boardtest, invocation, invocation/invocationtest, hookengine, delegate, runner, runner/runnertest, worktree, trajectory, archcheck, internal/ledgerstatus, internal/acceptancepath, internal/routeledger, internal/invariantledger, internal/hostsurface, internal/racejudge, cmd, backend, handoff, ownership, ownership/ownershiptest, eval, coord, worker, scheduling, cost, tenant, controlplane, metrics, finalize, steer, dispatch, deadline, raceprobe]
+  scan_roots: [protocol, statemachine, eventbus, watchdog, delta, drain, reconcile, contract, checkpoint, sop, artifact, artifact/artifacttest, commitgate, tooldisclose, guardset, sideeffect, sidetest, retryplan, egress, taskboard, taskboard/boardtest, invocation, invocation/invocationtest, hookengine, delegate, runner, runner/runnertest, worktree, trajectory, archcheck, internal/ledgerstatus, internal/acceptancepath, internal/routeledger, internal/invariantledger, internal/hostsurface, internal/racejudge, cmd, backend, handoff, ownership, ownership/ownershiptest, eval, coord, worker, scheduling, cost, tenant, controlplane, metrics, finalize, steer, dispatch, deadline, raceprobe]
   enforce: true
   # enforce=true 时超阈值即非零退出。切换条件（两条均已满足，2026-10-18 切换）：
   #   1) 现存超限项清零或显式登记为债；

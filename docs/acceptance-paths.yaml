@@ -88,12 +88,8 @@ paths:
     ran_at: 2026-11-13
     conclusion: pass
 
-  # ptc 子进程 cgroup v2 memory.max 内存兜底真机验收（issue #606）：
-  # macOS 与 GitHub Actions 容器化 ubuntu-24.04 均无法建带 memory.max 的子 cgroup，
-  # 本路径在特权 Linux 机通过 make ptc-memlimit-e2e（严格档探针 + 禁止 skip）复跑。
-  - id: ptc-memory-limit
-    scope: ptc 子进程 cgroup v2 memory.max 真 OOM 兜底与回收（子进程被内核杀、父侧收执行域异常终止、宿主存活）
-    command: make ptc-memlimit-e2e
-    evidence: docs/CROSS-ENV-VERIFY-20261021.md
-    ran_at: 2026-10-21
-    conclusion: pass
+  # ptc-memory-limit 验收路径已随 ptc 上抛 oagentkit/tools 而移除（kernel#658，
+  # tools#250）：命令 `make ptc-memlimit-e2e` 依赖仓内 ./ptc/ 测试二进制，包走后
+  # 本仓无法执行。真机证据留档 docs/CROSS-ENV-VERIFY-20261021.md（历史记录）；
+  # cgroup v2 内存兜底的验收应随 ptc 在 tools 仓重建（tools 侧暂无 acceptance 基建，
+  # 跟踪见 tools#250 的后续）。

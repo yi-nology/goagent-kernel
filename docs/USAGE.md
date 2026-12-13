@@ -26,7 +26,7 @@ import 去重；`make hostsurfacecheck` 的报告行同口径），分 10 组彼
 ⑥ 实时事件      eventbus + watchdog        ← 进度怎么给前端（可选）
 ⑦ 流式与退出    delta + drain    ← 流式输出与优雅停机（可选；pending 已上抛 promptx；drain 已上抛 concurrency，门面待拆除）
 ⑧ 安全面        上游 netguard + pii        ← 出站与个人信息（按需，**两包已上移上游**）
-⑨ 程序化编排    ptc                        ← 多工具聚合场景（进阶）
+⑨ 程序化编排    上游 tools/ptc              ← 多工具聚合场景（进阶，已上抛 tools，kernel#658）
 ⑩ 判定与改派    dispatch + roundguard + 上游 toolfail / policy / sandbox / injectband ← 失败与循环怎么判（上游四件的核心在 oagentkit，宿主直连上游）
 ```
 
@@ -45,17 +45,17 @@ import 去重；`make hostsurfacecheck` 的报告行同口径），分 10 组彼
 > |---|---|---|
 > | 本文覆盖 | **44** 个 kernel import 包 | README/USAGE 代码块 import 去重（`make hostsurfacecheck` 的报告行同口径；另含上游包接入节，不计入此数）|
 > | 仓里有什么 | **47** 个包 | README 包表口径（机器校验，`make docsync` 判）|
-> | policy 登记 | **50** 个 module id | `architecture-policy.yaml` 的 `modules` 段（机器校验，`make docsync` 判）|
-> | 生命周期登记 | **55** 个包 | `api-lifecycle.yaml` 的 `packages` 段（机器校验，`make apilifecheck` 判）|
+> | policy 登记 | **48** 个 module id | `architecture-policy.yaml` 的 `modules` 段（机器校验，`make docsync` 判）|
+> | 生命周期登记 | **54** 个包 | `api-lifecycle.yaml` 的 `packages` 段（机器校验，`make apilifecheck` 判）|
 > 后三个数是**仓库事实**（机器判，漂了即红）；第一个数是**文档取舍的投影**——
 > import 条数由 `hostsurfacecheck` 报（当前 44），但「该不该讲某个包」仍是文档
 > 取舍，机器判不了。
 >
-> **包数口径（机器校验，`make docsync` 判）**：本仓共 **47** 个包（README 包表口径；
+> **包数口径（机器校验，`make docsync` 判）**：本仓共 **46** 个包（README 包表口径；
 > 47 = 43 个顶层包 + 4 个一级子包——`artifact/artifacttest`、`delegate/delegatetest`、
 > `ownership/ownershiptest`、`runner/runnertest`，子包行自 issue #651 起同样受判）；
-> `architecture-policy.yaml` 的 `modules` 段登记 **50** 个 module id（50 数的是 `modules` 段的 `- id:` 条目；这些 id 覆盖的 root 目录共 **55** 个——`taskboard`
-> 有两个 root（含子包 `taskboard/boardtest`），`invocation` 也有两个（`invocation/invocationtest`），`artifact` 也有两个（`artifact/artifacttest`），`ownership` 也有两个（`ownership/ownershiptest`）。**两个数不是同一种量**：50 数 module id，55 数
+> `architecture-policy.yaml` 的 `modules` 段登记 **48** 个 module id（48 数的是 `modules` 段的 `- id:` 条目；这些 id 覆盖的 root 目录共 **53** 个——`taskboard`
+> 有两个 root（含子包 `taskboard/boardtest`），`invocation` 也有两个（`invocation/invocationtest`），`artifact` 也有两个（`artifact/artifacttest`），`ownership` 也有两个（`ownership/ownershiptest`）。**两个数不是同一种量**：48 数 module id，53 数
 > root 目录）。
 >
 > 三个数不一样是对的：本文没讲的那些包里，有门禁工具（`archcheck`）、
@@ -89,7 +89,7 @@ harness 提供的是确定性编排的**机制面**：环节状态怎么流转�
 | 进度怎么推给前端 | `eventbus` + `watchdog` | 落库 + 广播、告警发布出口 |
 | 出站请求怎么防 SSRF | 上游 `guardx/netguard` | 挂在自己的 `DialContext` 上 |
 | 个人信息怎么脱敏 | 上游 `oekit/pkg/pii` | 阻断决策（内核只回报信号） |
-| 多工具聚合怎么省往返 | `ptc` | 工具绑定、判定环切片 |
+| 多工具聚合怎么省往返 | 上游 `tools/ptc` | 工具绑定、判定环切片（已上抛，kernel#658）|
 | 失败后还能不能派、派给谁 | `dispatch` | 候选枚举接缝、执行步接缝（改派面在宿主侧）|
 | 执行的隔离强度怎么声明与保证 | 上游 `guardx/sandbox` | 执行后端（可选）、每次执行的档位要求 |
 | 副作用怎么保证只做一次 | `sideeffect` + `retryplan` | `Store` 实现（跨进程原子）、幂等键、下游拒收契约 |
@@ -994,6 +994,11 @@ asm.Unsubscribe(h)
 
 ### 3.4 程序化工具编排：`ptc`
 
+> **2026-12-13 起核心已上抛 `github.com/oagentkit/tools/ptc`**（tools v0.21.0，
+> tools#250 / kernel#658 目的地修正案：guardx 零第三方门禁否决 goja，bashguard
+> 先例归 tools）；kernel 侧 `ptc` 包已删除（三侧外部消费全零，无门面），
+> 本节示例的 import 改指上游，符号与语义不变。
+
 模型写一段程序，进程内 goja VM 执行，程序内经 bindings 调宿主工具，
 **只把归并后的小结果带回上下文**。
 
@@ -1008,7 +1013,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/yi-nology/goagent-kernel/ptc"
+	"github.com/oagentkit/tools/ptc"
 )
 
 func runProgram(ctx context.Context, stages []invoke.Stage) ptc.Result {
@@ -2444,7 +2449,7 @@ msg := injectband.Wrap("alert", injectband.SanitizeBody(webhookText))
 import (
 	"github.com/oagentkit/guardx/egressproxy"
 	"github.com/yi-nology/goagent-kernel/egress"
-	"github.com/yi-nology/goagent-kernel/ptc"
+	"github.com/oagentkit/tools/ptc"
 )
 
 spec := egress.Spec{Mode: egress.ModeProxy, Proxy: "http://127.0.0.1:7897"}

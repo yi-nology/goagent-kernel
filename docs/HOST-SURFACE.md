@@ -27,7 +27,7 @@ updated: 2026-12-08
 |---|---|---|
 | create 创建 | 任务拓扑与幂等键（领域状态走 `contract` 开放键）；板与权威存储的实现 | `controlplane` 落账与重复判定（重复 run / 重复任务显式拒，先整单校验再写）、`statemachine` 合法迁移判定 |
 | claim 领取 | `taskboard.Board` 存储实现（令牌由存储铸造）；worker 装配（续期时钟注入） | 租约 + 令牌 + 代次三件套：并发认领恰好一个赢家、过期可接管、代次严格递增 |
-| execute 执行 | 工具实现与判定环 Stage 切片；`ptc` bindings；`backend` 后端注册 | 受管执行（租约内推进、丢失即取消）、工具披露与门禁（`tooldisclose` / `guardset`）、出进程执行档位 |
+| execute 执行 | 工具实现与判定环 Stage 切片；`tools/ptc` bindings（已上抛）；`guardx/backend` 后端注册（kernel 为门面） | 受管执行（租约内推进、丢失即取消）、工具披露与门禁（`tooldisclose` / `guardset`）、出进程执行档位 |
 | commit 提交 | `sideeffect.Store`（幂等键）、`checkpoint` 的 `StoreCAS`、终态词表注入 | 至多一次施加（幂等键 + 租约 + 栅栏一份状态三个投影）、快照序号单调 CAS、`commitgate` 终态独占放闸 |
 | recover 恢复 | 重启入口（宿主进程起来后调恢复链）；恢复所需存储实现 | `checkpoint.BuildPlan` 纯函数续跑判定（续跑而非重放）、租约过期后旧持有者提交被拒 + 新持有者接管、`reconcile` 启动孤儿回收与 Outbox 补做（事件不丢帧） |
 | intervene 介入 | 审批回调与权威任务表实现（与执行面同一份权威） | `controlplane` 裁决与留痕（并发介入只有一次有效状态转换）、强制释放与 Worker 完成同账、`ownership` 跨区域 Epoch 围栏 |
@@ -85,7 +85,6 @@ import 去重**（`make hostsurfacecheck` 报告行的「N 条文档 import」�
 | delta | 可选 | 流式增量渲染面 |
 | drain | 可选 | 优雅停机排水的 Deprecated 兼容门面（核心已上抛 `oekit/concurrency/drain` v0.47.0；别名/单条转发，待拆除） |
 | trajectory | 可选 | 轨迹记录与投影（可复读的执行史） |
-| ptc | 可选 | 程序化工具编排：子进程 / goja VM 执行器与沙箱档位 |
 | egress | 可选 | 出站强制件（代理与网络策略的执行面） |
 | hookengine | 可选 | 钩子裁决引擎（宿主回调的编排序次） |
 | delegate | 可选 | 委托契约：能力判定 / 三值回执 / 执行结果三轴 / 终态接纳面 Sink（身份与围栏同源，未知态只走对账） |

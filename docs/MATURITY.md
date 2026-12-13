@@ -55,7 +55,6 @@ updated: 2026-12-09
 | pkg | 分类 | breaking 窗口 | 宿主接入 | 故障测试 | 依据 |
 |---|---|---|---|---|---|
 | trajectory | 维持演进 | — | — | — | 轮次模型明文未冻结、投影字段随上游事件流扩充（11-24 仍在改） |
-| ptc | 维持演进 | 两轮 BREAKING 落本包（v0.31/v0.33 缺省即拒绝、内存上限） | — | SIGKILL/OOM 注入、预算耗尽回收（非 TestFault 名但为真注入） | 71 条提交高频仍在动，VM 编排面未定型 |
 | egress | 待废弃 | — | — | — | 声明面与兑现判据已下沉上游 `oagentkit/guardx/sandbox` v0.31.0（guardx#233/#234，`EgressSpec`/`EgressStrength`/`EgressVerifier`），本包已转为纯类型/常量别名 Deprecated 兼容门面（受 `facades` 门禁约束），仓内消费方 `ptc` 已直连上游，零下游生产引用，计划下一 minor 拆除 |
 | hookengine | 维持演进 | — | — | — | 传输形态上游分叉未收敛，匹配语义可能随调 |
 | delegate | 维持演进 | — | — | — | ACP 线格式与能力语义仍在动，契约随上游；2026-12-06 加法补执行身份/结果三轴（ADR-0012），三值回执语义不变 |
@@ -152,7 +151,6 @@ updated: 2026-12-09
 | runner | 明文留 | 判据面已齐（六步判据 + 观测生产判定 #633）但 Runtime 远程消费未接；K-01 身份面还会调整语义 | 1.0 | apilifecheck | open |
 | runner/runnertest | 明文留 | 选择器 + 观测契约随 runner 契约演进；观测生产侧零下游宿主 | 1.0 | apilifecheck | open |
 | trajectory | 明文留 | 轮次模型明文未冻结、投影字段随上游事件流扩充（11-24 仍在改） | 1.0 | apilifecheck | open |
-| ptc | 明文留 | 71 条提交高频仍在动，VM 编排面未定型 | 1.0 | apilifecheck | open |
 | egress | 待废弃 | 声明面与兑现判据已下沉上游 guardx/sandbox v0.31.0，本包已转纯别名 Deprecated 门面（盘点表同分类）；计划下一 minor 拆除 | v0.92.0 | apilifecheck | open |
 | hookengine | 明文留 | 传输形态上游分叉未收敛，匹配语义可能随调 | 1.0 | apilifecheck | open |
 | delegate | 明文留 | ACP 线格式与能力语义随上游；执行身份/结果三轴刚补（ADR-0012） | 1.0 | apilifecheck | open |

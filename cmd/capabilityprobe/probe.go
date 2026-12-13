@@ -12,7 +12,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/yi-nology/goagent-kernel/ptc"
+	"github.com/oagentkit/tools/ptc"
 )
 
 // probeResult 探针采到的事实。

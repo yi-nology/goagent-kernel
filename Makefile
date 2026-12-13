@@ -84,7 +84,7 @@ PKG_COV_EXEMPT :=
 # 「环境有没有库」，不是「代码测没测」。该包的判据由 sidetest / boardtest /
 # RunSinkContract 共享契约套件 + SIGKILL 故障恢复 e2e 承担，在 integration
 # 层真跑（`make integration` / CI 的 postgres service container / compose 的
-# verify profile）。拆除条件：**结构性豁免，无自然到期日**——与 cmd/ptcchild
+# verify profile）。拆除条件：**结构性豁免，无自然到期日**——与历史上的 cmd/ptcchild
 # 同型（包的性质决定了通用覆盖率判据不适用）；若将来该包长出不依赖数据库的
 # 可测逻辑，把那部分判据接进常规层即可缩窄本豁免。
 #
@@ -108,7 +108,7 @@ PKG_COV_STRUCTURAL_EXEMPT :=
 # 当前四项：
 #   cmd/archcheck  纯 CLI 装配层（Load/Run/WriteReport 的拼装与 flag 解析）；
 #                  判定逻辑全在 archcheck 包，那里有完整用例。
-#   cmd/ptcchild   子进程夹具：不作为独立包被调用，而是由 ptc 的用例用
+#   cmd/ptcchild   （已随 ptc 上抛 tools 删除，kernel#658）子进程夹具：不作为独立包被调用，而是由 ptc 的用例用
 #                  `go build` 编出来当被测子进程（见 ptc/subprocess_exec_test.go）。
 #   （原 examples/pgstore/cmd/pgsmoke 条目随包迁往 goagent-runtime，已摘。）
 #
@@ -116,7 +116,7 @@ PKG_COV_STRUCTURAL_EXEMPT :=
 # 当天拆除：那是 Task 1 登记驱动破例时的**占位包**豁免（占位包无测试文件），
 # 骨架落地并写上真用例后它即失效——豁免留着会与逐包下限判据打架（豁免包自己
 # 达标 ⇒ cover-gate 报「豁免失效，请从 PKG_NO_TEST_EXEMPT 移除」）。
-PKG_NO_TEST_EXEMPT := cmd/archcheck,cmd/ptcchild
+PKG_NO_TEST_EXEMPT := cmd/archcheck
 # 门禁工具的版本口径。**单一来源在这里**，ci.yml 必须与之一致（versioncheck 判）。
 # 运行时还要再断言一次实跑版本（lint / vuln 目标里）——「钉了版本」与「跑的是
 # 那个版本」是两件事：命令在 PATH 里只说明门禁会跑，不说明跑的是同一套判据。
@@ -186,7 +186,7 @@ CROSS_TARGETS := linux/amd64 linux/arm64 darwin/arm64 windows/amd64
 GOVULNCHECK_VERSION := v1.7.0
 # 性能基线六包（issue #101；scheduling 于 #634 增录）：基线是记录不是提交前门禁，bench 目标不在 check 里。
 # 数字口径与演进纪律见 docs/BENCH-BASELINE-20261113.md。
-BENCH_PKGS := ./ptc/ ./guardset/ ./checkpoint/ ./taskboard/ ./sideeffect/ ./scheduling/
+BENCH_PKGS := ./guardset/ ./checkpoint/ ./taskboard/ ./sideeffect/ ./scheduling/
 BENCH_PATTERN := BenchmarkPTCRunInProcess|BenchmarkGuardSet|BenchmarkCheckpoint|BenchmarkTaskBoard|BenchmarkSideEffect|BenchmarkFairPicker|BenchmarkQuotaStore
 
 .PHONY: build fmt-check vet lint test race contract fault-injection gates cover cover-gate vuln crossbuild versioncheck architecture-check architecture-check-types docsync seamcheck apilifecheck deploycheck storagecheck ledgercheck acceptancecheck routecheck invariantcheck hostsurfacecheck semanticscheck planecheck issue-state releasecheck capabilityprobe integration bench site check tidy devlink devunlink hygiene clean
@@ -452,7 +452,7 @@ contract:
 	$(EXPORT) $(GOENV) go test ./ownership -run '^TestAuthorityContract' -count=1
 	@echo "契约套件自测 + 本仓宿主接入 ✓（sidetest + boardtest + invocationtest + delegatetest + artifacttest + runnertest + ownershiptest）"
 
-# fault-injection：故障注入层（checkpoint 的注入矩阵 + ptc 的注入场景 +
+# fault-injection：故障注入层（checkpoint 的注入矩阵 + 已迁出 ptc 的注入场景（kernel#658，现归 tools）+
 # worker/faultmatrix 的跨部署模式故障矩阵，issue #193）。
 # -run '^TestFault' 只跑注入用例：这类用例构造的是「坏实现必红」的对照形态，
 # 与普通单测分开成层，是为了它红的时候信号不被大批绿灯淹没。
@@ -490,9 +490,7 @@ bench: ## 性能基线复跑（issue #101；独立目标，不在 check——基
 	$(EXPORT) $(GOENV) go test -run '^$$' -bench '$(BENCH_PATTERN)' -benchmem -count=1 $(BENCH_PKGS)
 	@echo "基线数字与口径见 docs/BENCH-BASELINE-20261113.md（allocs/op 是判据，ns/op 是参照）"
 
-ptc-memlimit-e2e: ## ptc 子进程 cgroup v2 memory.max 真 OOM 验收（需特权 Linux 机；严格探针 + 禁止静默 skip，issue #606）  #acceptance-path: ptc-memory-limit
-	$(EXPORT) $(GOENV) go run ./cmd/capabilityprobe --strict
-	$(EXPORT) $(GOENV) AGENT_HARNESS_REQUIRE_MEMORY_LIMIT=1 go test -v ./ptc -run 'TestSubprocessMemoryLimitKillsChild|TestStressSubprocessOOMKillRecycles' -count=1
+# ptc-memlimit-e2e 目标已随 ptc 上抛删除（kernel#658）：验收路径与命令见 docs/acceptance-paths.yaml 的移除注记。
 
 releaseaudit: ## 全量核对 git tag ↔ GitHub Releases 一致性（缺任一 Release 即红，issue #603）
 	$(EXPORT) $(GOENV) go run ./cmd/releasecheck -check-releases
@@ -514,7 +512,7 @@ releasecheck: ## 发版纪律门禁（annotated tag / CHANGELOG 含本版段 / �
 	@# 编码损坏 / 行为变更藏进依赖段 / 轻量 tag 无说明）。
 	$(EXPORT) $(GOENV) go run ./cmd/releasecheck
 
-capabilityprobe: ## 环境能力探针（独立探测 + 与 ptc 交叉对账 + 基线对账；严格档见 make ptc-memlimit-e2e）
+capabilityprobe: ## 环境能力探针（独立探测 + 与上游 tools/ptc 交叉对账 + 基线对账；真机 OOM 严格档已随 ptc 上抛，见 docs/acceptance-paths.yaml 移除注记）
 	@# 守的是 AGENTS.md「门禁绿 ≠ 机制成立」那条教训的**机制化欠账**（issue #606）：
 	@# ptc 的两条内存兜底 e2e 验收用例靠能力探测，探测失败即 t.Skip——
 	@# 而「CI 上真跑吗」此前**只有注释在断言**。runner 底座一翻 ⇒ 用例无声消失、
@@ -532,7 +530,7 @@ capabilityprobe: ## 环境能力探针（独立探测 + 与 ptc 交叉对账 + �
 	@# 为什么不是「能力缺失即硬红」：2026-12-08 实测托管 runner 的两个候选位置
 	@# mkdir 均 permission denied ⇒ 硬红会让 CI 永久红 ⇒ 门禁被整体绕过 ⇒
 	@# 比「静默跳过」更坏。真正该抓的是「能力**从有变无**」，那由基线对账判红。
-	@# 特权 Linux 验收机跑 make ptc-memlimit-e2e（--strict：能力缺失即红 + 禁 skip）。
+	@# 特权 Linux 机的 OOM 严格档验收已随 ptc 上抛 tools（kernel#658），本探针只做能力交叉对账。
 	$(EXPORT) $(GOENV) go run ./cmd/capabilityprobe
 
 apilifecheck: ## API 生命周期门禁（清单 ↔ 包注释 ↔ 生产包覆盖 ↔ 错误登记表，issue #113/#104）
