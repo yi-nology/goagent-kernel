@@ -47,6 +47,25 @@ const changelogPath = "CHANGELOG.md"
 // 判据不变：新提交一旦混装就红。这张表存在只因为「已发布的历史不可重写」——
 // 不登记它们，本门禁在 v0.41.0 上会永远红，而红理由是既成事实、修不了。
 var legacyMixed = map[string]string{
+	"ed42fbc": "v0.100.0 窗口：scheduling 消费上游主提交（PR #739）的 go.mod/go.sum（concurrency " +
+		"v0.49→0.50 / pkg v0.80.1→0.82.0 地板）与 fair.go/priority.go 薄封装混装。不可重写：" +
+		"① 已随 v0.100.0 tag 进入公共代理（goproxy.io 已缓存，重发即毒化）；② main 为共享 main，" +
+		"并发会话持续推进，强推重排会让全部在途分支失效。依赖部分是改指上游的地板前提" +
+		"（不抬版本编译不过），与薄封装互为因果；行为变更已在 CHANGELOG v0.100.0 段写明，未藏进依赖段",
+	"8852311": "v0.100.0 窗口：delta 门面主提交（PR #740）的 go.mod/go.sum（runtime v0.14.3→0.15.0）" +
+		"与门面代码/登记面混装。不可重写（同上：tag 已入代理缓存、共享 main 不可强推）。" +
+		"依赖部分是门面上抛 runtime v0.15.0 的地板要求，与门面转发互为因果；" +
+		"行为变更已在 CHANGELOG v0.100.0 段写明（delta 转门面），未藏进依赖段",
+	"d9c8b66": "v0.100.0 窗口：tooldisclose 门面主提交（PR #741）的 go.mod/go.sum（toolgate v0.18.1→0.19.0）" +
+		"与门面代码/登记面混装。不可重写（同上）。依赖部分是门面上抛 toolgate v0.19.0 的地板要求，" +
+		"与门面转发互为因果；行为变更已在 CHANGELOG v0.100.0 段写明，未藏进依赖段",
+	"4a75ad5": "v0.100.0 窗口：backend 门面主提交（PR #744）的 go.mod/go.sum（guardx v0.33.1→0.34.0）" +
+		"与门面代码/消费方改指/seam 基线混装。不可重写（同上）。依赖部分是门面上抛 guardx v0.34.0 " +
+		"的地板要求，与门面转发互为因果；行为变更已在 CHANGELOG v0.100.0 段写明，未藏进依赖段",
+	"42b34df": "v0.100.0 窗口：ptc 删包主提交（PR #746）的 go.mod/go.sum（新增 tools v0.21.0 地板）" +
+		"与删包/import 改指/登记面混装。不可重写（同上）。依赖部分是删包后消费方改指 tools/ptc 的" +
+		"唯一入口（不加地板编译不过），与删包互为因果；行为变更已在 CHANGELOG v0.100.0 段写明" +
+		"（ptc 整包上抛，-9403 行），未藏进依赖段",
 	"2f1f788": "v0.99.1：checkpoint.SeqGate 改指上游 oekit/pkg/seqgate 的主提交（PR #729）的 " +
 		"go.mod/go.sum（oekit/pkg 地板 v0.78.0→v0.80.0）与门面代码（checkpoint/checkpoint.go " +
 		"删本地实现 + checkpoint/seqgate.go 新增薄封装）混装。按门禁指引本应拆成两个提交，但：" +
