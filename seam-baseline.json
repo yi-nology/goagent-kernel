@@ -1,33 +1,13 @@
 {
   "schema": 1,
-  "declarations": 99,
-  "callsites": 605,
+  "declarations": 95,
+  "callsites": 597,
   "fully_written": 8,
   "seams": [
     {
       "id": "artifact/artifacttest.Resolver",
       "kind": "interface",
       "callsites": 2
-    },
-    {
-      "id": "backend.Backend",
-      "kind": "interface",
-      "callsites": 13
-    },
-    {
-      "id": "backend.Capable",
-      "kind": "interface",
-      "callsites": 1
-    },
-    {
-      "id": "backend.EgressEnforcer",
-      "kind": "interface",
-      "callsites": 1
-    },
-    {
-      "id": "backend.Handler",
-      "kind": "func",
-      "callsites": 1
     },
     {
       "id": "checkpoint.FencedStoreCAS",
@@ -427,7 +407,7 @@
     {
       "id": "sideeffect.Store",
       "kind": "interface",
-      "callsites": 139
+      "callsites": 147
     },
     {
       "id": "sidetest.CASFactory",

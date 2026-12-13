@@ -45,9 +45,9 @@ updated: 2026-12-08
 | `watchdog` | R | 超时与无进展看守判据（触发收尾/恢复） |
 | `guardset` | C | 守卫装配契约：多判定求值、Rank 定序、保守拒绝裁决 |
 | `retryplan` | E | 重试路径裁决（无幂等键不许猜着重试） |
-| `tooldisclose` | R | 工具披露（已上抛 `oagentkit/toolgate/tooldisclose`，本包为兼容门面） |
+| `tooldisclose` | E | 工具披露：模型可见面从 schema 派生（已上抛 `oagentkit/toolgate/tooldisclose`，本包为兼容门面——门面不改平面归属，同 egress 先例） |
 | `eventbus` | X | 进程内广播 + durable 发布/尾随补灌——全体发布/订阅的横切事件面 |
-| `delta` | R | 流式增量渲染面（已上抛 `oagentkit/runtime/delta`，本包为兼容门面） |
+| `delta` | E | 流式增量渲染面（已上抛 `oagentkit/runtime/delta`，本包为兼容门面——门面不改平面归属） |
 | `drain` | R | 优雅停机排水（预算内收敛） |
 | `trajectory` | X | 轨迹记录与投影（可复读的执行史） |
 | `ptc` | E | 程序化工具编排：子进程/goja 执行器与沙箱档位 |
@@ -73,7 +73,7 @@ updated: 2026-12-08
 | `internal/hostsurface` | X | 接入面绑定对账判据（本仓门禁用） |
 | `internal/racejudge` | X | 并发判据共享骨架（本仓门禁用） |
 | `taskboard/boardtest` | X | 任务板竞争契约测试套件 |
-| `backend` | E | 执行后端注册与出进程执行（容器后端接线面） |
+| `backend` | E | 执行后端注册与出进程执行（容器后端接线面；已上抛 `oagentkit/guardx/backend`，本包为兼容门面——门面不改平面归属） |
 | `handoff` | C | 跨进程任务交接（负责人改写与回执） |
 | `ownership` | R | 跨区域所有权：Epoch + 两阶段转移 + 围栏 |
 | `ownership/ownershiptest` | R | 所有权权威共享契约套件（11 场景判 Authority/Fencer 实现，#631） |
