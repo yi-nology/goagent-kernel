@@ -35,7 +35,7 @@ require (
 	github.com/oagentkit/runtime v0.15.0
 	github.com/oagentkit/toolgate v0.19.0
 	github.com/oagentkit/tools v0.21.0
-	github.com/oekit/concurrency v0.51.0
+	github.com/oekit/concurrency v0.52.0
 	github.com/oekit/logx v0.16.0
 	github.com/oekit/pkg v0.85.0
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
