@@ -110,7 +110,7 @@
 
 | 组 | 包 | 特征 |
 |---|---|---|
-| **机制面** | `protocol` `scheduling` `eventbus` `dispatch` `statemachine` `contract` `checkpoint` `commitgate` `tooldisclose` `sideeffect` `invocation` `egress` `delta` `drain` `deadline` `runner` `reconcile` `finalize` `steer` `watchdog` `guardset` `trajectory` `eval` `taskboard` `coord` `hookengine` `delegate` `artifact` `sop` `handoff` `ownership` `worker` `worktree` `metrics` `cost` `tenant` `controlplane` | 真正的逻辑所在。改这些包 = 改本仓的对外能力。（`backend` 任务式执行契约面已上抛 `oagentkit/guardx/backend` 且门面随 kernel#752 拆除——机制在上游，不在本清单。） |
+| **机制面** | `protocol` `scheduling` `eventbus` `dispatch` `statemachine` `contract` `checkpoint` `commitgate` `sideeffect` `invocation` `deadline` `runner` `reconcile` `finalize` `steer` `watchdog` `guardset` `trajectory` `eval` `taskboard` `coord` `hookengine` `delegate` `artifact` `sop` `handoff` `ownership` `worker` `worktree` `metrics` `cost` `tenant` `controlplane` | 真正的逻辑所在。改这些包 = 改本仓的对外能力。（`backend`/`ptc` 执行面已上抛 guardx/tools 且门面随 kernel#752/#754 拆除；`delta`/`tooldisclose`/`drain`/`egress` 四兼容门面随 kernel v0.102.0 期满整拆——机制在上游，不在本清单。） |
 | **契约套件** | `sidetest` `taskboard/boardtest` `invocation/invocationtest` `delegate/delegatetest` `artifact/artifacttest` `runner/runnertest` | 判「宿主实现是否满足契约」的**共享判据**（只给「怎么判」，不给生产实现；硬失败不静默跳过；各自配坏实现变异打红验证，由 `make contract` 执行）。 |
 | **组合机制** | `retryplan` | 把多个机制的既有判定**组合**成一条结论（与 `guardset` 同族：**组合逻辑归内核，判定归各自机制**）。`retryplan` 只回答「该走哪条路径」。它**不重新判定**任何东西。（原同族的 `gatecheck`/`preset` 已于 v0.96.0 上抛上游 `toolgate/gatecheck` / `toolgate/preset`——执行安全语义的合成单源在上游。） |
 | **门禁执行体** | `archcheck` `raceprobe` / `cmd/*` | policy 与 race 门禁的可执行面。`archcheck` 与 `raceprobe` 为可导入包，宿主可复用同一套判据；CLI 工具位于 `cmd/`。 |
@@ -272,7 +272,7 @@ README 与仓库一致（<P> 个包；工程底座 <L> 行 / <F> 文件 / <T> �
 | 报告结构、解析容错、Markdown 渲染 | `protocol` | `report_types.go` 367 行（单文件上限 400，以 `make architecture-check` 为准）；枚举位归一在 `report_normalize.go` |
 | 环节状态流转 | `statemachine` | 纯函数件，305 行，依赖 oekit/pkg |
 | 工具失败分类（可重试/退避/需人工/重发安全） | 上游 `guardx/toolfail`（**本仓不再提供该包**）| 分类是**数据表**，不要散落 if |
-| 渐进披露、披露门禁 | `tooldisclose` | **被拒不激活**：schema 未取回时原样重试不会成功（`ErrNotLoaded` 的模型指引原文）。恢复路径是「先取回 schema，再构造参数调用」 |
+| 渐进披露、披露门禁 | 上游 `tools/tooldisclose` | **被拒不激活**：schema 未取回时原样重试不会成功（`ErrNotLoaded` 的模型指引原文）。恢复路径是「先取回 schema，再构造参数调用」 |
 | 多守卫合成拒绝 | `guardset` | 取「全部可重试才算可重试」的保守侧 |
 | 工具名 → JS 标识符 | 上游 `oagentkit/toolname`（**本仓不再提供该包**，v0.70.0 归位）| **单一真相**，`tooldisclose` 与 `ptc` 共用 |
 | 沙箱内程序化编排 | 上游 `tools/ptc`（**本仓不再提供该包**，kernel#658 上抛）| 程序内 `host.<tool>()` 也要过判定环 |
@@ -869,7 +869,7 @@ make check
 | `harness-policy-self-check` | policy 自相矛盾：规则无执行体、id 重复、`scan_roots` 与 `modules` 不一致、例外无 `until`、**包根指向空目录**、租户门缺形状、**词表登记面自相矛盾**（包名 / 类别写错、归一出口挂错表、重复登记、豁免缺理由）| 补执行体 / 改声明 / 删陈旧包根 |
 | `harness-sandbox-provider-declared` | 执行沙箱后端的档位没登记在 `sandbox_providers` 段，或登记与代码事实不一致 | 补登记 / 同步登记的档位常量名（LevelNone/LevelProcess/LevelOS/LevelMachine）|
 | `harness-sandbox-execution-path` | `execution_paths` 登记的「档位 → 构造器」与代码事实偏离（构造器改名 / 档位没人造）| 同步 `execution_paths` 段与代码 |
-| `harness-subprocess-egress` | 子进程启动点没在 `egress_paths` 登记（含别名 / 点导入 / 包级初始化，以及 `os.StartProcess`、`syscall.*` 入口）；登记 `proxy` 却在 spawn 前看不到兑现的**两半**（env 生成 + 后端能力问询 `SatisfiedBy`）；登记 `denied`（本层无法兑现）；登记已陈旧；**启动点所在文件把整份父环境读出来**（`os.Environ` / `procx.InheritAllExcept`——按**文件**判，不按启动函数判）| 补登记 / 在启动函数里真的用 `egress.Spec.Env` 生成 env **并**在 spawn 前问一次后端能力（`Spec.SatisfiedBy`）/ 改档位。**`denied` 在本层是造假，不是配置**；子进程环境必须由 `procx.ChildEnv` 白名单生成 |
+| `harness-subprocess-egress` | 子进程启动点没在 `egress_paths` 登记（含别名 / 点导入 / 包级初始化，以及 `os.StartProcess`、`syscall.*` 入口）；登记 `proxy` 却在 spawn 前看不到兑现的**两半**（env 生成 + 后端能力问询 `SatisfiedBy`）；登记 `denied`（本层无法兑现）；登记已陈旧；**启动点所在文件把整份父环境读出来**（`os.Environ` / `procx.InheritAllExcept`——按**文件**判，不按启动函数判）| 补登记 / 在启动函数里真的用 `sandbox.EgressSpec.Env` 生成 env **并**在 spawn 前问一次后端能力（`Spec.SatisfiedBy`）/ 改档位。**`denied` 在本层是造假，不是配置**；子进程环境必须由 `procx.ChildEnv` 白名单生成 |
 | `harness-seam-contract` | 接缝契约**形态 B**：契约标记不完备（缺 `no-reentry` / `no-blocking` 等约束词）| 按 `docs/SEAM-CONTRACT.md` 补标记 |
 | `harness-seam-lock-held` | 接缝契约**形态 A**：接缝内持锁调用了时钟访问器（只读扫描，**warn 不阻断**）| 把时钟取值移出锁区 |
 | `harness-seam-panic-escape` | 接缝契约**形态 C**：宿主调用未包在 panic 隔离包装器里（panic 外溢，**阻断**）| 用登记的包装器包住（`subhub.Do` / `async.GoSafe` 等）|
@@ -970,7 +970,7 @@ make check
 | 15 | 并行阶段明明逐个完成了一部分，续跑时**整批重来**；宿主于是绕开内核自建存取 | 把「有序步骤链」的判据套到并行图上：「等前驱完成才可信」对**有序链**正确，对**并行组**是错的 | 判据的量纲要跟图的形状对齐：有序链 ⇒ 只信连续前缀；并行组 ⇒ 显式声明依赖（`StepDef.DependsOn` / `Isolated`），按各自前驱判定 | `test` + `fault-injection`（矩阵）|
 | 16 | 库里有修复函数、CHANGELOG 有回执、issue 已 CLOSED，但**下游调用点仍是旧写法**，缺陷照旧生效 | 判断「修了没」时看的是「库里有什么」（grep 到新 API 就收工），而缺陷消失与否取决于**调用点怎么写** | 判据取**调用点**，不取 issue 状态；新增「归一/兜底」类 API 时**同步改接线手册里的范式代码块**；「有意保留的原语」用用例钉死；能给编译器拒的就换**命名类型** | 无门禁 ⇒ 靠用例钉 |
 | 17 | 本机全绿，目标平台 CI 偶发红，**同一提交**两个平台结论不同；红的那条只给一句 errno | 以为「错误码就那么一个」——同一个语义在不同平台有多种错误表达 | 判定结构放平台无关的文件、取值由平台注入；平台专属分支配专属用例（`//go:build windows`）；判据按**语义集合**写不按单个错误码；获取与释放两条路径一起看 | `crossbuild`（只证编得过）+ CI 的 `windows-test` 作业（真跑）|
-| 18 | 「被拒的工具重试一次就放行」 | 以为「拒绝即激活」——**这条已被移除**（提交 `2ac10a4` / issue #286）：保留它会让「猜参数 ⇒ 被拒 ⇒ 原样重试 ⇒ 放行」成为最短路径，模型从未取回 schema，渐进披露省上下文的前提被自身恢复路径绕开 | **schema 未取回 ⇒ 原样重试不会成功**（`ErrNotLoaded` 的模型指引原文）。恢复路径是「先取回 schema，再构造参数调用」；`Catalog.Load` 是披露的**唯一写入口**，检索只排序不激活 | `test`（`tooldisclose/gate_recovery_test.go` 钉住）|
+| 18 | 「被拒的工具重试一次就放行」 | 以为「拒绝即激活」——**这条已被移除**（提交 `2ac10a4` / issue #286）：保留它会让「猜参数 ⇒ 被拒 ⇒ 原样重试 ⇒ 放行」成为最短路径，模型从未取回 schema，渐进披露省上下文的前提被自身恢复路径绕开 | **schema 未取回 ⇒ 原样重试不会成功**（`ErrNotLoaded` 的模型指引原文）。恢复路径是「先取回 schema，再构造参数调用」；`Catalog.Load` 是披露的**唯一写入口**，检索只排序不激活 | `test`（上游 `tools/ptc` 同名钉子随迁；kernel 侧夹具随门面拆除）|
 | 19 | 提交用 `git add -A` 卷进 scratch 目录 / 中文文档批量编辑后出现 U+FFFD / macOS 下 `$VAR` 后紧跟中文被吞掉多字节首字节 | 习惯，不是判据 | 提交用 `git add <具体路径>`；编辑后 `grep U+FFFD` 自检；一律写 `${VAR}` | 无门禁 ⇒ 靠纪律 |
 | 20 | 接缝契约三形态没写齐（声明 / 调用点 / 三条约束）| 以为「接缝是注释」 | 按 `docs/SEAM-CONTRACT.md` 补声明与三条约束；基线用 `go run ./cmd/seamcheck -update` 落 | `seamcheck` |
 | 21 | `harness-test-defer-cleanup` 报红：收尾等待点写在普通语句里 | 用例体末尾（或中途）写 `stopTailer(...)` / `<-done` 这类**普通语句**当收尾点 ⇒ 用例中途 `t.Fatalf` 触发的 `runtime.Goexit` **会跳过它**（Goexit 只执行 defer）⇒ goroutine 活过用例结束 | 把收尾点写进 `defer`（`defer func(){ <-done }()` 或 `defer` 收尾助手）；**中途**收尾别一刀切 defer（会把 join 拖到用例结束 ⇒ 语义改变）⇒ 圈成闭包、defer 写闭包里 | `architecture-check`（`harness-test-defer-cleanup`）|

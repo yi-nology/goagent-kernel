@@ -45,12 +45,8 @@ updated: 2026-12-08
 | `watchdog` | R | 超时与无进展看守判据（触发收尾/恢复） |
 | `guardset` | C | 守卫装配契约：多判定求值、Rank 定序、保守拒绝裁决 |
 | `retryplan` | E | 重试路径裁决（无幂等键不许猜着重试） |
-| `tooldisclose` | E | 工具披露：模型可见面从 schema 派生（已上抛 `oagentkit/toolgate/tooldisclose`，本包为兼容门面——门面不改平面归属，同 egress 先例） |
 | `eventbus` | X | 进程内广播 + durable 发布/尾随补灌——全体发布/订阅的横切事件面 |
-| `delta` | E | 流式增量渲染面（已上抛 `oagentkit/runtime/delta`，本包为兼容门面——门面不改平面归属） |
-| `drain` | R | 优雅停机排水（预算内收敛） |
 | `trajectory` | X | 轨迹记录与投影（可复读的执行史） |
-| `egress` | E | 出站强制件（代理与网络策略执行面） |
 | `hookengine` | C | 钩子判定面：匹配 / allow-deny 裁决 / 顺序收口 |
 | `delegate` | C | 改派委托骨架（跨域兜底的判定与执行步） |
 | `delegate/delegatetest` | X | delegate 共享契约测试套件（Executor + 终态接纳 Sink） |
