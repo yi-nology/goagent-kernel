@@ -443,7 +443,7 @@ modules:
 
   - id: archcheck
     roots: [archcheck]
-    requires: []
+    requires: ["ext:github.com/oekit/pkg"] # stringx.TruncRunes 单源化（kernel#658 依赖红利：两处手写 runes[:80] 截断收编，2026-12-24）
     owner: harness
     managed: true
     notes: |

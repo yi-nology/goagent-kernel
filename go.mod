@@ -31,9 +31,9 @@ go 1.27.5
 // 背驱动。判据本体（sidetest/boardtest 契约套件）留在本仓，参考实现照样跑它。
 
 require (
-	github.com/oagentkit/guardx v0.34.0
+	github.com/oagentkit/guardx v0.34.1
 	github.com/oagentkit/runtime v0.15.0
-	github.com/oagentkit/toolgate v0.19.0
+	github.com/oagentkit/toolgate v0.19.1
 	github.com/oagentkit/tools v0.21.0
 	github.com/oekit/concurrency v0.55.0
 	github.com/oekit/logx v0.19.0
@@ -52,8 +52,8 @@ require (
 	github.com/cloudwego/base64x v0.1.7 // indirect
 	github.com/cloudwego/eino v0.9.24 // indirect
 	github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc // indirect
-	github.com/dlclark/regexp2/v2 v2.15.0 // indirect
-	github.com/dop251/goja v0.0.0-20261218234239-9cb56fad7b37 // indirect
+	github.com/dlclark/regexp2/v2 v2.16.1 // indirect
+	github.com/dop251/goja v0.0.0-20261224144934-61795315d335 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/eino-contrib/jsonschema v1.0.3 // indirect
 	github.com/go-sourcemap/sourcemap v2.1.4+incompatible // indirect
@@ -73,7 +73,6 @@ require (
 	github.com/oagentkit/toolname v0.2.1 // indirect
 	github.com/pelletier/go-toml/v2 v2.4.3 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
-	github.com/rogpeppe/go-internal v1.16.0 // indirect
 	github.com/sirupsen/logrus v1.10.2 // indirect
 	github.com/slongfield/pyfmt v0.0.0-20220222012616-ea85ff4c361f // indirect
 	github.com/twitchyliquid64/golang-asm v0.15.1 // indirect
@@ -81,7 +80,7 @@ require (
 	github.com/yargevad/filepathx v1.0.0 // indirect
 	golang.org/x/arch v0.34.0 // indirect
 	golang.org/x/crypto v0.62.0 // indirect
-	golang.org/x/exp v0.0.0-20261218190411-d2ce13eaf1d9 // indirect
+	golang.org/x/exp v0.0.0-20261221221335-b60be12c2001 // indirect
 	golang.org/x/mod v0.44.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
