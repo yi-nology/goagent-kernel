@@ -2,7 +2,170 @@
 
 > 本文件由 `matrix-tools/scripts/gen_changelogs.py` 从 git 历史生成，按 tag 切段、取每段内的 conventional commit 渲染。
 
-## [v0.101.0] — 2026-12-13
+## [v0.102.0] — 2026-12-24
+
+### 新增(sideeffect)：分类面补超时形态——「施加与否不可知」归入 uncertain（#686）
+
+sideeffect.Classify 的入参面（Outcome, err）此前不会把超时 err 归入任何可判定结论。
+超时是副作用执行后第四高频不确定态：动作可能已施加也可能没有（响应在回程丢了），
+而分类面没有对应出口 ⇒ 宿主各自裁决（本仓 pipeline/retry.go 手写「超时→按未施加重试」的
+保守假设，注释自认靠业务幂等键兜底）⇒「按未施加」与「按已施加」两种口径并存。
+- 新增 ClassifyWith(outcome, err, isTimeout)：err 判为超时 ⇒ ClassUncertain
+  （ok=true，语义「施加与否未知」）⇒ 存储面的 uncertain/ResolveUncertain 判据自动接管，
+  宿主不必再自己挑「按未施加」这个默认值
+- 新增 IsTimeout：默认超时口径（context.DeadlineExceeded / os.ErrDeadlineExceeded /
+  net.Error.Timeout()）
+- 超时判定**可注入** ⇒ 宿主的自有超时形态（网关 504 等包装错误）不必改本包
+- sidetest 补场景 timeout_projects_uncertain_then_resolve：标记未知 → 分类面投影 uncertain →
+  裁决「未生效」后重新可执行（三段闭环，缺一段都不算闭环）
+- 负对照：摘掉未知标记判据的实现必须被该场景判红（TestTimeoutScenarioRejectsBrokenStore）
+- docs/error-semantics.md 补「分类面（Classify / ClassifyWith）」一节
+⚠️ 默认入口 Classify 的既有口径**不变**：sideeffect 是 Stable 包，改它的可观测语义属
+api-compat.md 定义的「改语义」（breaking）⇒ 须在 minor 版本边界带 CHANGELOG BREAKING 段
+发布，不能在补丁版本里静默改掉。宿主迁移路径：Classify(outcome, err) →
+ClassifyWith(outcome, err, sideeffect.IsTimeout)（两者在非超时输入上口径逐字相同）。
+该决策待人工定夺，已在 issue #686 下留评。
+Refs yi-nology/goagent-kernel#686
+
+### 新增(kernel)：补三处契约面——快照 schema 版本位与迁移链、事件存储读面、Classify 超时形态（#686 #687 #688）
+
+下游要做什么：
+- **checkpoint**：Snapshot 新增 SchemaVersion 字段（零值 = 初版语义，历史快照零兼容）；
+  新增 RegisterMigration / Migrate / MigrateTo / LoadMigrated / LoadMigratedTo。
+  存储实现须**持久化该列**（否则读回恒 0，新内核会把新版本快照当旧版本读 =
+  静默误读）；读回快照后调 checkpoint.Migrate（或 LoadMigrated）走迁移链，
+  宿主不必自写 try-chain 式迁移。
+- **eventbus**：新增**可选**读面接口 Reader（+ ReadQuery）与进程内实现
+  MemoryStore.Read。写面 Store 接口**未变**（既有宿主实现不受影响）；
+  读面契约：游标严格递增 / 会话与租户分区过滤 / 条数上限 / 水位口径 /
+  失败不得半截。与既有 TailStore 划界清楚：TailStore 是流级尾随（无空洞
+  推进），Reader 是分区级区间查询——不是同一件事的两份实现。
+- **sideeffect**：Classify 增**超时形态**——err 是超时（context.DeadlineExceeded /
+  os.ErrDeadlineExceeded / net.Error.Timeout，或宿主经 WithTimeoutPredicate 注入
+  自有超时类型）⇒ ClassUncertain（施加与否不可知），接上存储面 uncertain 语义
+  （MarkUncertain → Resolve/Reconcile）。新增 IsTimeout / ClassifyWith /
+  WithTimeoutPredicate。
+⚠️ 一处可观测面收窄（#686）：Classify 对「err 是超时」的输入，结论由
+「已施加（ClassApplied）」改为「不确定（ClassUncertain）」——此前把超时错判成
+已施加，正是重复施加的入口。其余输入的结论逐字不变。
+判据与文档面同步：docs/error-semantics.md 登记新哨兵
+（checkpoint.ErrUnknownSchemaVersion）；seam-baseline.json 刷新两处新接缝
+（checkpoint.Migration / eventbus.Reader）；README 包表行数按 docsync 重算。
+
+### 修复(kernel)：收敛判据单源与错误语义——凭据铸造 / 状态名 / 判定键显形 / 先前快照 / 零 TTL 对照（#691 #693 #694 #695 #698 #700）
+
+下游要做什么：
+- **statemachine**：MustTransition 更名 CheckTransition（#694）。Go 惯例里 Must 前缀
+  = 失败即 panic；旧名返回 error 而不 panic，按惯例调用（不接返回值）会**静默吞掉**
+  非法迁移——恰是状态机闸「快速失败」要防的形态。旧名保留为 Deprecated 别名一个
+  兼容期（行为逐字一致），仓内调用点已换新名。
+  **下游要做**：新代码用 statemachine.CheckTransition；老代码在别名期内继续可用。
+- **invocation**：新增 ErrUnknownState 哨兵（#691）——「读不懂」与「迁移写错」分成
+  两个可判定类（对齐 issue #325 的三态口径：statemachine / checkpoint / controlplane
+  都已拆，唯独 invocation 压成一条）。
+  **下游要做**：Store 实现遇到词表外当前态/目标态请报 ErrUnknownState，不要压成
+  ErrIllegalTransition——两者的排障方向不同（查数据来源 vs 查推进代码）。
+- **sop**：ApplyConditions 对**不在本次执行集内**的判定键显形（#695）：版本外报
+  ErrUnknownStep，版本内但本次不执行报新哨兵 ErrConditionNotApplicable。
+  **下游要注意**：判定表须只覆盖本次要执行的步骤——把旧轮次/别的计划的判定表整份
+  传进来，现在会报错（此前是静默丢弃，与同函数「判定错位必须显形」的口径矛盾）。
+- **commitgate**：AlreadyCommittedError 增 PrevSnapshot（导出类型 PrevRecord，字段
+  全导出）（#698）——旧字段 Prev 的类型未导出，包外 As 到该错误后读不到任何字段
+  （死重），而 error-semantics.md 指引的「读先前提交者与状态」只能靠并存的零散字段。
+  **下游要做**：读先前提交者改用 e.PrevSnapshot（Prev 已 Deprecated；删字段是破坏性
+  变更，按 docs/api-compat.md 期限在 minor 边界删除）。
+- **凭据铸造收单源**（#693）：sideeffect / ownership / handoff 三份逐字同形的
+  rand.Read+hex 拷贝收成**上游单源** oekit/pkg/stringx.RandomToken（taskboard 早
+  已用它）。新增 sideeffect.TryMintHolder + ErrMintHolder（可判错误形态）。
+  **下游要做**：要「铸造失败可观测、可重试」的接线改用 TryMintHolder；MintHolder 与
+  ownership/handoff 的铸造入口仍是 panic 形态（不可恢复裁决，已在 error-semantics.md
+  登记判据理由：可预测的凭据比崩溃更糟）。
+- **零 TTL 判据对照表**（#700）：docs/error-semantics.md 增「零 TTL 判据对照表」
+  （拒绝 / 不限期自担 / 不限期且永不可回收 / 契约禁止，五处并列）；scheduling 的
+  ErrLeaseNotExpired 处置文案按「有到期时间 / 零 TTL」两分叉订正——零 TTL 预占永不到期，
+  只能显式 Release，照「等待到期再回收」会永远等下去。
+依赖地板：零变化（无 go.mod 改动）。
+
+### 重构：四兼容门面期满整拆——delta/tooldisclose/drain/egress 删包直连上游（#658 尾波）
+
+- 四包窗口全过(delta/tooldisclose=v0.100.0 立「下一 minor 拆除」,v0.101.0 已发;
+  drain/egress 门面自 v0.33/v0.31 起存续多轮 minor)+三侧外部消费全零
+  (runtime/bianque 双仓 origin/main 实测 import=0)⇒ 按 #754 backend 先例整拆
+- 删 4 包目录(561 行 prod + 4 门面自测);archcheck egress 夹具改上游
+  guardx/sandbox 路径(规则按 isEgressDeclImport 双路识别,上游为主分支)
+- policy:facades 4→0(回到置空态,规则与执行体保留+拆除注记)/modules×4/
+  scan_roots×4;archcheck 0 门面包+43 包
+- 登记面:api-lifecycle 54→49(Stable 18→15/Experimental 35→34)、
+  api-compat 计数+历史注记、error-semantics drain/tooldisclose 两节+迁移指针、
+  MATURITY egress 两行+注记留档、PLANES×4、HOST-SURFACE×4+步骤行改上游、
+  OVERLAP 四行改已拆除、AI-GUIDE 机制面清单+四处引用、DELIVERY-SEMANTICS 三行、
+  USAGE §3.3.2/§3.8 注记+import 改上游+egress 限定符改 sandbox+机器口径块
+  (41 包/43 module/49 生命周期)、README 包表×4+工程底座实测(68307/356/427)
+- egress_paths 规则按 isEgressDeclImport 双路识别(上游精确路径为主)——
+  门面删除后判定面不受影响,夹具实测绿
+- 全量 make check 绿(GOWORK=off):archcheck(15 规则+0 门包+43 包)/apilifecheck
+  (49 包)/docsync/semanticscheck(Stable 15/15)/hostsurfacecheck/seamcheck/
+  planecheck/ledgercheck/cover-gate/race/fault-injection/crossbuild/hygiene 全绿
+
+- 构建：oekit 依赖地板增量追平（pkg v0.89.1，2026-12-24 二波）
+- 构建：oekit 依赖地板追平（2026-12-24 波）
+
+- pkg v0.85.0 -> v0.89.0
+- logx v0.16.0 -> v0.19.0
+- concurrency v0.52.0 -> v0.55.0
+对齐权威 BOM v0.16.14 地板；无 breaking 适配（go build ./... 与 go test ./... 全绿）。
+
+- 构建：oekit 依赖地板追平——github.com/oekit/concurrency@v0.52.0（跨 org 地板波 reverse_floors）
+- 构建：oekit 依赖地板追平——github.com/oekit/logx@v0.16.0（跨 org 地板波）
+- 构建：依赖地板追平——oekit/pkg@v0.85.0、oagentkit/mcpkit@v0.16.2（跨 org 地板波）
+
+oekit/pkg v0.84.0 → v0.85.0，oagentkit/mcpkit v0.16.1 → v0.16.2；
+go mod tidy 同步移除不再需要的 go-isatty 间接依赖。本地 build/test 全绿。
+
+- 构建：oekit 依赖地板追平——github.com/oekit/pkg@v0.84.0（跨 org 地板波 reverse_floors）
+
+- 杂务(deps)：patch 波收口（guardx v0.34.1 / toolgate v0.19.1 / pkg v0.89.1）+ 依赖红利首笔收编（stringx.TruncRunes 单源化 ×2）
+
+- guardx v0.34.0→v0.34.1（新增 FSFence 文件系统围栏原语——kernel 无路径围栏手搓面,评测后不采纳,记录于 PR 评测报告）
+- toolgate v0.19.0→v0.19.1（invoke 搬迁兼容壳——kernel 已直连 guardx/invoke,零影响）
+- pkg v0.89.0→v0.89.1（procx 树终止单源化——kernel 已不 import procx,零影响）
+- 红利首笔:archcheck 两处手写 runes[:80]+"…" 截断收编 stringx.TruncRunes
+  （未超宽零 []rune 分配;与 steer/summary 的展示截断同一出处）;
+  archcheck requires 补 ext:github.com/oekit/pkg（先改 policy 再写代码）
+- README 工程底座实测校准（68575 行 / 360 文件）;archcheck 依赖列补 oekit/pkg
+- 全量 make check 绿(GOWORK=off)
+
+- 杂务(deps)：三方依赖全量升级到最新（2026-12-20）
+
+- .
+由三方依赖升至最新兼容版 + go mod tidy 生成；本地 go build/vet/test 全绿。
+
+- 杂务：站点仓忽略构建产物与临时文件
+
+out/ 是 build.py 的输出目录（生成物，不是源），srv.log 是本地预览日志。
+两者进版本库会让下一次生成产生大量无意义 diff。
+
+
+- 文档(readme)：同步工程底座表与 eventbus 包行数（docsync 判相等口径）
+- 文档：站点数据随 README 校准同步刷新
+
+包表行数按实测重算后，站点合计从 24,383 更新为 24,361。
+生成器从 README 读数，故这类差异由生成器兜住，不需要手改 HTML。
+
+- 文档：站点数据随 README 校准同步刷新
+
+包表「生产行数」列按实测重算后，站点上的合计行数从 23,187 更新为 24,383。
+生成器从 README 读数，故这类差异由生成器兜住，不需要手改 HTML。
+
+- 文档：GitHub Pages 站点（首版）
+
+从 README 自动生成的介绍页：包清单、生产行数、依赖版本均取自仓库事实，
+不手抄——手抄就等于多一份会静默失真的真相。
+生成器 build.py + 模板 template.html + 样式 style.css 一并入库，
+README 改动后重跑 python3 build.py <repo> . 即可刷新。
+
+
+## [v0.101.0] — 2026-12-14
 
 ### 新增(backend)：兼容门面期满整包拆除——消费方直连 guardx/backend（#752）
 
