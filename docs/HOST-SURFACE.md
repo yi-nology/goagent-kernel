@@ -48,7 +48,7 @@ updated: 2026-12-08
   **宿主不该直接 import**，文档教到即红。
 
 **地面真相（如实登记，2026-12-13 复勘）**：按 **README / USAGE 代码块里的 kernel
-import 去重**（`make hostsurfacecheck` 报告行的「N 条文档 import」即此口径，当前 **42**；
+import 去重**（`make hostsurfacecheck` 报告行的「N 条文档 import」即此口径，当前 **39**；
 运行时的 19 个为跨仓人工统计（口径：goagent-runtime 生产代码里 import `goagent-kernel/*` 的去重条数，2026-12-13 对 goagent-runtime origin/main 158efaa 复勘——backend 改指上游后仍为 19，不在其中；**跨仓数字，本仓门禁判不到，须随该仓变动重核**），USAGE 教 42 个包的 import，goagent-runtime 参考实现
 真用 19 个，**交集 19/19（全覆盖）**；
 `backend` / `controlplane` / `invocation` / `tenant` / `worker` / `coord` 六包曾有
