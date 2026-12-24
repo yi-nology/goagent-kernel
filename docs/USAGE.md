@@ -45,17 +45,17 @@ import 去重；`make hostsurfacecheck` 的报告行同口径），分 10 组彼
 > |---|---|---|
 > | 本文覆盖 | **42** 个 kernel import 包 | README/USAGE 代码块 import 去重（`make hostsurfacecheck` 的报告行同口径；另含上游包接入节，不计入此数）|
 > | 仓里有什么 | **45** 个包 | README 包表口径（机器校验，`make docsync` 判）|
-> | policy 登记 | **47** 个 module id | `architecture-policy.yaml` 的 `modules` 段（机器校验，`make docsync` 判）|
-> | 生命周期登记 | **53** 个包 | `api-lifecycle.yaml` 的 `packages` 段（机器校验，`make apilifecheck` 判）|
+> | policy 登记 | **43** 个 module id | `architecture-policy.yaml` 的 `modules` 段（机器校验，`make docsync` 判）|
+> | 生命周期登记 | **49** 个包 | `api-lifecycle.yaml` 的 `packages` 段（机器校验，`make apilifecheck` 判）|
 > 后三个数是**仓库事实**（机器判，漂了即红）；第一个数是**文档取舍的投影**——
 > import 条数由 `hostsurfacecheck` 报（当前 42），但「该不该讲某个包」仍是文档
 > 取舍，机器判不了。
 >
-> **包数口径（机器校验，`make docsync` 判）**：本仓共 **45** 个包（README 包表口径；
+> **包数口径（机器校验，`make docsync` 判）**：本仓共 **41** 个包（README 包表口径；
 > 45 = 41 个顶层包 + 4 个一级子包——`artifact/artifacttest`、`delegate/delegatetest`、
 > `ownership/ownershiptest`、`runner/runnertest`，子包行自 issue #651 起同样受判）；
-> `architecture-policy.yaml` 的 `modules` 段登记 **47** 个 module id（47 数的是 `modules` 段的 `- id:` 条目；这些 id 覆盖的 root 目录共 **53** 个——`taskboard`
-> 有两个 root（含子包 `taskboard/boardtest`），`invocation` 也有两个（`invocation/invocationtest`），`artifact` 也有两个（`artifact/artifacttest`），`ownership` 也有两个（`ownership/ownershiptest`）。**两个数不是同一种量**：47 数 module id，53 数
+> `architecture-policy.yaml` 的 `modules` 段登记 **43** 个 module id（43 数的是 `modules` 段的 `- id:` 条目；这些 id 覆盖的 root 目录共 **49** 个——`taskboard`
+> 有两个 root（含子包 `taskboard/boardtest`），`invocation` 也有两个（`invocation/invocationtest`），`artifact` 也有两个（`artifact/artifacttest`），`ownership` 也有两个（`ownership/ownershiptest`）。**两个数不是同一种量**：43 数 module id，49 数
 > root 目录）。
 >
 > 三个数不一样是对的：本文没讲的那些包里，有门禁工具（`archcheck`）、
@@ -645,8 +645,8 @@ func toReport(raw string) (*protocol.Report, error) {
 #### 3.3.2 渐进式披露：`tooldisclose`
 
 > **2026-12-13 起核心已上抛 `github.com/oagentkit/toolgate/tooldisclose`**（toolgate#189/#190，
-> kernel#660）；本包为 Deprecated 兼容门面（别名/单条转发），新宿主请直连上游 import，
-> 本节示例的符号与语义不变（上游包初值 Experimental，判据面按 kernel 侧 Stable 冻结）。
+> kernel#660）；**kernel 兼容门面已随四门面整拆删除**（v0.102.0，kernel#658 尾波）——
+> 本节示例 import 即上游，符号与语义不变（上游包初值 Experimental，判据面按 kernel 侧 Stable 冻结）。
 
 首轮只给「名字 + 描述」的**退化占位**，模型用关键词检索换完整 schema。
 披露门与检索同包——因为渐进披露制造了「模型凭占位猜出一个调用」这一新失败形态，
@@ -659,7 +659,7 @@ import (
 	"github.com/oagentkit/guardx/invoke"
 	"github.com/oekit/pkg/errors"
 	"github.com/yi-nology/goagent-kernel/guardset"
-	"github.com/yi-nology/goagent-kernel/tooldisclose"
+	"github.com/oagentkit/toolgate/tooldisclose"
 )
 
 func buildGate() (invoke.Stage, *tooldisclose.Catalog) {
@@ -1604,7 +1604,7 @@ func runWatchdog(ctx context.Context, bus *eventbus.Bus) {
 - **需要「事件必达」**——总线**有损**（每订阅者 64 缓冲，满即丢），
   补达责任在宿主的 DB 回放游标，不在本包。
 
-### 3.8 流式与退出：`delta` + `drain`（均已上抛上游，本包为兼容门面）
+### 3.8 流式与退出：上游 `runtime/delta` + `concurrency/drain`（kernel 门面已随四门面整拆删除，kernel#658 尾波）
 
 #### 3.8.1 `delta`：增量节流
 
@@ -1668,7 +1668,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/yi-nology/goagent-kernel/drain"
+	"github.com/oekit/concurrency/drain"
 )
 
 // ① 每轮派发：轮 ctx 从根 ctx 脱钩，轮内取消/超时/接管语义原样保留
@@ -2443,11 +2443,11 @@ msg := injectband.Wrap("alert", injectband.SanitizeBody(webhookText))
 ```go
 import (
 	"github.com/oagentkit/guardx/egressproxy"
-	"github.com/yi-nology/goagent-kernel/egress"
+	"github.com/oagentkit/guardx/sandbox"
 	"github.com/oagentkit/tools/ptc"
 )
 
-spec := egress.Spec{Mode: egress.ModeProxy, Proxy: "http://127.0.0.1:7897"}
+spec := sandbox.EgressSpec{Mode: sandbox.ModeProxy, Proxy: "http://127.0.0.1:7897"}
 if err := spec.Validate(); err != nil {
 	return err            // 加载期自检：早于任何一次执行，别等到 spawn 时才发现
 }
@@ -2508,10 +2508,10 @@ prov := ptc.NewSubprocessProvider(ptc.SubprocessOptions{
 
   后端只是「声明我能强制哪一档」时，强度是 `declared` 而**不是** `enforced`——
   自报不是实测，把两者并进一档，只看 `Strength` 的读者就会把「后端自称」
-  读成「已经强制」。要断言真的被强制，后端得提供实测证据（`egress.EgressVerifier`：
+  读成「已经强制」。要断言真的被强制，后端得提供实测证据（`sandbox.EgressVerifier`：
   `VerifyEgress() (Mode, error)`，实现方自己去探测，本包不代它发请求）。
   出口档位的词表与这个接口的**真相在上游** `guardx/sandbox`（`EgressMode` / `EgressEnforcer`），
-  本仓的 `egress.Mode` / `egress.Enforcer` 是 type alias（编译期同一类型）。词表若留在本仓，
+  本仓的 `sandbox.Mode` / `sandbox.EgressEnforcer` 是 type alias（编译期同一类型）。词表若留在本仓，
   上游后端要声明能力就得 import 本仓 ⇒ 成环 ⇒ 那条接口只可能由宿主实现，且编译期一声不响。
 - 本仓有一条门禁 `harness-subprocess-egress`：判「每个 spawn 点都登记了档位，且 `proxy` 档
   在 spawn 之前**看得见兑现的两半**——env 生成 + 后端能力问询」。宿主仓复用同一份执行体，
@@ -4469,7 +4469,7 @@ egress_paths:
    没进表就是违规。**`unrestricted` 也必须显式写**——「没登记」与「明确不限制」是两件事，
    前者的成因通常是漏了。
 2. **`proxy` 必须在启动函数里看得见兑现的**两半****：① 在 spawn 之前真的看到
-   `egress.Spec.Env(...)`（或带 `egress` import 的接收者形态）——声明落成了子进程变量；
+   `sandbox.EgressSpec.Env(...)`（或带 `egress` import 的接收者形态）——声明落成了子进程变量；
    ② 也看到 `Spec.SatisfiedBy(...)`——**问过后端「你能强制这一档吗」**。只有 ① 是不够的：
    环境变量只是**建议**，一个能改 env 却没有任何强制面的后端照样让流量自由出网，而
    「env 生成了、挂上了」在报告里看起来就是「已兑现」。两半分开报错

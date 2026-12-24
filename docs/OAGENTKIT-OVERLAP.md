@@ -119,17 +119,17 @@ RECORD 375 条 0 条含 test）。版本差为补丁级，以下均为**行为**
 |---|---|---|---|
 | `dispatch`（现役） | 本仓 | — | **#169/#174 新立机制包**（改派三档分类 + failover 环骨架）；原 `dispatch/guard.go` 门面已于 v0.35.0 随垫片清仓删除，宿主直连上游 `oagentkit/agent/dispatch` |
 | `policy` / `reminder` / `toolfail` / `sandbox`（旧门面） | **已整包删除** | `oagentkit/toolgate/policy` · `guardx/injectband` · `guardx/toolfail` · `guardx/sandbox` | v0.35.0（5245300）仓级垫片清仓整包删除，消费方直连上游；policy `facades: []` 置空、规则保留休眠（见 #602） |
-| `delta` | 上游基础机制 | `oagentkit/runtime/delta`（v0.15.0 起） | **2026-12-13 已整体上抛上游**（runtime#170/#171，kernel#660）：(kind,iteration) 键控 + 跨分片标签分流全部归位 `oagentkit/runtime/delta`；本仓 delta 转 Deprecated 别名门面，本仓对 `oagentkit/runtime` 的唯一依赖边随门面收窄为纯转发、门面拆除后归零 |
+| `delta` | 上游基础机制 | `oagentkit/runtime/delta`（v0.15.0 起） | **2026-12-13 已整体上抛上游**（runtime#170/#171，kernel#660）：(kind,iteration) 键控 + 跨分片标签分流全部归位 `oagentkit/runtime/delta`；本仓 delta 门面已随四门面期满整拆删除（v0.102.0，kernel#658 尾波）——对 `oagentkit/runtime` 的依赖边归零 |
 | `backend` | 上游基础机制 | `oagentkit/guardx/backend`（v0.34.0 起） | **2026-12-13 已整体上抛上游**（guardx#254，kernel#658 修正案）：任务式执行契约面（Isolation 轴/能力自报/登记簿/ExecPolicy/Inline）归位 guardx——零新依赖迁入（prod 仅 sandbox + pkg/errors），Isolation 轴与 sandbox.Level 同仓、「轴合并」治本路径成立；本仓兼容门面（PR #744）随 runtime 44 文件改指上游（PR #241）后**已随 kernel#752 整包拆除**（窗口 = 1 个 minor，v0.100.0–v0.100.x 期满），消费方直连上游 |
 | `eventbus` | 上游基础机制 | ~~`oagentkit/runtime/progress`~~（已不再 import，2026-12-09 清理失效授权） | 本仓在其上叠事件面；现行依赖面是 `oekit/pkg`（errors/subhub）+ `oekit/logx` + `oekit/concurrency/async` |
 | `pii` | **已上移上游** | `oekit/pkg/pii`（v0.66.0） | 个人信息**价值面**脱敏；上游 `guardx/logredact` 是**凭据**脱敏（互补）。**互补不等于不用**：`ptc` 的子进程 stderr 已在落进 `ExecutionAborted.Stderr` 前过 `logredact`（凭据形态打码），而 `pii` 管手机号/身份证（个人信息，无键名可依）——两者判的不是同一件事 |
 | `cmdpolicy` | **已上移上游** | `oagentkit/tools/cmdpolicy`（v0.73.0） | 前缀规则 + 三态裁决 + 规则自带样例（判据面归本仓）；**分词面归上游**（`shellx.Split` / `shellx.QuoteArgv`，2026-11-11 收编）；**事实面归上游**（`bashguard` 真 AST 的全调用集/全重定向集/动态词，同日收编——前缀判据的多段/命令替换/写重定向三类绕过由此闭合，本仓不手写 shell 解析器。bashguard 的只读/不可逆风险分级不用：那是另一套语义） |
 | `netguard` | **已上移上游** | `oagentkit/guardx/netguard`（v0.73.0） | 解析层 + 名字层 + 拨号层闭窗是真差异化（`guardx/egress` **不解析 DNS**，IP 策略单源它） |
-| `egress` | **已下沉上游（Deprecated 门面）** | `oagentkit/guardx/sandbox`（guardx v0.31.0，guardx#233/#234） | 出口策略声明面与兑现判据（`EgressSpec`/`EgressStrength`/`EgressVerifier`/`EgressVerdict`）已并入 `guardx/sandbox` 与既有 `EgressMode`/`EgressEnforcer` 收成单源；本仓 `egress` 仅保留编译期同一类型/常量别名门面（受 `facades` 门禁守住不回胖），仓内 `ptc` 已直连上游（`gatecheck`/`preset` 已上抛 `toolgate`，v0.96.0），计划下一 minor 拆除 |
+| `egress` | **已下沉上游（Deprecated 门面）** | `oagentkit/guardx/sandbox`（guardx v0.31.0，guardx#233/#234） | 出口策略声明面与兑现判据（`EgressSpec`/`EgressStrength`/`EgressVerifier`/`EgressVerdict`）已并入 `guardx/sandbox` 与既有 `EgressMode`/`EgressEnforcer` 收成单源；本仓 `egress` 门面已随四门面期满整拆删除（v0.102.0，kernel#658 尾波）——出口声明面单源在上游 |
 | `budget` / `offload` / `pending` / `spill` / `sessionref` / `memorypipe` / `roundguard` | **已上移上游** | 对话域七包（v0.77.0，`c163b47`） | 2026-11-26 整批上抛上游，本仓不再提供 |
 | `toolname` | **已上移上游** | `oagentkit/toolname`（v0.70.0 归位） | 工具名 → JS 标识符的单一真相（v0.69.0 曾误移 `oekit/pkg`，v0.70.0 纠偏归位 `oagentkit/toolname`；被 `tooldisclose` + `ptc` 共用） |
 | `gatecheck` / `preset` | **已上移上游** | `oagentkit/toolgate/{gatecheck,preset}`（v0.18.0，toolgate#175/#176） | 审批×沙箱联合判据 + 具名权限预设（2026-12-11，kernel#659）：执行安全语义跨宿主必须单源；落点论证与 `policy/failclass` 同型——tier0 的 guardx 不能反向依赖 `policy.Gate` 真类型，本仓是两边的原语会合处；API 逐字未变，宿主只换 import 路径 |
-| `tooldisclose` | 上游（2026-12-13 起） | `oagentkit/toolgate/tooldisclose`（v0.19.0，toolgate#189/#190） | 渐进披露 + 两类失败二分（模型面；上游 `mcpkit.Catalog` 仍是 server 面）——整包上抛归位 toolgate，kernel 侧转 Deprecated 别名门面（下一 minor 拆除）；历史「不下沉」裁决（§240 行）被 kernel#660 的三层判据复核推翻：概念域是「披露完整性门」，归工具治理域 |
+| `tooldisclose` | 上游（2026-12-13 起） | `oagentkit/toolgate/tooldisclose`（v0.19.0，toolgate#189/#190） | 渐进披露 + 两类失败二分（模型面；上游 `mcpkit.Catalog` 仍是 server 面）——整包上抛归位 toolgate，kernel 门面已随四门面期满整拆删除（v0.102.0，kernel#658 尾波）；历史「不下沉」裁决（§240 行）被 kernel#660 的三层判据复核推翻：概念域是「披露完整性门」，归工具治理域 |
 | `checkpoint` | 本仓 | — | 续跑而非重放 + 跨进程 CAS 存取契约 |
 | `commitgate` | 本仓 | — | 环节终态独占提交闸（凭令牌释放） |
 | `contract` | 本仓 | — | 编排引擎 ↔ 宿主状态的唯一边界 |
@@ -138,7 +138,7 @@ RECORD 375 条 0 条含 test）。版本差为补丁级，以下均为**行为**
 | `ptc` | 上游（2026-12-13 起） | `oagentkit/tools/ptc`（v0.21.0）+ `guardx/wire` | 程序化工具编排沙箱（goja VM，三重预算）——**2026-12-13 整包上抛**（tools#250 / kernel#658 目的地修正案：guardx 零第三方门禁否决 goja ⇒ bashguard 先例归 tools）；两种执行形态（进程内 `Run` / 子进程 `NewSubprocessProvider`）随迁，kernel 侧删包（三侧外部消费全零，无门面） |
 | `guardset` | 本仓 | 接上游 `guardx/invoke` | 守卫装配契约（多守卫合成一条拒绝） |
 | `watchdog` | 本仓 | — | 被动配对不变量监视（只告警不裁决） |
-| `drain` | **已下沉上游（Deprecated 门面）** | `oekit/concurrency/drain`（v0.47.0，concurrency#476/#477 / kernel#662） | 在途集合收敛 + 预算强杀 + ctx 脱钩三合一——与 loop/async.DetachedContext/budget/core-lifecycle.Manager 划界互不覆盖（见 concurrency#476 提案表）；本仓仅保留别名/单条转发门面，下一 minor 拆除 |
+| `drain` | **已下沉上游（Deprecated 门面）** | `oekit/concurrency/drain`（v0.47.0，concurrency#476/#477 / kernel#662） | 在途集合收敛 + 预算强杀 + ctx 脱钩三合一——与 loop/async.DetachedContext/budget/core-lifecycle.Manager 划界互不覆盖（见 concurrency#476 提案表）；本仓 drain 门面已随四门面期满整拆删除（v0.102.0，kernel#658 尾波） |
 | `archcheck` | 本仓 | — | 架构门禁执行体（可被宿主复用） |
 
 > **门面门禁现状（2026-12-08）**：原 5 个门面包已于 v0.35.0 整包删除，policy 的 `facades` 清单已置空（`facades: []`）；`harness-facade-stays-facade` 规则与执行体保留并处于休眠态，本仓若将来再设门面包，按 policy 注释登记即可自动恢复校验（详见 #602 / #605）。现役全量包清单见 [README 包清单](../README.md#包清单)（由 `make docsync` 机器对账）。

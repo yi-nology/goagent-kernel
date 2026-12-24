@@ -132,11 +132,6 @@
 |---|---|---|
 | `ErrNoCandidate` | 没有任何执行体同时满足能力 / 隔离 / 配额 / 亲和要求 | 按错误里逐候选的拒绝原因处置（补能力 / 换区域 / 等配额）；重试同一组候选无意义 |
 
-### drain
-
-| 哨兵 | 触发条件 | 调用方处置 |
-|---|---|---|
-| `ErrDeadline` | 排水预算耗尽，轮次被强制中断 | 不是普通停机：宿主按此区分留痕来源，对被中断的轮次按「未收口」对账 |
 
 ### eval
 
@@ -314,13 +309,6 @@
 | `ErrQuotaExceeded` | 配额超限（Enforce 判定出口，明细随包装链消息携带） | 等配额释放或提升限额后重试；结构性超限按拒绝处理，不绕过 Enforce |
 | `ErrTenantMismatch` | 写入声明的租户与上下文租户不一致（`Resolve` 裁决，拒绝猜测） | 修声明：核对写入声明与注入上下文哪个是错的——同一份写入只能有一个租户结论 |
 
-### tooldisclose
-
-| 哨兵 | 触发条件 | 调用方处置 |
-|---|---|---|
-| `ErrNotLoaded` | 工具在目录内，但 schema 尚未取回 | **重试**：门禁已把它作为副作用激活，重试即成（两哨兵重试性相反，混淆会把策略否定变成无穷重试） |
-| `ErrNotInCatalog` | 工具不在目录内，从未可用 | **放弃**：不存在的东西不会因重试出现，任何退避策略都应停手 |
-| `ErrSchemaNotDerivable` | 该工具的 schema 派不出合法的位置调用形态（含工具名为空） | 修声明：修工具 schema/名字 |
 
 ### metrics
 
@@ -364,6 +352,10 @@
 > `ErrUnknownProgram`）自 v0.34.0 起即 `github.com/oagentkit/guardx/backend` 的别名
 > （guardx#254 / kernel#658），kernel 兼容门面已随 kernel#752 拆除（窗口 = 1 个 minor），
 > 判定语义与处置口径原样居上游，本表不再登记 kernel 侧副本。
+
+> **2026-12-24**：`drain` / `tooldisclose` 两节随四门面期满整拆移除（kernel v0.102.0）——
+> 哨兵现居上游：`oekit/concurrency/drain.ErrDeadline`、`toolgate/tooldisclose` 三哨兵；
+> 两包三侧外部消费全零（runtime/bianque 双仓实测），无门面残留。
 
 ## 维护纪律
 

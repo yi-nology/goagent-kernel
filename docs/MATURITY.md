@@ -55,7 +55,6 @@ updated: 2026-12-09
 | pkg | 分类 | breaking 窗口 | 宿主接入 | 故障测试 | 依据 |
 |---|---|---|---|---|---|
 | trajectory | 维持演进 | — | — | — | 轮次模型明文未冻结、投影字段随上游事件流扩充（11-24 仍在改） |
-| egress | 待废弃 | — | — | — | 声明面与兑现判据已下沉上游 `oagentkit/guardx/sandbox` v0.31.0（guardx#233/#234，`EgressSpec`/`EgressStrength`/`EgressVerifier`），本包已转为纯类型/常量别名 Deprecated 兼容门面（受 `facades` 门禁约束），仓内消费方 `ptc` 已直连上游，零下游生产引用，计划下一 minor 拆除 |
 | hookengine | 维持演进 | — | — | — | 传输形态上游分叉未收敛，匹配语义可能随调 |
 | delegate | 维持演进 | — | — | — | ACP 线格式与能力语义仍在动，契约随上游；2026-12-06 加法补执行身份/结果三轴（ADR-0012），三值回执语义不变 |
 | delegate/delegatetest | 维持演进 | — | — | — | 套件（ADR-0012 / #575）：15 场景矩阵已全部落地（Executor 7 + Sink 终态接纳），6 条 Sink 变异实现（sink_mutation_test.go）+ 4 类 Executor 坏实现做反向验证；runtime#79 的真实消费验证与故障证据仍待补——未落地前不记为故障测试证据；接入指针统一落点 docs/contract-adoption.yaml（#635，本套件当前零宿主指针） |
@@ -158,7 +157,6 @@ goagent-runtime 真用的 19 个 kernel import
 | runner | 明文留 | 判据面已齐（六步判据 + 观测生产判定 #633）但 Runtime 远程消费未接；K-01 身份面还会调整语义 | 1.0 | apilifecheck | open |
 | runner/runnertest | 明文留 | 选择器 + 观测契约随 runner 契约演进；观测生产侧零下游宿主 | 1.0 | apilifecheck | open |
 | trajectory | 明文留 | 轮次模型明文未冻结、投影字段随上游事件流扩充（11-24 仍在改） | 1.0 | apilifecheck | open |
-| egress | 待废弃 | 声明面与兑现判据已下沉上游 guardx/sandbox v0.31.0，本包已转纯别名 Deprecated 门面（盘点表同分类）；计划下一 minor 拆除 | v0.92.0 | apilifecheck | open |
 | hookengine | 明文留 | 传输形态上游分叉未收敛，匹配语义可能随调 | 1.0 | apilifecheck | open |
 | delegate | 明文留 | ACP 线格式与能力语义随上游；执行身份/结果三轴刚补（ADR-0012） | 1.0 | apilifecheck | open |
 | delegate/delegatetest | 明文留 | 15 场景矩阵已落地但零宿主指针（runtime#79 真实消费待接） | 1.0 | apilifecheck | open |
@@ -187,3 +185,7 @@ goagent-runtime 真用的 19 个 kernel import
 | finalize | 明文留 | 链顶收尾入口宿主直接调用；接缝形状待首个宿主打磨 | 1.0 | apilifecheck | open |
 | steer | 明文留 | 书面保留（三问 C3）：五件套由宿主驱动，唯一仓内方 deadline 只读 ErrSteered 哨兵 | 1.0 | apilifecheck | open |
 | raceprobe | 明文留 | 书面保留（三问 C5）：纯函数判定层留公开路径为跨仓复用；判定面随 race 门禁口径演进会增删 | 1.0 | apilifecheck | open |
+
+> **2026-12-24**：`egress` 两行随四门面期满整拆撤除（kernel#658 尾波，v0.102.0）——
+> 出口声明面上抛 guardx/sandbox（v0.31.0）后本包为纯别名门面，三侧外部消费全零，
+> 随 delta/tooldisclose/drain 一并拆除。撤行记录以此注记留档（行与级别同生命周期）。

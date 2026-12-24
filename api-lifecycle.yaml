@@ -106,31 +106,15 @@ packages:
     level: Experimental
     since: v0.86.0
     reason: 执行体选择器共享契约套件——只判语义不提供实现；宿主调度侧接入即验收（四类拒绝/亲和/确定性）。
-  - pkg: tooldisclose
-    level: Stable
-    since: v0.33.0
-    reason: 严格二分（未加载可重试 / 不在目录禁止绕过）已定型；已于 oagentkit/toolgate v0.19.0（toolgate#189/#190，kernel#660）整体上抛上游 github.com/oagentkit/toolgate/tooldisclose，本包收敛为纯别名/单条转发兼容门面（受 harness-facade-stays-facade 约束不回胖），替代路径见包注释，计划下一 minor 拆除。
   - pkg: eventbus
     level: Stable
     since: v0.33.0
     reason: 进程内有损广播，持久化边界明文归宿主，2026-10-18 立包以来语义未变。
-  - pkg: delta
-    level: Stable
-    since: v0.33.0
-    reason: 增量节流（分片合并/权威整段/确定性收口）已于 oagentkit/runtime v0.15.0（runtime#170/#171，kernel#660）整体上抛上游 github.com/oagentkit/runtime/delta；本包已收敛为纯别名/单条转发兼容门面（受 harness-facade-stays-facade 约束不回胖），替代路径 github.com/oagentkit/runtime/delta（Pacer/Splitter/Pub/New/NewSplitter/NewSplitterTags/FlushInterval/FlushBytes/CapBytes/ThinkOpenTag/ThinkCloseTag），计划下一 minor 拆除（见 docs/MATURITY.md 待废弃）。
-  - pkg: drain
-    level: Stable
-    since: v0.33.0
-    reason: 优雅排水（轮取消脱钩/在途收敛/预算强制收刀）已于 oekit/concurrency v0.47.0（concurrency#476/#477，kernel#662）整体上抛上游 github.com/oekit/concurrency/drain；本包已收敛为纯别名/单条转发 Deprecated 兼容门面（受 harness-facade-stays-facade 约束不回胖），替代路径 github.com/oekit/concurrency/drain（Drain/DrainSession/DetachCtx/Budget/ShutdownBudget/DrainBudget/Turns/SessionTurns/DefaultTimeout/ErrDeadline），计划下一 minor 拆除（见 docs/MATURITY.md 待废弃）。
   # ── 仍在演进的包（Experimental：理由必填，升级风险自负）──
   - pkg: trajectory
     level: Experimental
     since: v0.33.0
     reason: 投影行字段与工具调用配对状态仍随上游 runtime 事件流扩充，轮次模型未冻结。
-  - pkg: egress
-    level: Experimental
-    since: v0.33.0
-    reason: 核心出口策略声明面与兑现判据已于 guardx v0.31.0（guardx#233/#234）下沉至 github.com/oagentkit/guardx/sandbox（EgressSpec/EgressStrength/EgressVerifier）；本包已收敛为纯类型/常量别名 Deprecated 兼容门面（受 harness-facade-stays-facade 约束不回胖），仓内消费方 ptc 已直连上游，计划下一 minor 拆除（见 docs/MATURITY.md 待废弃）。
   - pkg: hookengine
     level: Experimental
     since: v0.33.0
