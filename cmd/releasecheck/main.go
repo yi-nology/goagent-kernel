@@ -47,6 +47,12 @@ const changelogPath = "CHANGELOG.md"
 // 判据不变：新提交一旦混装就红。这张表存在只因为「已发布的历史不可重写」——
 // 不登记它们，本门禁在 v0.41.0 上会永远红，而红理由是既成事实、修不了。
 var legacyMixed = map[string]string{
+	"c6ed983": "v0.102.0 窗口：依赖 patch 波主提交（PR #765）的 go.mod/go.sum（guardx v0.34.1 / " +
+		"toolgate v0.19.1 / pkg v0.89.1 三地板）与红利收编（stringx.TruncRunes ×2 单源化）、" +
+		"archcheck requires 登记、README 校准混装。不可重写：① v0.102.0 tag 已被 " +
+		"proxy.golang.org 与 goproxy.cn 双缓存（实测 200，重发即毒化）；② 共享 main 并发推进，" +
+		"强推重排会让全部在途分支失效。依赖部分是三 patch 收口的必然载体，与红利收编互为因果" +
+		"（收编依赖新 stringx API，不抬地板编译不过）；行为变更已在 CHANGELOG v0.102.0 段写明，未藏进依赖段",
 	"ed42fbc": "v0.100.0 窗口：scheduling 消费上游主提交（PR #739）的 go.mod/go.sum（concurrency " +
 		"v0.49→0.50 / pkg v0.80.1→0.82.0 地板）与 fair.go/priority.go 薄封装混装。不可重写：" +
 		"① 已随 v0.100.0 tag 进入公共代理（goproxy.io 已缓存，重发即毒化）；② main 为共享 main，" +
