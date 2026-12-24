@@ -105,6 +105,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/oekit/pkg/stringx"
 )
 
 // gjMaxHelperDepth 助手链的最大深度（1 = 只认直接助手）。
@@ -339,9 +341,10 @@ func gjGoForm(fset *token.FileSet, gs *ast.GoStmt) string {
 	form := strings.Join(strings.Fields(sb.String()), " ")
 	// 按 rune 截断：按字节切会把多字节字符切成非法 UTF-8（报告里出现乱码，
 	// 而报告是门禁的对外输出，乱码等于信息丢失）。
-	runes := []rune(form)
-	if len(runes) > 80 {
-		form = string(runes[:80]) + "…"
+	// 单源 oekit/pkg/stringx.TruncRunes：未超宽零 []rune 分配，多字节安全
+	//（与 steer/summary 的展示截断同一出处，kernel#658 依赖红利收编）。
+	if head, cut := stringx.TruncRunes(form, 80); cut {
+		form = head + "…"
 	}
 	return form
 }
