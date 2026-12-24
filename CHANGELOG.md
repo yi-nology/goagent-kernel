@@ -2,7 +2,15 @@
 
 > 本文件由 `matrix-tools/scripts/gen_changelogs.py` 从 git 历史生成，按 tag 切段、取每段内的 conventional commit 渲染。
 
-## [v0.102.0] — 2026-12-24
+## [v0.102.1] — 2026-12-25
+
+### 修复(releasecheck)：legacyMixed 登记 c6ed983——v0.102.0 窗口的混装提交（双代理已缓存不可重发）
+
+v0.102.0 tag 被 releasecheck 拦 1 处:PR #765 主提交的 go.mod/go.sum（三 patch
+地板）与红利收编/登记面混装。已发布不可重写（proxy.golang.org + goproxy.cn
+双 200 实测已缓存），按门禁指引登记 legacyMixed 并写明为什么修不了。
+
+## [v0.102.0] — 2026-12-25
 
 ### 新增(sideeffect)：分类面补超时形态——「施加与否不可知」归入 uncertain（#686）
 
@@ -123,6 +131,11 @@ oekit/pkg v0.84.0 → v0.85.0，oagentkit/mcpkit v0.16.1 → v0.16.2；
 go mod tidy 同步移除不再需要的 go-isatty 间接依赖。本地 build/test 全绿。
 
 - 构建：oekit 依赖地板追平——github.com/oekit/pkg@v0.84.0（跨 org 地板波 reverse_floors）
+
+- 杂务(deps)：三方依赖升级到最新兼容版（2026-12-24b）
+
+go get -u ./... + go mod tidy；pkg 地板随升 v0.89.0→v0.89.1（pkg#840 今日发布）。
+本地 GOWORK=off go build/vet/test 全绿（71 包 ok）。
 
 - 杂务(deps)：patch 波收口（guardx v0.34.1 / toolgate v0.19.1 / pkg v0.89.1）+ 依赖红利首笔收编（stringx.TruncRunes 单源化 ×2）
 
