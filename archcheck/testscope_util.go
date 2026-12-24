@@ -12,6 +12,8 @@ import (
 	"go/token"
 	"strconv"
 	"strings"
+
+	"github.com/oekit/pkg/stringx"
 )
 
 // tsForm 渲染一段源码（单行、截断），供报告点名。
@@ -24,9 +26,10 @@ func tsForm(fset *token.FileSet, n ast.Node) string {
 		return "?"
 	}
 	form := strings.Join(strings.Fields(sb.String()), " ")
-	runes := []rune(form)
-	if len(runes) > 80 {
-		form = string(runes[:80]) + "…"
+	// 单源 oekit/pkg/stringx.TruncRunes：未超宽零 []rune 分配，多字节安全
+	//（与 steer/summary 的展示截断同一出处，kernel#658 依赖红利收编）。
+	if head, cut := stringx.TruncRunes(form, 80); cut {
+		form = head + "…"
 	}
 	return form
 }
